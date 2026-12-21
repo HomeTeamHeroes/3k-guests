@@ -7,10 +7,22 @@ import '@fontsource/barlow/latin-700.css'
 import '@fontsource/barlow-semi-condensed/latin-700.css'
 import '@fontsource/barlow-semi-condensed/latin-800.css'
 import './style.css'
-import { Guide, Icon, Lang, Photo, Action, request, useGuide, designFor, standardLogo } from './common'
+import {
+  Guide,
+  Icon,
+  Lang,
+  Photo,
+  Action,
+  request,
+  useGuide,
+  designFor,
+  guestLanguage,
+  standardLogo,
+} from './common'
 import { Guestbook, Stay, Stories, Dining } from './Guestbook'
 import { guestDate, onDate } from './guestDay'
 import './visitor.css'
+import './hybrid.css'
 const demo = import.meta.env.MODE === 'demo'
 const Admin = !demo && lazy(() => import('./Admin'))
 const CampusMap = !demo && lazy(() => import('./Map'))
@@ -19,10 +31,9 @@ const base = demo ? import.meta.env.BASE_URL.slice(0, -1) : preview ? '/preview'
 const campuses = ['pajulahti', 'kisakallio']
 const campusPath = (id, lang, suffix = '') => base + '/' + id + suffix + (demo ? '/?lang=' + lang : '')
 const getLang = () =>
-  (new URLSearchParams(location.search).get('lang') ||
-    (!preview && localStorage.getItem('guide.language'))) === 'en'
-    ? 'en'
-    : 'fi'
+  guestLanguage(
+    new URLSearchParams(location.search).get('lang') || (!preview && localStorage.getItem('guide.language')),
+  )
 function current() {
   const path = location.pathname.slice(base.length).replace(/\/index\.html$/, '/')
   const [id, page = 'home', poi] = path.split('/').filter(Boolean)
@@ -73,7 +84,7 @@ function Brand() {
 function Selector({ data, choose, back }) {
   const { t, u, lang, setLang, design } = useGuide()
   return (
-    <div className="selector" data-design={design}>
+    <div className="selector" data-design={design} data-glass={design !== 'paper' || undefined}>
       <Topography />
       <header className="select-top">
         <Brand />
@@ -175,15 +186,20 @@ function PageHeading({ item }) {
   )
 }
 function Section({ s, selectedCard }) {
-  const { t, u, photo, c, date } = useGuide()
+  const { t, u, photo, c, date, lang } = useGuide()
   const [query, search] = useState('')
   const isDir = s.layout === 'directory'
   if (s.layout === 'stay') return <Stay s={s} />
   if (['carousel', 'features'].includes(s.layout)) return <Stories s={s} selectedCard={selectedCard} />
   if (['today', 'schedule'].includes(s.layout)) return <Dining s={s} />
+  // The Swedish schedule already presents the menu before the weekly hours.
+  if (lang === 'sv' && s.id === 'links' && s.items.every((i) => i.id === 'menu')) return null
   const term = query.trim().toLowerCase()
-  const matches = (i) =>
-    [i.title.fi, i.title.en, i.body?.fi, i.body?.en].join(' ').toLowerCase().includes(term)
+  const matches = (i) => {
+    const words = [i.title.fi, i.title.en, i.body?.fi, i.body?.en]
+    if (lang === 'sv') words.push(i.title.sv, i.body?.sv)
+    return words.join(' ').toLowerCase().includes(term)
+  }
   const list = isDir
     ? s.items.flatMap((i) => {
         if (!i.target.startsWith('topic:')) return matches(i) ? [i] : []
@@ -309,7 +325,7 @@ function Guest() {
   useEffect(() => {
     document.documentElement.lang = lang
     document.querySelector('meta[name="theme-color"]').content =
-      designFor(lang) === 'glass' ? '#102e4c' : '#ffffff'
+      designFor(lang) === 'paper' ? '#ffffff' : '#102e4c'
     if (!preview) localStorage.setItem('guide.language', lang)
     if (demo || location.search.includes('lang=')) {
       const url = new URL(location.href)
@@ -351,9 +367,17 @@ function Guest() {
   if (error)
     return (
       <main className="center">
-        <h2>{lang === 'fi' ? 'Oppaan lataaminen epäonnistui' : 'Unable to load the guide'}</h2>
+        <h2>
+          {
+            {
+              fi: 'Oppaan lataaminen epäonnistui',
+              en: 'Unable to load the guide',
+              sv: 'Det gick inte att ladda guiden',
+            }[lang]
+          }
+        </h2>
         <button className="primary" onClick={() => location.reload()}>
-          {lang === 'fi' ? 'Yritä uudelleen' : 'Try again'}
+          {{ fi: 'Yritä uudelleen', en: 'Try again', sv: 'Försök igen' }[lang]}
         </button>
       </main>
     )
@@ -395,6 +419,7 @@ function Guest() {
       ) : (
         <div
           data-design={context.design}
+          data-glass={context.design !== 'paper' || undefined}
           className={'guide ' + (isMap ? 'map-page' : home ? 'home-page' : 'sub-page')}
         >
           <Header />

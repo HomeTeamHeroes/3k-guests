@@ -8,6 +8,16 @@ import { chromium } from 'playwright'
 const base = '/3k-guests/'
 const campuses = ['pajulahti', 'kisakallio']
 const guide = JSON.parse(readFileSync('dist-demo/guide.json', 'utf8'))
+test('Every bilingual demo field includes Swedish, including image descriptions and schedule exceptions', () => {
+  function check(node) {
+    if (!node || typeof node !== 'object') return
+    if (typeof node.en === 'string' && typeof node.fi === 'string') {
+      assert.equal(typeof node.sv, 'string', node.en)
+      if (node.en) assert.ok(node.sv.trim(), node.en)
+    } else Object.values(node).forEach(check)
+  }
+  check(guide)
+})
 test('The Pages artifact contains only read-only guest screens and public assets', () => {
   const files = readdirSync('dist-demo', { recursive: true }).map((file) => file.replaceAll('\\', '/'))
   for (const file of files) {
@@ -68,9 +78,9 @@ test('Phone demos support direct links, switching, events, navigation and refres
   })
   await page.clock.setFixedTime(new Date('2026-12-21T09:00:00Z'))
   for (const id of campuses)
-    for (const lang of ['fi', 'en']) {
+    for (const lang of ['fi', 'en', 'sv']) {
       const home = site + id + '/?lang=' + lang
-      const design = lang === 'fi' ? 'glass' : 'paper'
+      const design = { fi: 'glass', en: 'paper', sv: 'hybrid' }[lang]
       await page.goto(home)
       await page.locator('.home-page[data-design="' + design + '"] .welcome').waitFor()
       assert.equal(await page.locator('html').getAttribute('lang'), lang)
@@ -79,6 +89,21 @@ test('Phone demos support direct links, switching, events, navigation and refres
         guide[id].pages.find((p) => p.id === 'home').title[lang],
       )
       assert.equal(await page.locator('a[href*="/map"],a[href*="/admin"]').count(), 0)
+      assert.equal(await page.locator('.languages button').count(), 3)
+      if (lang === 'sv') {
+        await page.locator('.stay-rows a[href*="/wifi/"]').waitFor()
+        await page.locator('.shortcuts').getByRole('link', { name: 'Evenemang' }).tap()
+        const dates = page.locator('#topic-events .event-date')
+        await dates.first().waitFor()
+        assert.equal(await dates.count(), id === 'pajulahti' ? 5 : 2)
+        assert.equal(
+          await dates.first().locator('strong').innerText(),
+          id === 'pajulahti' ? '23–28' : '22–24',
+        )
+        assert.equal(page.url(), home + '#events')
+        await page.goBack()
+        await page.waitForURL(home)
+      }
       await page.locator('.welcome > .photo img').evaluate((el) => el.decode())
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
       const pageUrl = (key) => site + id + '/' + key + '/?lang=' + lang
@@ -92,12 +117,28 @@ test('Phone demos support direct links, switching, events, navigation and refres
       assert.equal(page.url(), pageUrl('dining'))
       await page.reload()
       await page.locator('.week-panel').waitFor()
+      if (lang === 'sv') {
+        const menu = page.getByRole('link', { name: 'Visa menyn', exact: true })
+        const y = await menu.boundingBox()
+        assert.ok(y.y + y.height < (await page.locator('.tabs').boundingBox()).y)
+        assert.equal(await page.locator('.meal-status').innerText(), 'Öppet nu')
+        await page.getByText('Veckans måltidstider').tap()
+        await page.locator('details.week-panel[open]').getByText('Frukost', { exact: true }).waitFor()
+      } else {
+        assert.equal(await page.locator('details.week-panel,.event-date,.meal-status').count(), 0)
+      }
       await page.goBack()
       await page.locator('.welcome').waitFor()
       await page.locator('.welcome a[href*="/services/"], .shortcuts a[href*="/services/"]').tap()
       assert.equal(page.url(), pageUrl('services'))
       await page.reload()
       await page.getByRole('searchbox').waitFor()
+      if (lang === 'sv') {
+        const search = page.getByRole('searchbox', { name: 'Sök i gästguiden' })
+        await search.fill('parkering')
+        await page.getByRole('link', { name: /Gratis parkering/ }).waitFor()
+        await search.fill('')
+      }
       await open(home + '#events')
       const links = page.locator('#topic-events a[href*="/fi/tapahtumat/"]')
       await links.first().waitFor()
@@ -110,11 +151,27 @@ test('Phone demos support direct links, switching, events, navigation and refres
       await links.first().waitFor()
       assert.equal(await page.locator('html').getAttribute('lang'), other)
       assert.ok((await page.locator('#topic-events').boundingBox()).y < 150)
+      await page.getByRole('button', { name: 'SV · Svenska' }).tap()
+      await page.waitForURL(home.replace('?lang=' + lang, '?lang=sv') + '#events')
+      await page.getByRole('heading', { name: 'Kurser och evenemang' }).waitFor()
     }
   await page.goto(site + '?lang=en')
   await page.locator('.campus-card').first().tap()
   await page.locator('.campus-title').tap()
   await page.locator('.campus-card').last().tap()
   await page.waitForURL(site + 'kisakallio/?lang=en')
+  await page.setViewportSize({ width: 320, height: 640 })
+  await page.goto(site + '?lang=sv')
+  await page.getByRole('heading', { name: 'Välj campus' }).waitFor()
+  await page.locator('.campus-card').first().tap()
+  await page.waitForURL(site + 'pajulahti/?lang=sv')
+  await page.locator('.campus-title').tap()
+  await page.locator('.campus-card').last().tap()
+  await page.waitForURL(site + 'kisakallio/?lang=sv')
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await page.getByRole('link', { name: 'Måltider', exact: true }).tap()
+  await page.getByRole('link', { name: 'Visa menyn', exact: true }).waitFor()
+  const menu = await page.getByRole('link', { name: 'Visa menyn', exact: true }).boundingBox()
+  assert.ok(menu.y + menu.height < (await page.locator('.tabs').boundingBox()).y)
   assert.deepEqual(errors, [])
 })

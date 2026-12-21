@@ -3,6 +3,23 @@ import { join } from 'node:path'
 import { build } from 'vite'
 import { published, validate, validEventLinks } from '../model.js'
 import { seed } from '../seed.js'
+import swedish from './sv.json' with { type: 'json' }
+
+// Reuse a translation wherever the same guest copy appears. Fail the demo build if
+// a new sentence is missing. Names, phone numbers and addresses can be identical.
+function addSwedish(value) {
+  if (!value || typeof value !== 'object') return
+  if (typeof value.fi === 'string' && typeof value.en === 'string') {
+    const text = value.en
+    if (/^\d{1,2}:\d{2}(–\d{1,2}:\d{2})?$/.test(text)) {
+      value.sv = text.replace(/\b(\d{1,2}):/g, (_, hour) => hour.padStart(2, '0') + '.')
+    } else if (Object.hasOwn(swedish, text)) value.sv = swedish[text]
+    else if (text === value.fi) value.sv = text
+    else throw new Error('Missing Swedish translation for ' + text)
+    return
+  }
+  Object.values(value).forEach(addSwedish)
+}
 
 // Assemble only the public sample. Never read a staff database, uploads or credentials.
 const outDir = 'dist-demo'
@@ -63,6 +80,7 @@ for (const id of campuses) {
   }
 }
 
+addSwedish(guide)
 await build({
   mode: 'demo',
   base: '/3k-guests/',

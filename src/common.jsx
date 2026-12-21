@@ -171,7 +171,10 @@ export function Icon({ name, size = 21, ...props }) {
   const El = icons[name] || MapPin
   return <El aria-hidden="true" size={size} strokeWidth={1.85} {...props} />
 }
-export const designFor = (lang) => (lang === 'fi' ? 'glass' : 'paper')
+const languages = { fi: 'FI · Suomi', en: 'EN · English' }
+if (import.meta.env.MODE === 'demo') languages.sv = 'SV · Svenska'
+export const guestLanguage = (code) => (Object.hasOwn(languages, code) ? code : 'fi')
+export const designFor = (lang) => ({ fi: 'glass', en: 'paper', sv: 'hybrid' })[lang]
 export const standardLogo = (lang) =>
   import.meta.env.BASE_URL + (designFor(lang) === 'paper' ? 'images/logo-color.svg' : 'images/logo.svg')
 export const Guide = createContext()
@@ -200,12 +203,12 @@ export function Photo({ image, priority = false, alt, children }) {
 export function Lang({ lang, setLang, label = 'Kieli / Language' }) {
   return (
     <div className="languages" role="group" aria-label={label}>
-      {['fi', 'en'].map((code) => (
+      {Object.entries(languages).map(([code, name]) => (
         <button
           type="button"
           lang={code}
           aria-pressed={lang === code}
-          aria-label={code === 'fi' ? 'FI · Suomi' : 'EN · English'}
+          aria-label={name}
           key={code}
           onClick={() => setLang(code)}
         >

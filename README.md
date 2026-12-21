@@ -6,10 +6,14 @@ A Finnish and English guest guide for Pajulahti and Kisakallio. The public guide
 
 [Choose a campus](https://hometeamheroes.github.io/3k-guests/) or open a design directly.
 
-| Campus | Finnish · Glass | English · White |
-| --- | --- | --- |
-| Pajulahti | [FI](https://hometeamheroes.github.io/3k-guests/pajulahti/?lang=fi) | [EN](https://hometeamheroes.github.io/3k-guests/pajulahti/?lang=en) |
-| Kisakallio | [FI](https://hometeamheroes.github.io/3k-guests/kisakallio/?lang=fi) | [EN](https://hometeamheroes.github.io/3k-guests/kisakallio/?lang=en) |
+| Campus | Finnish · Glass | English · White | Swedish · Hybrid |
+| --- | --- | --- | --- |
+| Pajulahti | [FI](https://hometeamheroes.github.io/3k-guests/pajulahti/?lang=fi) | [EN](https://hometeamheroes.github.io/3k-guests/pajulahti/?lang=en) | [SV](https://hometeamheroes.github.io/3k-guests/pajulahti/?lang=sv) |
+| Kisakallio | [FI](https://hometeamheroes.github.io/3k-guests/kisakallio/?lang=fi) | [EN](https://hometeamheroes.github.io/3k-guests/kisakallio/?lang=en) | [SV](https://hometeamheroes.github.io/3k-guests/kisakallio/?lang=sv) |
+
+Use the language buttons to compare designs on the same page. The Swedish demo combines a glass arrival panel and floating navigation with navy actions, date badges and an expandable weekly schedule. It puts Wi-Fi in the arrival panel and adds a shortcut to events. The FI badge on Swedish event buttons indicates a Finnish destination.
+
+Swedish is specific to the read-only demo. Its [translation file](scripts/sv.json) uses the English sample text as keys. When you change the sample copy, add the corresponding translation before building. The build checks for missing text, formats times and retains shared names and contact details. The staff app still edits Finnish and English.
 
 The public demo uses the repository’s sample content and bundled photos. Times and upcoming cards follow the Helsinki calendar. The Services shortcut replaces the map. The demo has no staff screens, map pages, API, database or uploads. External links, calls and email links still go to their real destinations. This is a design preview. Confirm schedules and photo reuse before using it as a production guest guide.
 

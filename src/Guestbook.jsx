@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Action, Photo, Icon, useGuide } from './common'
-import { onDate, timeOnDay, weekFrom } from './guestDay'
+import { guestLocale, onDate, timeOnDay, weekFrom } from './guestDay'
 import { storyPhotos } from './storyPhotos'
 import './guestbook.css'
 
@@ -79,10 +79,25 @@ export function Stay({ s, integrated }) {
 
 function Welcome({ page, stay }) {
   const { c, t, u, date, design, openSelector } = useGuide()
-  const glass = design === 'glass'
-  const info = stay && stayItems(stay, date, glass)
+  const glass = design !== 'paper'
+  const info = stay && stayItems(stay, date, design === 'glass')
+  // The hybrid keeps Wi-Fi in the stay panel and offers events as a shortcut.
+  if (
+    design === 'hybrid' &&
+    info &&
+    page.sections.some((s) => s.id === 'events' && onDate(s.items, date).length)
+  ) {
+    info.buttons.push({
+      id: 'events',
+      icon: 'CalendarDays',
+      target: 'topic:events',
+      title: { sv: 'Evenemang' },
+    })
+  }
   const title = t(page.title)
-  const greeting = title.match(/^(Tervetuloa|Welcome to) (Pajulahteen|Pajulahti|Kisakallioon|Kisakallio)$/i)
+  const greeting = title.match(
+    /^(Tervetuloa|Welcome to|Välkommen till) (Pajulahteen|Pajulahti|Kisakallioon|Kisakallio)$/i,
+  )
   const heading = greeting ? t(c.name) : title
   return (
     <>
@@ -126,11 +141,16 @@ function mealForNow(times, date, now, t) {
     hour: '2-digit',
     minute: '2-digit',
   }).format(now)
-  const available = times.filter((i) => {
-    const range = t(timeOnDay(i, date)).match(/^\d{1,2}[.:]\d{2}\s*[–-]\s*(\d{1,2})[.:](\d{2})$/)
-    return range && clock < range[1].padStart(2, '0') + ':' + range[2]
-  })
-  return available.find((i) => i.id !== 'cafe') || available[0]
+  const available = []
+  for (const row of times) {
+    const range = t(timeOnDay(row, date)).match(/^(\d{1,2})[.:](\d{2})\s*[–-]\s*(\d{1,2})[.:](\d{2})$/)
+    if (!range) continue
+    const [, fromHour, fromMinute, toHour, toMinute] = range
+    if (clock < toHour.padStart(2, '0') + ':' + toMinute) {
+      available.push({ meal: row, open: clock >= fromHour.padStart(2, '0') + ':' + fromMinute })
+    }
+  }
+  return available.find(({ meal }) => meal.id !== 'cafe') || available[0] || {}
 }
 
 function MealPreview({ meal, source }) {
@@ -167,7 +187,8 @@ export function Dining({ s }) {
   const items = onDate(source.items, date)
   const times = items.filter((i) => i.format !== 'button' && i.times?.length)
   const notices = items.filter((i) => !i.times?.length && i.format !== 'button')
-  const day = new Intl.DateTimeFormat(lang === 'fi' ? 'fi-FI' : 'en-GB', {
+  const hybrid = lang === 'sv'
+  const day = new Intl.DateTimeFormat(guestLocale(lang), {
     weekday: 'short',
     day: 'numeric',
     month: lang === 'fi' ? 'numeric' : 'short',
@@ -175,13 +196,15 @@ export function Dining({ s }) {
   }).format(new Date(date + 'T12:00Z'))
   const buttons = items.filter((i) => i.format === 'button')
   const week = weekFrom(date, lang)
-  const meal = mealForNow(times, date, now, t)
+  const { meal, open } = mealForNow(times, date, now, t)
+  const WeekPanel = hybrid ? 'details' : 'div'
   const schedule = (
     <div className="dining-list">
       {times.map((i) => (
         <Action className="dining-line" key={i.id} target={expanded ? '' : i.target}>
           <Icon name={i.icon} size={19} />
           <span>{t(i.title)}</span>
+          {hybrid && meal === i && <em className="meal-status">{open ? 'Öppet nu' : 'Nästa'}</em>}
           <b>{t(timeOnDay(i, date))}</b>
         </Action>
       ))}
@@ -228,9 +251,17 @@ export function Dining({ s }) {
           </>
         )}
       </div>
+      {expanded && hybrid && <Buttons items={buttons} />}
       {expanded && (
-        <div className="week-panel">
-          <h3>{u('week')}</h3>
+        <WeekPanel className="week-panel">
+          {hybrid ? (
+            <summary>
+              {u('week')}
+              <Icon name="ChevronDown" size={18} />
+            </summary>
+          ) : (
+            <h3>{u('week')}</h3>
+          )}
           {times.map((i) => {
             const groups = []
             for (const d of week) {
@@ -253,25 +284,42 @@ export function Dining({ s }) {
               </div>
             )
           })}
-        </div>
+        </WeekPanel>
       )}
     </section>
   )
 }
 
-function Story({ item, image }) {
-  const { t, u } = useGuide()
+function Story({ item, image, event }) {
+  const { t, u, design } = useGuide()
+  const hybridEvent = event && design === 'hybrid'
+  const date = hybridEvent && t(item.body).match(/^(\d+(?:–\d+)?) ([a-zåäö]+)\.? \d{4} · /i)
   return (
     <article data-card={item.id} className={'story' + (image ? ' scenic' : '')}>
       {image && <Photo image={image} alt="" />}
-      <span className="story-icon">
-        <Icon name={item.icon} size={25} />
-      </span>
+      {date ? (
+        <span className="story-icon event-date" aria-hidden="true">
+          <strong>{date[1]}</strong>
+          {date[2]}
+        </span>
+      ) : (
+        <span className="story-icon">
+          <Icon name={item.icon} size={25} />
+        </span>
+      )}
       <h3>{t(item.title)}</h3>
       {t(item.body) && <p>{t(item.body)}</p>}
       {item.target && (
         <Action className="story-link" target={item.target}>
           {t(item.cta) || u('more')}
+          {hybridEvent && item.target.includes('/fi/') && (
+            <>
+              <span className="link-language" aria-hidden="true">
+                FI
+              </span>
+              <span className="sr-only">på finska</span>
+            </>
+          )}
           <Icon size={16} name={item.target.startsWith('http') ? 'ArrowUpRight' : 'ArrowRight'} />
         </Action>
       )}
@@ -281,7 +329,7 @@ function Story({ item, image }) {
 export function Stories({ s, selectedCard }) {
   const { t, u, date, lang, scope, c } = useGuide()
   const items = onDate(s.items, date)
-  const images = storyPhotos(scope, c, s, items)
+  const images = storyPhotos(scope, c, s, items, lang)
   const rail = useRef(null)
   const [index, setIndex] = useState(0)
   const current = useRef(0)
@@ -373,7 +421,7 @@ export function Stories({ s, selectedCard }) {
         }}
       >
         {items.map((i) => (
-          <Story key={i.id} item={i} image={images.get(i.id)} />
+          <Story key={i.id} item={i} image={images.get(i.id)} event={s.id === 'events'} />
         ))}
       </div>
     </section>

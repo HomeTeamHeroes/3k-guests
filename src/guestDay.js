@@ -14,8 +14,9 @@ export function timeOnDay(row, day) {
   const index = (new Date(day + 'T12:00Z').getUTCDay() + 6) % 7
   return row.exceptions?.[day] || row.times?.[index] || row.times?.[0]
 }
+export const guestLocale = (lang) => ({ fi: 'fi-FI', en: 'en-GB', sv: 'sv-FI' })[lang]
 export function weekFrom(day, lang) {
-  const dayName = new Intl.DateTimeFormat(lang === 'fi' ? 'fi-FI' : 'en-GB', {
+  const dayName = new Intl.DateTimeFormat(guestLocale(lang), {
     weekday: 'short',
     timeZone: 'UTC',
   })
