@@ -11,13 +11,19 @@ A Finnish and English guest guide for Pajulahti and Kisakallio. The public guide
 | Pajulahti | [FI](https://hometeamheroes.github.io/3k-guests/pajulahti/?lang=fi) | [EN](https://hometeamheroes.github.io/3k-guests/pajulahti/?lang=en) | [SV](https://hometeamheroes.github.io/3k-guests/pajulahti/?lang=sv) |
 | Kisakallio | [FI](https://hometeamheroes.github.io/3k-guests/kisakallio/?lang=fi) | [EN](https://hometeamheroes.github.io/3k-guests/kisakallio/?lang=en) | [SV](https://hometeamheroes.github.io/3k-guests/kisakallio/?lang=sv) |
 
-Use the language buttons to compare designs on the same page. The Swedish demo combines a glass arrival panel and floating navigation with navy actions, date badges and an expandable weekly schedule. It puts Wi-Fi in the arrival panel and adds a shortcut to events. The FI badge on Swedish event buttons indicates a Finnish destination.
+Use the language buttons to compare designs on the same page. The Swedish demo uses lake blue for Pajulahti and forest green for Kisakallio. It combines a glass arrival panel, a separate bottom bar, event date badges and an expandable weekly schedule. The FI badge on Swedish event buttons indicates a Finnish destination. The [photo list](scripts/sv-photos.json) records the sources of the extra images used in Swedish.
 
 Swedish is specific to the read-only demo. Its [translation file](scripts/sv.json) uses the English sample text as keys. When you change the sample copy, add the corresponding translation before building. The build checks for missing text, formats times and retains shared names and contact details. The staff app still edits Finnish and English.
 
 The public demo uses the repository’s sample content and bundled photos. Times and upcoming cards follow the Helsinki calendar. The Services shortcut replaces the map. The demo has no staff screens, map pages, API, database or uploads. External links, calls and email links still go to their real destinations. This is a design preview. Confirm schedules and photo reuse before using it as a production guest guide.
 
 Run `npm run build:demo` to create `dist-demo/` for the `/3k-guests/` project path. Each guest page has its own directory entry for direct links and refreshes. Run `npm run test:demo` to rebuild and test those pages locally. The [Pages workflow](.github/workflows/pages.yml) publishes only that build after successful checks on `main`. Updates to the staff database stay on the Node server.
+
+### Oma Klubi in the Swedish demo
+
+Open [Pajulahti](https://hometeamheroes.github.io/3k-guests/pajulahti/oma-klubi/?lang=sv) or [Kisakallio](https://hometeamheroes.github.io/3k-guests/kisakallio/oma-klubi/?lang=sv) as Elin Lind, a fictional member. Tap the card, purchase total, coupons or booking for details. Each campus has its own sample benefits. Switching to Finnish or English opens the usual membership section.
+
+Use **Logga ut** to try the simulated email sign-in. No credentials are collected, no email is sent and the sample coupons have no value. Sign-in and coupon use stay in the current browser tab. **Återställ demo** restores the sample benefits for both campuses.
 
 ## Start locally
 

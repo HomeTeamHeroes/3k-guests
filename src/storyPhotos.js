@@ -15,19 +15,9 @@ const defaults = {
 
 // Resolve only from visible media and the current set of dated cards.
 // Do not persist inferred choices, so removing the last photo restores text cards.
-export function storyPhotos(scope, campus, section, cards, lang) {
+export function storyPhotos(scope, campus, section, cards) {
   const media = new Map(campus.media.filter((m) => !m.hidden).map((m) => [m.id, m]))
   const images = new Map(cards.map((card) => [card.id, media.get(card.photo)]))
-  // Use the fireplace for Christmas so the skiers are unique to the winter break.
-  if (
-    lang === 'sv' &&
-    scope === 'pajulahti' &&
-    section.id === 'events' &&
-    images.has('christmas') &&
-    media.has('8')
-  ) {
-    images.set('christmas', media.get('8'))
-  }
   if (section.layout !== 'carousel') return images
   const first = cards.find((card) => images.get(card.id))
   if (!first) return images

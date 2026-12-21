@@ -4,6 +4,7 @@ import { build } from 'vite'
 import { published, validate, validEventLinks } from '../model.js'
 import { seed } from '../seed.js'
 import swedish from './sv.json' with { type: 'json' }
+import photos from './sv-photos.json' with { type: 'json' }
 
 // Reuse a translation wherever the same guest copy appears. Fail the demo build if
 // a new sentence is missing. Names, phone numbers and addresses can be identical.
@@ -66,6 +67,7 @@ function demoItems(items, services, pageId) {
   })
 }
 for (const id of campuses) {
+  routes.push(join(id, 'oma-klubi'))
   const { name, city, hero, media, menu, pages } = sample(id)
   const services = pages.find((page) => page.id === 'services')
   const demoPages = pages
@@ -89,6 +91,20 @@ for (const id of campuses) {
 }
 
 addSwedish(guide)
+guide.svPhotos = Object.entries(photos).map(([id, { title, source }]) => {
+  const file = 'images/sv-' + id + '.webp'
+  files.add(file)
+  return {
+    id,
+    title: { sv: title },
+    src: '/' + file,
+    source,
+    credit: 'Kolmen kampuksen urheiluopisto',
+    x: 0.5,
+    y: 0.5,
+    zoom: 1,
+  }
+})
 await build({
   mode: 'demo',
   base: '/3k-guests/',

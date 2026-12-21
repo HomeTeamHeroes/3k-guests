@@ -30,6 +30,7 @@ test('The Pages artifact contains only read-only guest screens and public assets
   }
   for (const id of campuses) {
     const campus = guide[id]
+    assert.ok(files.includes(id + '/oma-klubi/index.html'))
     assert.ok(!campus.places && !campus.map && !campus.categories)
     for (const page of campus.pages) {
       const dir = id + (page.id === 'home' ? '' : '/' + page.id)
@@ -40,9 +41,10 @@ test('The Pages artifact contains only read-only guest screens and public assets
     }
     for (const image of campus.media) assert.ok(files.includes(image.src.slice(1)), image.src)
   }
+  for (const image of guide.svPhotos) assert.ok(files.includes(image.src.slice(1)), image.src)
 })
 
-test('Phone demos support direct links, switching, events, navigation and refresh under the Pages prefix', async (t) => {
+async function phone(t) {
   const app = express()
   app.use(base, express.static('dist-demo'))
   const server = app.listen(0, '127.0.0.1')
@@ -76,6 +78,11 @@ test('Phone demos support direct links, switching, events, navigation and refres
     if (!req.url().startsWith(site) || req.method() !== 'GET') errors.push(req.url())
   })
   await page.clock.setFixedTime(new Date('2026-12-21T09:00:00Z'))
+  return { page, site, errors }
+}
+
+test('Phone demos support direct links, switching, events, navigation and refresh under the Pages prefix', async (t) => {
+  const { page, site, errors } = await phone(t)
   for (const id of campuses)
     for (const lang of ['fi', 'en', 'sv']) {
       const home = site + id + '/?lang=' + lang
@@ -89,6 +96,7 @@ test('Phone demos support direct links, switching, events, navigation and refres
       )
       assert.equal(await page.locator('a[href*="/map"],a[href*="/admin"]').count(), 0)
       assert.equal(await page.locator('.languages button').count(), 3)
+      assert.equal(await page.locator('a[href*="/oma-klubi/"]').count(), lang === 'sv' ? 2 : 0)
       for (const selector of ['#topic-nearby [data-card="bus"]', '#topic-feedback [data-card="report"]']) {
         const story = page.locator(selector)
         const icon = await story.locator('.story-icon').boundingBox()
@@ -102,6 +110,12 @@ test('Phone demos support direct links, switching, events, navigation and refres
         const dates = page.locator('#topic-events .event-date')
         await dates.first().waitFor()
         assert.equal(await dates.count(), id === 'pajulahti' ? 5 : 2)
+        const description = page.locator('#topic-events article p').first()
+        const accessibleDate = description.locator('.sr-only')
+        assert.match(await accessibleDate.textContent(), /202[67]/)
+        assert.equal((await accessibleDate.boundingBox()).width, 1)
+        assert.equal((await description.textContent()).match(/202[67]/g).length, 1)
+        assert.match(await dates.first().innerText(), /202[67]/)
         assert.equal(
           await dates.first().locator('strong').innerText(),
           id === 'pajulahti' ? '23–28' : '22–24',
@@ -202,5 +216,53 @@ test('Phone demos support direct links, switching, events, navigation and refres
   await page.getByRole('link', { name: 'Visa menyn', exact: true }).waitFor()
   const menu = await page.getByRole('link', { name: 'Visa menyn', exact: true }).boundingBox()
   assert.ok(menu.y + menu.height < (await page.locator('.tabs').boundingBox()).y)
+  assert.deepEqual(errors, [])
+})
+
+test('Oma Klubi simulates membership within one tab, with separate campus benefits and no remote actions', async (t) => {
+  const { page, site, errors } = await phone(t)
+  const button = (name) => page.getByRole('button', { name })
+  const dialog = page.getByRole('dialog')
+  for (const id of campuses) {
+    const url = site + id + '/oma-klubi/?lang=sv'
+    await page.goto(site + id + '/?lang=sv')
+    await page.getByRole('link', { name: 'Oma Klubi', exact: true }).tap()
+    await page.waitForURL(url)
+    await page.getByText('Demo med fiktiva medlemsuppgifter').waitFor()
+    await page.getByText(id === 'pajulahti' ? 'Fatbike i 3 timmar' : 'Padel för två').waitFor()
+    await page.locator('.club-pass-button').tap()
+    await dialog.getByText('Elin Lind').waitFor()
+    await page.keyboard.press('Escape')
+    await page.locator('.club-progress').tap()
+    await dialog.getByText('720 €').waitFor()
+    await button('Stäng').tap()
+    await page.locator('.club-booking').tap()
+    await dialog.getByText(/fiktiv bokning/).waitFor()
+    await button('Stäng').tap()
+    await button(/15 % på en måltid/).tap()
+    await button('Använd demokupong').tap()
+    await page.reload()
+    await page.getByText('Använd', { exact: true }).waitFor()
+    await button(/15 % på en måltid/).tap()
+    await dialog.getByText('Redan använd i demon').waitFor()
+    await button('Stäng').tap()
+    await button('Logga ut').tap()
+    await page.reload()
+    await button('Logga in med e-post').tap()
+    await dialog.getByText('Simulerat mejl').waitFor()
+    assert.equal(await page.locator('input').count(), 0)
+    await button('Öppna demolänken').tap()
+    await page.getByText('Använd', { exact: true }).waitFor()
+  }
+  await button('Återställ demo').tap()
+  assert.equal(await page.locator('.club-used').count(), 0)
+  await button('FI · Suomi').tap()
+  await page.waitForURL(site + 'kisakallio/?lang=fi#club')
+  await page.getByText('Kanta-asiakkuus', { exact: true }).waitFor()
+  assert.equal(await page.locator('.club').count(), 0)
+  await page.clock.setFixedTime(new Date('2026-12-21T21:15:00Z'))
+  await page.goto(site + 'kisakallio/?lang=sv')
+  await page.getByText('Frukost i morgon').waitFor()
+  await page.getByText('Öppnar kl. 07.00').waitFor()
   assert.deepEqual(errors, [])
 })

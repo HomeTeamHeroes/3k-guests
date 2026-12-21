@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState, lazy, Suspense } from 'react'
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, lazy, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@fontsource/barlow/latin-400.css'
 import '@fontsource/barlow/latin-500.css'
@@ -21,9 +21,11 @@ import {
 } from './common'
 import { Guestbook, Stay, Stories, Dining } from './Guestbook'
 import { guestDate, onDate } from './guestDay'
+import { swedishCampus } from './swedish'
 import './visitor.css'
 import './hybrid.css'
 const demo = import.meta.env.MODE === 'demo'
+const OmaKlubi = demo && lazy(() => import('./OmaKlubi'))
 const Admin = !demo && lazy(() => import('./Admin'))
 const CampusMap = !demo && lazy(() => import('./Map'))
 const preview = !demo && location.pathname.startsWith('/preview')
@@ -137,15 +139,16 @@ function Selector({ data, choose, back }) {
   )
 }
 function Header() {
-  const { t, u, lang, setLang, c, go } = useGuide()
+  const { t, u, lang, setLang, c, go, scroller } = useGuide()
   const directory = c.pages.find((p) => p.id === 'services')
   const [scrolled, setScrolled] = useState(false)
   useEffect(() => {
-    const update = () => setScrolled(window.scrollY > 8)
+    const surface = lang === 'sv' ? scroller.current : window
+    const update = () => setScrolled((surface.scrollY ?? surface.scrollTop) > 8)
     update()
-    window.addEventListener('scroll', update, { passive: true })
-    return () => window.removeEventListener('scroll', update)
-  }, [])
+    surface.addEventListener('scroll', update, { passive: true })
+    return () => surface.removeEventListener('scroll', update)
+  }, [lang, scroller])
   return (
     <header className={'guest-head' + (scrolled ? ' scrolled' : '')}>
       <div className="wrap guest-tools">
@@ -284,7 +287,13 @@ function Guest() {
     const interval = setInterval(() => setNow(new Date()), 60000)
     return () => clearInterval(interval)
   }, [])
-  const c = data?.[id]
+  const scroller = useRef(null)
+  const hybrid = demo && lang === 'sv'
+  const club = hybrid && page === 'oma-klubi'
+  const c = useMemo(() => {
+    const campus = campuses.includes(id) ? data?.[id] : undefined
+    return hybrid && campus ? swedishCampus(campus, id, data.svPhotos) : campus
+  }, [hybrid, data, id])
   const t = (obj) => obj?.[lang] || obj?.fi || obj?.en || ''
   const u = (key) => t(data?.shared.ui[key])
   const photo = (id) => c?.media.find((m) => m.id === id)
@@ -306,7 +315,7 @@ function Guest() {
   const go = (target, replace) => navigate(href(target), replace)
   useEffect(() => {
     const guide = demo
-      ? fetch(import.meta.env.BASE_URL + 'guide.json').then((response) => {
+      ? fetch(import.meta.env.BASE_URL + 'guide.json', { cache: 'no-cache' }).then((response) => {
           if (!response.ok) throw new Error('Unable to load demo content')
           return response.json()
         })
@@ -335,14 +344,19 @@ function Guest() {
   }, [lang])
   useEffect(() => {
     if (!preview && campuses.includes(id)) localStorage.setItem('guide.campus', id)
+    if (demo && page === 'oma-klubi' && !hybrid && campuses.includes(id)) {
+      navigate(campusPath(id, lang) + '#club', true)
+      return
+    }
     if (topic && !switching) return
     window.scrollTo(0, 0)
+    scroller.current?.scrollTo(0, 0)
     document.querySelector('#main')?.focus({ preventScroll: true })
-  }, [id, page, switching, topic])
+  }, [id, page, switching, topic, club])
   const readingPosition = useRef(null)
   function changeLanguage(next) {
     if (next === lang) return
-    if (page === 'home' && window.scrollY > 0) {
+    if (page === 'home' && (hybrid ? scroller.current?.scrollTop : window.scrollY) > 0) {
       const reading = [...document.querySelectorAll('.book-slot')].find((slot) => {
         const { top, bottom } = slot.getBoundingClientRect()
         return bottom > 100 && top < window.innerHeight / 2
@@ -355,7 +369,8 @@ function Guest() {
     if (!readingPosition.current) return
     const { reading, y } = readingPosition.current
     readingPosition.current = null
-    if (reading.isConnected) window.scrollBy(0, reading.getBoundingClientRect().top - y)
+    const surface = hybrid ? scroller.current : window
+    if (reading.isConnected) surface.scrollBy(0, reading.getBoundingClientRect().top - y)
   }, [lang])
   const item = c?.pages.find((i) => i.id === page)
   useEffect(() => {
@@ -399,6 +414,7 @@ function Guest() {
     poi,
     category,
     openSelector: () => switchCampus(true),
+    scroller,
   }
   const home = page === 'home',
     isMap = page === 'map'
@@ -412,34 +428,42 @@ function Guest() {
           data={data}
           choose={(next) => {
             if (next === id) switchCampus(false)
-            else navigate(campusPath(next, lang))
+            else navigate(campusPath(next, lang, club ? '/oma-klubi' : ''))
           }}
           back={switching ? () => switchCampus(false) : null}
         />
       ) : (
         <div
           data-design={context.design}
+          data-campus={hybrid ? id : undefined}
           data-glass={context.design !== 'paper' || undefined}
           className={'guide ' + (isMap ? 'map-page' : home ? 'home-page' : 'sub-page')}
         >
-          <Header />
-          <main id="main" tabIndex="-1" key={id + page}>
-            {home && item ? (
-              <Guestbook page={item} Section={Section} topic={topic} />
-            ) : (
-              <>
-                <PageHeading item={item} />
-                <div className="page-sheet">
-                  <div className="wrap">
-                    {t(item?.body) && <p className="lead">{t(item.body)}</p>}
-                    {item?.sections.map((s) => (
-                      <Section key={s.id} s={s} />
-                    ))}
+          <div className="guest-content" ref={scroller}>
+            <Header />
+            <main id="main" tabIndex="-1" key={id + page}>
+              {home && item ? (
+                <Guestbook page={item} Section={Section} topic={topic} />
+              ) : (
+                <>
+                  <PageHeading item={item} />
+                  <div className="page-sheet">
+                    <div className="wrap">
+                      {club && (
+                        <Suspense fallback={<Loading />}>
+                          <OmaKlubi motif={<Topography />} />
+                        </Suspense>
+                      )}
+                      {t(item?.body) && <p className="lead">{t(item.body)}</p>}
+                      {item?.sections.map((s) => (
+                        <Section key={s.id} s={s} />
+                      ))}
+                    </div>
                   </div>
-                </div>
-              </>
-            )}
-          </main>
+                </>
+              )}
+            </main>
+          </div>
           <nav className="tabs" aria-label={u('label')}>
             <div>
               {c.menu.map((i) => (

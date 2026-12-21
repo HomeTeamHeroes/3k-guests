@@ -1,6 +1,6 @@
 /* Make room for the third choice on the demo header only. */
 @media (max-width: 430px) {
-  [data-design] .languages:has(button:nth-child(3)) button {
+  [data-design]:where(:not([data-design='hybrid'])) .languages:has(button:nth-child(3)) button {
     min-width: clamp(35px, 10.1vw, 43px);
   }
   .guest-tools:has(.languages button:nth-child(3)) {
@@ -17,14 +17,86 @@
   }
 }
 
+.guest-content {
+  display: contents;
+}
+
+/* Keep the bottom dock in its own row so controls never sit behind it. */
+.guide[data-design='hybrid'] {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  height: 100dvh;
+  padding: 0;
+  min-height: 0;
+}
+.guide[data-design='hybrid']::after {
+  display: none;
+}
+[data-design='hybrid'] .guest-content {
+  display: block;
+  overflow: auto;
+  padding-bottom: 24px;
+}
+[data-design='hybrid'] .tabs {
+  position: static;
+  border: 0;
+  border-radius: 0;
+  border-top: 1px solid #dce7ef;
+  width: 100%;
+  background: #fcfdff;
+  padding: 0 6px var(--safe);
+  box-shadow: 0 -3px 14px #07284808;
+}
+[data-design='hybrid'] .tab {
+  min-height: 51px;
+  gap: 2px;
+  padding-block: 4px;
+  color: #35506a;
+  font-size: clamp(12px, 3.3vw, 14px);
+}
+[data-design='hybrid'] .tab[aria-current='page'] {
+  color: var(--accent);
+  background: var(--wash);
+  box-shadow: none;
+}
+[data-design='hybrid'] .languages button {
+  min-height: 44px;
+  min-width: 44px;
+}
+[data-design='hybrid'] .languages button::after {
+  inset: 0;
+}
+[data-design='hybrid'] .languages {
+  padding: 0;
+}
+[data-design='hybrid'] .languages button[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 3px #15395b;
+}
+[data-design='hybrid'] .guest-tools .logo {
+  min-width: 0;
+}
+
 /* Swedish guestbook. Frosted surfaces sit over photos, solid navy marks actions. */
 [data-design='hybrid'] {
   --ink: #0e284f;
   --sheet: #f6f9fd;
   --radius: 21px;
+  --accent: #00647b;
+  --wash: #e0f3f7;
+  --bright: #8ce2f7;
+  --deep: #064664;
+  --lift: 0 3px 12px #163b590c;
+}
+[data-design='hybrid'][data-campus='kisakallio'] {
+  --accent: #12604e;
+  --wash: #dff3ea;
+  --bright: #94ebc1;
+  --deep: #094438;
 }
 [data-design='hybrid'] .welcome::after {
-  background: linear-gradient(180deg, #001d3abe, #041d3994 27%, #0729441a 53%, #04223b55);
+  background:
+    linear-gradient(180deg, #001a34c4, #041d395c 30%, #06294405 53%, #04223b44),
+    radial-gradient(ellipse at 12% 27%, #001c3b9c, transparent 56%);
 }
 [data-design='hybrid'] .greeting {
   display: flex;
@@ -41,7 +113,7 @@
   content: '';
   width: 40px;
   height: 1px;
-  background: #ffffffb3;
+  background: var(--bright);
 }
 [data-design='hybrid'] .campus-title {
   font-size: clamp(44px, 13.8vw, 76px);
@@ -57,10 +129,10 @@
   backdrop-filter: blur(8px);
 }
 [data-design='hybrid'] .stay-card {
-  background: linear-gradient(140deg, #143f61d9, #062442cc);
+  background: linear-gradient(140deg, color-mix(in srgb, var(--deep) 85%, transparent), #062442d9);
   box-shadow:
     inset 0 1px 3px #ffffff42,
-    0 6px 20px #021b3840;
+    0 4px 12px #021b3829;
   font-size: clamp(14px, 3.8vw, 17px);
 }
 [data-design='hybrid'] .stay-times strong {
@@ -75,9 +147,36 @@
   font-weight: 600;
   color: #e6f4ff;
 }
+[data-design='hybrid'] .shortcuts {
+  padding-inline: max(8px, calc((100% - 620px) / 2));
+}
+[data-design='hybrid'] .shortcuts > a {
+  flex-basis: 24%;
+  font-size: clamp(13px, 3.6vw, 16px);
+}
 [data-design='hybrid'] .shortcuts > a > span {
-  background: #e9f2fc;
-  border: 1px solid #d6e5f6;
+  color: var(--accent);
+  background: var(--wash);
+}
+[data-design='hybrid'] .shortcuts > a[href*='/oma-klubi/'] > span {
+  color: var(--bright);
+  background: var(--ink);
+}
+[data-design='hybrid'] :is(.dining-actions, .next-opening) {
+  color: var(--accent);
+}
+.next-opening {
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+[data-design='hybrid'] .stories-title button,
+[data-design='hybrid'] .story-icon {
+  box-shadow:
+    inset 0 0 0 1px #0f375214,
+    0 1px 5px #0f375210;
+}
+[data-design='hybrid'] .story-dots button[aria-current]::before {
+  background: var(--accent);
 }
 [data-design='hybrid'] .meal-preview {
   background: white;
@@ -96,7 +195,7 @@
   padding: 7px 10px;
   border-radius: 16px;
   text-transform: uppercase;
-  font-size: 13px;
+  font-size: 12px;
   letter-spacing: 0.09em;
   font-weight: 700;
   line-height: 1;
@@ -104,6 +203,11 @@
   box-shadow:
     inset 0 1px 2px white,
     0 3px 12px #11284c2b;
+}
+[data-design='hybrid'] .scenic .event-date {
+  inset: auto auto 12px 12px;
+  margin: 0;
+  height: 54px;
 }
 .event-date strong {
   font: 800 24px/1 var(--head);
@@ -163,6 +267,15 @@
   background: #ddf4ef;
   color: #09594b;
 }
+[data-design='hybrid'] .directory .tile:has(.photo) {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  align-items: stretch;
+}
+[data-design='hybrid'] .directory .tile > .photo {
+  position: relative;
+  min-height: 0;
+}
 [data-design='hybrid'] .directory .tile:has(.photo) .tile-name {
   display: flex;
   align-items: center;
@@ -170,13 +283,21 @@
   padding: 10px 12px;
   gap: 8px;
   line-height: 1.15;
-  background: #061f40d4;
+  background: linear-gradient(112deg, var(--ink), var(--deep));
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 [data-design='hybrid'] .directory .tile:has(.photo) .tile-name svg {
   display: block;
   width: 19px;
   height: 19px;
+  color: var(--bright);
   flex-shrink: 0;
+}
+@media (max-width: 380px) {
+  [data-design='hybrid'] .select-top img {
+    max-width: 40%;
+  }
 }
 @media (max-width: 730px) {
   [data-design='hybrid'] .welcome-inner {

@@ -94,6 +94,9 @@ function Welcome({ page, stay }) {
       title: { sv: 'Evenemang' },
     })
   }
+  if (design === 'hybrid' && info) {
+    info.buttons.push({ id: 'club', icon: 'Star', target: 'page:oma-klubi', title: { sv: 'Oma Klubi' } })
+  }
   const title = t(page.title)
   const greeting = title.match(
     /^(Tervetuloa|Welcome to|Välkommen till) (Pajulahteen|Pajulahti|Kisakallioon|Kisakallio)$/i,
@@ -153,10 +156,22 @@ function mealForNow(times, date, now, t) {
   return available.find(({ meal }) => meal.id !== 'cafe') || available[0] || {}
 }
 
-function MealPreview({ meal, source }) {
+function nextOpening(source, date, t) {
+  const tomorrow = new Date(date + 'T12:00Z')
+  tomorrow.setUTCDate(tomorrow.getUTCDate() + 1)
+  const day = tomorrow.toISOString().slice(0, 10)
+  const openings = onDate(source.items, day).flatMap((meal) => {
+    if (!meal.times?.length) return []
+    const time = t(timeOnDay(meal, day))
+    return /^\d{2}\.\d{2}–/.test(time) ? [{ meal, time: time.slice(0, 5) }] : []
+  })
+  return openings.sort((a, b) => a.time.localeCompare(b.time))[0]
+}
+
+function MealPreview({ meal, source, tomorrow }) {
   const { t, c, date, photo } = useGuide()
   const restaurant = c.pages.find((p) => p.id === 'dining')
-  const img = photo(meal?.photo || restaurant?.photo)
+  const img = photo(meal?.photo || tomorrow?.meal?.photo || restaurant?.photo)
   const target = meal ? meal.target : restaurant && 'page:dining'
   return (
     <Action className="meal-preview" target={target}>
@@ -168,10 +183,11 @@ function MealPreview({ meal, source }) {
         </span>
       )}
       <span className="meal-caption">
-        <b>{t(meal?.title || source.title)}</b>
+        <b>{tomorrow ? t(tomorrow.meal.title) + ' i morgon' : t(meal?.title || source.title)}</b>
         <span>{t(source.body)}</span>
       </span>
       {meal && <strong>{t(timeOnDay(meal, date))}</strong>}
+      {tomorrow && <strong>Öppnar kl. {tomorrow.time}</strong>}
       {target && <Icon name="ChevronRight" size={19} />}
     </Action>
   )
@@ -197,6 +213,7 @@ export function Dining({ s }) {
   const buttons = items.filter((i) => i.format === 'button')
   const week = weekFrom(date, lang)
   const { meal, open } = mealForNow(times, date, now, t)
+  const tomorrow = hybrid && !meal ? nextOpening(source, date, t) : undefined
   const WeekPanel = hybrid ? 'details' : 'div'
   const schedule = (
     <div className="dining-list">
@@ -232,13 +249,20 @@ export function Dining({ s }) {
           </Action>
         ))}
         {expanded ? (
-          schedule
+          <>
+            {tomorrow && (
+              <p className="next-opening">
+                {t(tomorrow.meal.title)} i morgon kl. {tomorrow.time}
+              </p>
+            )}
+            {schedule}
+          </>
         ) : (
           <>
-            {times.length > 0 && <MealPreview meal={meal} source={source} />}
+            {times.length > 0 && <MealPreview meal={meal} source={source} tomorrow={tomorrow} />}
             <div className="dining-actions">
               {times.length > 0 && (
-                <details open={!meal}>
+                <details open={!meal && !tomorrow}>
                   <summary>
                     {t(source.title)}
                     <Icon name="ChevronDown" size={16} />
@@ -293,25 +317,44 @@ export function Dining({ s }) {
 function Story({ item, image, event }) {
   const { t, u, design } = useGuide()
   const hybridEvent = event && design === 'hybrid'
-  const date = hybridEvent && t(item.body).match(/^(\d+(?:–\d+)?) ([a-zåäö]+)\.? \d{4} · /i)
+  const body = t(item.body)
+  const date = hybridEvent && body.match(/^(\d+(?:–\d+)?) ([a-zåäö]+)\.? (\d{4}) · /i)
+  const badge = date && (
+    <span className="story-icon event-date" aria-hidden="true">
+      <strong>{date[1]}</strong>
+      {date[2]} {date[3]}
+    </span>
+  )
   return (
     <article
       data-card={item.id}
       className={'story' + (image ? ' scenic' : item.icon === 'AlertCircle' ? ' notice' : '')}
     >
-      {image && <Photo image={image} alt="" />}
-      {date ? (
-        <span className="story-icon event-date" aria-hidden="true">
-          <strong>{date[1]}</strong>
-          {date[2]}
-        </span>
+      {image ? (
+        <Photo image={image} alt="">
+          {badge}
+        </Photo>
       ) : (
+        badge
+      )}
+      {!date && (
         <span className="story-icon">
           <Icon name={item.icon} size={25} />
         </span>
       )}
       <h3>{t(item.title)}</h3>
-      {t(item.body) && <p>{t(item.body)}</p>}
+      {body && (
+        <p>
+          {date ? (
+            <>
+              <span className="sr-only">{date[0]}</span>
+              {body.slice(date[0].length)}
+            </>
+          ) : (
+            body
+          )}
+        </p>
+      )}
       {item.target && (
         <Action className="story-link" target={item.target}>
           {t(item.cta) || u('more')}
@@ -332,7 +375,7 @@ function Story({ item, image, event }) {
 export function Stories({ s, selectedCard }) {
   const { t, u, date, lang, scope, c } = useGuide()
   const items = onDate(s.items, date)
-  const images = storyPhotos(scope, c, s, items, lang)
+  const images = storyPhotos(scope, c, s, items)
   const rail = useRef(null)
   const [index, setIndex] = useState(0)
   const current = useRef(0)
