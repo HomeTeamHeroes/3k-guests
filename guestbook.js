@@ -435,6 +435,26 @@ function rooms(p) {
   ])
 }
 
+const directionsTitle = () => t('Reittiohjeet Google Mapsissa', 'Directions in Google Maps')
+
+// Apply the new default to older saved guides in memory. Keep staff labels,
+// custom ordering and stored revisions intact.
+export function upgradeArrivalDirections(guide) {
+  const rows = guide.pages?.find((p) => p.id === 'arrival')?.sections.find((s) => s.id === 'arrive')?.items
+  if (rows?.map((row) => row.id).join(',') !== 'parking,map,route,bus') return guide
+  const route = rows[2]
+  if (
+    route.title.fi === 'Avaa reittiohjeet' &&
+    route.title.en === 'Get directions' &&
+    route.target.startsWith('https://www.google.com/maps/dir/')
+  ) {
+    route.title = directionsTitle()
+    rows.splice(2, 1)
+    rows.unshift(route)
+  }
+  return guide
+}
+
 export function guestbook(guide, id) {
   if (id === 'shared') {
     Object.assign(guide.ui, {
@@ -757,8 +777,10 @@ export function guestbook(guide, id) {
       'rows',
     ),
   )
-  const arrival = find('arrival')
-  arrival.sections[0].items.unshift(
+  const arrival = find('arrival').sections[0]
+  const route = arrival.items.find((row) => row.id === 'route')
+  arrival.items = [
+    { ...route, title: directionsTitle() },
     item(
       'parking',
       t('Pysäköinti', 'Parking'),
@@ -767,7 +789,8 @@ export function guestbook(guide, id) {
       '',
       'place:parking',
     ),
-  )
+    ...arrival.items.filter((row) => row !== route),
+  ]
   find('help').sections.push(
     deck(
       'extra',

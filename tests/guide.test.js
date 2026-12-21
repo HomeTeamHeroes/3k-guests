@@ -11,6 +11,7 @@ import jsQR from 'jsqr'
 import sharp from 'sharp'
 import { validate, published, ready, validEventLinks } from '../model.js'
 import { seed } from '../seed.js'
+import { upgradeArrivalDirections } from '../guestbook.js'
 import { storyPhotos } from '../src/storyPhotos.js'
 import { guestDate, onDate, timeOnDay, weekFrom } from '../src/guestDay.js'
 const dir = mkdtempSync(join(tmpdir(), 'guest-check-'))
@@ -93,6 +94,28 @@ test('Both documents validate, published targets resolve and hidden records stay
     assert.ok(!JSON.stringify(published(d)).includes('place:reception'))
     d.menu[0].target = 'javascript:alert(1)'
     assert.throws(() => validate(id, d))
+  }
+})
+test('Arrival promotes the existing Google Maps directions row without replacing staff changes', async () => {
+  const live = await guide()
+  for (const id of ['pajulahti', 'kisakallio']) {
+    const doc = live[id]
+    const arrival = doc.pages.find((p) => p.id === 'arrival')
+    const rows = arrival.sections[0].items
+    assert.deepEqual(rows.map((r) => r.id), ['route', 'parking', 'map', 'bus'])
+    assert.equal(new URL(rows[0].target).searchParams.get('destination'), arrival.body.fi.split('\n')[0])
+    assert.equal(rows[1].target, 'place:parking')
+    const route = rows.shift()
+    rows.splice(2, 0, route)
+    route.title = { fi: 'Oma otsikko', en: 'My title' }
+    const custom = structuredClone(doc)
+    assert.deepEqual(upgradeArrivalDirections(doc), custom)
+    route.title = { fi: 'Avaa reittiohjeet', en: 'Get directions' }
+    upgradeArrivalDirections(doc)
+    upgradeArrivalDirections(doc)
+    assert.equal(rows[0], route)
+    assert.match(route.title.fi, /Google Maps/)
+    assert.equal(rows[1].id, 'parking')
   }
 })
 test('Public requests omit unconfirmed starter photos and retain the map', async () => {

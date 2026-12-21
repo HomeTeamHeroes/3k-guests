@@ -37,7 +37,7 @@ On first start the server creates `data/guide.sqlite`, `data/uploads/` and a pri
 
 Each campus home page opens with a welcome photo, check-in and checkout, reception, Wi-Fi and dining. Guests can swipe through cards, use the arrows and dots or press the left and right arrow keys on a carousel. **Oppaan sisältö / Guide contents** searches the directory and its linked cards in both languages. A search result can open a specific card, such as [public swimming at Pajulahti](http://127.0.0.1:4173/pajulahti#activities/swim). Map links still open the interactive map directly.
 
-The four shortcuts for address, weather, contact and the campus website stay at the bottom on phones and larger screens. Weather, menus, tickets, timetables, surveys and reporting forms open external services. Some linked services are available only in Finnish.
+The four shortcuts for address, weather, contact and the campus website stay at the bottom on phones and larger screens. On **Saapuminen / Getting here**, the banner above parking opens Google Maps with the campus address as the destination. This external link also works in the Pages demo, which still omits the interactive campus maps. Weather, menus, tickets, timetables, surveys and reporting forms open external services. Some linked services are available only in Finnish.
 
 ### Comparing the two designs
 

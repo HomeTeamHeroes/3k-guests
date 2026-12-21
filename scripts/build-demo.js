@@ -42,7 +42,7 @@ for (const key of [
 }
 const files = new Set(['mark.svg', 'images/logo.svg', 'images/logo-color.svg'])
 const routes = []
-function demoItems(items, services) {
+function demoItems(items, services, pageId) {
   return items.flatMap((item) => {
     const { target } = item
     if (target === 'page:map' && item.format === 'button') {
@@ -50,8 +50,16 @@ function demoItems(items, services) {
         { id: 'services', icon: 'Grid2X2', title: services.title, target: 'page:services', format: 'button' },
       ]
     }
-    if (target === 'page:map' || item.icon === 'Map' || target.startsWith('https://www.google.com/maps/'))
-      return []
+    if (target === 'page:map' || item.icon === 'Map') return []
+    if (target.startsWith('https://www.google.com/maps/')) {
+      // Only the external directions banner belongs in the map-free guest demo.
+      if (
+        pageId !== 'arrival' ||
+        item.id !== 'route' ||
+        !target.startsWith('https://www.google.com/maps/dir/')
+      )
+        return []
+    }
     // Keep useful instructions like free parking and laundry without their map actions.
     if (/^(place|category):/.test(target)) return [{ ...item, target: '', cta: undefined }]
     return [item]
@@ -68,7 +76,7 @@ for (const id of campuses) {
         .filter((section) => section.layout !== 'map')
         .map((section) => ({
           ...section,
-          items: demoItems(section.items, services),
+          items: demoItems(section.items, services, page.id),
         }))
       return { ...page, sections }
     })

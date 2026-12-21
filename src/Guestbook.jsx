@@ -295,7 +295,10 @@ function Story({ item, image, event }) {
   const hybridEvent = event && design === 'hybrid'
   const date = hybridEvent && t(item.body).match(/^(\d+(?:–\d+)?) ([a-zåäö]+)\.? \d{4} · /i)
   return (
-    <article data-card={item.id} className={'story' + (image ? ' scenic' : '')}>
+    <article
+      data-card={item.id}
+      className={'story' + (image ? ' scenic' : item.icon === 'AlertCircle' ? ' notice' : '')}
+    >
       {image && <Photo image={image} alt="" />}
       {date ? (
         <span className="story-icon event-date" aria-hidden="true">

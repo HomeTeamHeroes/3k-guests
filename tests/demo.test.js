@@ -34,10 +34,9 @@ test('The Pages artifact contains only read-only guest screens and public assets
     for (const page of campus.pages) {
       const dir = id + (page.id === 'home' ? '' : '/' + page.id)
       assert.ok(files.includes(dir + '/index.html'), dir)
-      assert.doesNotMatch(
-        JSON.stringify(page),
-        /page:map|place:|category:|google\.com\/maps\/|Show on map|Näytä kartalla/,
-      )
+      const content = JSON.stringify(page)
+      assert.doesNotMatch(content, /page:map|place:|category:|Show on map|Näytä kartalla/)
+      assert.equal(content.match(/google\.com\/maps\//g)?.length || 0, page.id === 'arrival' ? 1 : 0)
     }
     for (const image of campus.media) assert.ok(files.includes(image.src.slice(1)), image.src)
   }
@@ -90,6 +89,13 @@ test('Phone demos support direct links, switching, events, navigation and refres
       )
       assert.equal(await page.locator('a[href*="/map"],a[href*="/admin"]').count(), 0)
       assert.equal(await page.locator('.languages button').count(), 3)
+      for (const selector of ['#topic-nearby [data-card="bus"]', '#topic-feedback [data-card="report"]']) {
+        const story = page.locator(selector)
+        const icon = await story.locator('.story-icon').boundingBox()
+        const title = await story.locator('h3').boundingBox()
+        assert.ok(icon.x + icon.width <= title.x, 'Icon precedes the title')
+        assert.ok(icon.y < title.y + title.height && title.y < icon.y + icon.height, 'Shared heading row')
+      }
       if (lang === 'sv') {
         await page.locator('.stay-rows a[href*="/wifi/"]').waitFor()
         await page.locator('.shortcuts').getByRole('link', { name: 'Evenemang' }).tap()
@@ -112,6 +118,29 @@ test('Phone demos support direct links, switching, events, navigation and refres
           .locator('a[href="' + href.slice(new URL(site).origin.length) + '"]')
           .first()
           .tap()
+      await open(pageUrl('arrival'))
+      const rows = page.locator('.rows .tile')
+      await rows.first().waitFor()
+      const labels = guide[id].pages.find((p) => p.id === 'arrival').sections[0].items
+      assert.deepEqual(
+        labels.map((item) => item.id),
+        ['route', 'parking', 'bus'],
+      )
+      assert.deepEqual(
+        await rows.locator('strong').allTextContents(),
+        labels.map((item) => item.title[lang]),
+      )
+      const url = new URL(await rows.first().getAttribute('href'))
+      assert.equal(url.origin + url.pathname, 'https://www.google.com/maps/dir/')
+      assert.equal(url.searchParams.get('api'), '1')
+      assert.equal(
+        url.searchParams.get('destination'),
+        id === 'pajulahti' ? 'Pajulahdentie 167, 15560 Nastola' : 'Kaarina Karin tie 4, 08360 Lohja',
+      )
+      assert.ok(await rows.last().getAttribute('href'))
+      assert.equal(await page.locator('a[href*="/map/"]').count(), 0)
+      await page.goBack()
+      await page.locator('.welcome').waitFor()
       await open(pageUrl('dining'))
       await page.locator('.week-panel').waitFor()
       assert.equal(page.url(), pageUrl('dining'))
