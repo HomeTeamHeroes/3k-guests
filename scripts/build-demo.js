@@ -1,0 +1,79 @@
+import { copyFile, mkdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { build } from 'vite'
+import { published, validate, validEventLinks } from '../model.js'
+import { seed } from '../seed.js'
+
+// Assemble only the public sample. Never read a staff database, uploads or credentials.
+const outDir = 'dist-demo'
+const campuses = ['pajulahti', 'kisakallio']
+const sample = (id) => published(validate(id, seed(id)))
+const guide = { shared: sample('shared') }
+for (const key of [
+  'places',
+  'map',
+  'legend',
+  'zoomIn',
+  'zoomOut',
+  'reset',
+  'original',
+  'unavailable',
+  'directions',
+  'pin',
+]) {
+  delete guide.shared.ui[key]
+}
+const files = new Set(['mark.svg', 'images/logo.svg', 'images/logo-color.svg'])
+const routes = []
+function demoItems(items, services) {
+  return items.flatMap((item) => {
+    const { target } = item
+    if (target === 'page:map' && item.format === 'button') {
+      return [
+        { id: 'services', icon: 'Grid2X2', title: services.title, target: 'page:services', format: 'button' },
+      ]
+    }
+    if (target === 'page:map' || item.icon === 'Map' || target.startsWith('https://www.google.com/maps/'))
+      return []
+    // Keep useful instructions like free parking and laundry without their map actions.
+    if (/^(place|category):/.test(target)) return [{ ...item, target: '', cta: undefined }]
+    return [item]
+  })
+}
+for (const id of campuses) {
+  const { name, city, hero, media, menu, pages } = sample(id)
+  const services = pages.find((page) => page.id === 'services')
+  const demoPages = pages
+    .filter((page) => page.id !== 'map')
+    .map((page) => {
+      routes.push(page.id === 'home' ? id : join(id, page.id))
+      const sections = page.sections
+        .filter((section) => section.layout !== 'map')
+        .map((section) => ({
+          ...section,
+          items: demoItems(section.items, services),
+        }))
+      return { ...page, sections }
+    })
+  guide[id] = { name, city, hero, media, menu: demoItems(menu, services), pages: demoPages }
+  if (!validEventLinks(guide[id])) throw new Error('Invalid event link for ' + id)
+  for (const { src } of media) {
+    if (!/^\/images\/[a-z\d-]+\.webp$/i.test(src)) throw new Error('Unexpected demo photo path')
+    files.add(src.slice(1))
+  }
+}
+
+await build({
+  mode: 'demo',
+  base: '/3k-guests/',
+  build: { outDir, copyPublicDir: false },
+})
+await writeFile(join(outDir, 'guide.json'), JSON.stringify(guide))
+await mkdir(join(outDir, 'images'), { recursive: true })
+for (const file of files) await copyFile(join('public', file), join(outDir, file))
+
+// Pages serves directories directly. Every deep link must also work on a fresh load.
+for (const route of routes) {
+  await mkdir(join(outDir, route), { recursive: true })
+  await copyFile(join(outDir, 'index.html'), join(outDir, route, 'index.html'))
+}

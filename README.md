@@ -2,6 +2,19 @@
 
 A Finnish and English guest guide for Pajulahti and Kisakallio. The public guide and staff CMS run together as a Node.js application. React provides the screens, Express serves the site and API, and SQLite stores staff access, content and revisions. Use Node.js 24 or newer.
 
+## Read-only phone demo
+
+[Choose a campus](https://hometeamheroes.github.io/3k-guests/) or open a design directly.
+
+| Campus | Finnish · Glass | English · White |
+| --- | --- | --- |
+| Pajulahti | [FI](https://hometeamheroes.github.io/3k-guests/pajulahti/?lang=fi) | [EN](https://hometeamheroes.github.io/3k-guests/pajulahti/?lang=en) |
+| Kisakallio | [FI](https://hometeamheroes.github.io/3k-guests/kisakallio/?lang=fi) | [EN](https://hometeamheroes.github.io/3k-guests/kisakallio/?lang=en) |
+
+The public demo uses the repository’s sample content and bundled photos. Times and upcoming cards follow the Helsinki calendar. The Services shortcut replaces the map. The demo has no staff screens, map pages, API, database or uploads. External links, calls and email links still go to their real destinations. This is a design preview. Confirm schedules and photo reuse before using it as a production guest guide.
+
+Run `npm run build:demo` to create `dist-demo/` for the `/3k-guests/` project path. Each guest page has its own directory entry for direct links and refreshes. Run `npm run test:demo` to rebuild and test those pages locally. The [Pages workflow](.github/workflows/pages.yml) publishes only that build after successful checks on `main`. Updates to the staff database stay on the Node server.
+
 ## Start locally
 
 Run these commands in the project directory on a fresh checkout.

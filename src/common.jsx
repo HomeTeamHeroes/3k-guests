@@ -173,7 +173,7 @@ export function Icon({ name, size = 21, ...props }) {
 }
 export const designFor = (lang) => (lang === 'fi' ? 'glass' : 'paper')
 export const standardLogo = (lang) =>
-  designFor(lang) === 'paper' ? '/images/logo-color.svg' : '/images/logo.svg'
+  import.meta.env.BASE_URL + (designFor(lang) === 'paper' ? 'images/logo-color.svg' : 'images/logo.svg')
 export const Guide = createContext()
 export const useGuide = () => useContext(Guide)
 export function Photo({ image, priority = false, alt, children }) {
@@ -183,7 +183,7 @@ export function Photo({ image, priority = false, alt, children }) {
         <img
           alt={alt ?? image.title?.fi ?? ''}
           loading={priority ? 'eager' : 'lazy'}
-          src={image.src}
+          src={image.src.startsWith('/images/') ? import.meta.env.BASE_URL + image.src.slice(1) : image.src}
           style={{
             objectPosition: image.x * 100 + '% ' + image.y * 100 + '%',
             transformOrigin: image.x * 100 + '% ' + image.y * 100 + '%',
@@ -191,7 +191,7 @@ export function Photo({ image, priority = false, alt, children }) {
           }}
         />
       ) : (
-        <img className="blank" src="/images/logo.svg" alt="" />
+        <img className="blank" src={standardLogo('fi')} alt="" />
       )}
       {children}
     </span>

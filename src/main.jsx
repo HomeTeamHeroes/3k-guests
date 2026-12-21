@@ -8,21 +8,24 @@ import '@fontsource/barlow-semi-condensed/latin-700.css'
 import '@fontsource/barlow-semi-condensed/latin-800.css'
 import './style.css'
 import { Guide, Icon, Lang, Photo, Action, request, useGuide, designFor, standardLogo } from './common'
-import CampusMap from './Map'
 import { Guestbook, Stay, Stories, Dining } from './Guestbook'
 import { guestDate, onDate } from './guestDay'
 import './visitor.css'
-const Admin = lazy(() => import('./Admin'))
-const preview = location.pathname.startsWith('/preview')
-const base = preview ? '/preview' : ''
+const demo = import.meta.env.MODE === 'demo'
+const Admin = !demo && lazy(() => import('./Admin'))
+const CampusMap = !demo && lazy(() => import('./Map'))
+const preview = !demo && location.pathname.startsWith('/preview')
+const base = demo ? import.meta.env.BASE_URL.slice(0, -1) : preview ? '/preview' : ''
 const campuses = ['pajulahti', 'kisakallio']
+const campusPath = (id, lang, suffix = '') => base + '/' + id + suffix + (demo ? '/?lang=' + lang : '')
 const getLang = () =>
   (new URLSearchParams(location.search).get('lang') ||
     (!preview && localStorage.getItem('guide.language'))) === 'en'
     ? 'en'
     : 'fi'
 function current() {
-  const [id, page = 'home', poi] = location.pathname.slice(base.length).split('/').filter(Boolean)
+  const path = location.pathname.slice(base.length).replace(/\/index\.html$/, '/')
+  const [id, page = 'home', poi] = path.split('/').filter(Boolean)
   return {
     id,
     page,
@@ -88,7 +91,7 @@ function Selector({ data, choose, back }) {
             return (
               <a
                 key={id}
-                href={base + '/' + id}
+                href={campusPath(id, lang)}
                 onClick={(e) => {
                   e.preventDefault()
                   choose(id)
@@ -198,7 +201,12 @@ function Section({ s, selectedCard }) {
         }))
       })
     : s.items
-  if (s.layout === 'map') return <CampusMap />
+  if (!demo && s.layout === 'map')
+    return (
+      <Suspense fallback={<Loading />}>
+        <CampusMap />
+      </Suspense>
+    )
   return (
     <section className={'block ' + s.layout}>
       {t(s.title) && (
@@ -265,7 +273,7 @@ function Guest() {
   const u = (key) => t(data?.shared.ui[key])
   const photo = (id) => c?.media.find((m) => m.id === id)
   function navigate(path, replace = false) {
-    const dest = new URL(base + path, location.origin)
+    const dest = new URL(path, location.origin)
     if (preview) dest.searchParams.set('lang', lang)
     history[replace ? 'replaceState' : 'pushState']({}, '', dest)
     if (!dest.hash && !dest.pathname.includes('/map')) window.scrollTo(0, 0)
@@ -274,28 +282,24 @@ function Guest() {
   }
   function href(target) {
     const [kind, key] = target.split(':')
-    if (kind === 'topic') return base + '/' + id + '#' + key
-    return (
-      base +
-      '/' +
-      id +
-      (kind === 'place'
-        ? '/map/' + key
-        : kind === 'category'
-          ? '/map?category=' + key
-          : key === 'home'
-            ? ''
-            : '/' + key)
-    )
+    if (kind === 'topic') return campusPath(id, lang) + '#' + key
+    if (!demo && kind === 'place') return campusPath(id, lang, '/map/' + key)
+    if (!demo && kind === 'category') return campusPath(id, lang, '/map?category=' + key)
+    return campusPath(id, lang, key === 'home' ? '' : '/' + key)
   }
-  const go = (target, replace) => navigate(href(target).slice(base.length), replace)
+  const go = (target, replace) => navigate(href(target), replace)
   useEffect(() => {
-    request('guide' + (preview ? '?preview=1' : ''))
-      .then(setData)
-      .catch(() => setError(true))
+    const guide = demo
+      ? fetch(import.meta.env.BASE_URL + 'guide.json').then((response) => {
+          if (!response.ok) throw new Error('Unable to load demo content')
+          return response.json()
+        })
+      : request('guide' + (preview ? '?preview=1' : ''))
+    guide.then(setData).catch(() => setError(true))
     const last = !preview && localStorage.getItem('guide.campus')
-    if (location.pathname === '/' && campuses.includes(last)) navigate('/' + last, true)
+    if (!demo && location.pathname === '/' && campuses.includes(last)) navigate(campusPath(last, lang), true)
     const pop = () => {
+      if (demo) setLang(getLang())
       setRoute(current())
       switchCampus(false)
     }
@@ -307,7 +311,7 @@ function Guest() {
     document.querySelector('meta[name="theme-color"]').content =
       designFor(lang) === 'glass' ? '#102e4c' : '#ffffff'
     if (!preview) localStorage.setItem('guide.language', lang)
-    if (location.search.includes('lang=')) {
+    if (demo || location.search.includes('lang=')) {
       const url = new URL(location.href)
       url.searchParams.set('lang', lang)
       history.replaceState({}, '', url)
@@ -384,7 +388,7 @@ function Guest() {
           data={data}
           choose={(next) => {
             if (next === id) switchCampus(false)
-            else navigate('/' + next)
+            else navigate(campusPath(next, lang))
           }}
           back={switching ? () => switchCampus(false) : null}
         />
@@ -434,12 +438,12 @@ function Guest() {
 function Loading() {
   return (
     <div className="center loading">
-      <img width="66" src="/mark.svg" alt="Kolmen kampuksen urheiluopisto" />
+      <img width="66" src={import.meta.env.BASE_URL + 'mark.svg'} alt="Kolmen kampuksen urheiluopisto" />
     </div>
   )
 }
 createRoot(document.getElementById('root')).render(
-  location.pathname.startsWith('/admin') ? (
+  !demo && location.pathname.startsWith('/admin') ? (
     <Suspense fallback={<Loading />}>
       <Admin />
     </Suspense>
