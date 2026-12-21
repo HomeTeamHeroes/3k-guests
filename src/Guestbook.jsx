@@ -1,0 +1,415 @@
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Action, Photo, Icon, useGuide } from './common'
+import { onDate, timeOnDay, weekFrom } from './guestDay'
+import { storyPhotos } from './storyPhotos'
+import './guestbook.css'
+
+function Backdrop({ id, priority = false }) {
+  const { photo } = useGuide()
+  const img = photo(id)
+  return img ? <Photo image={img} priority={priority} alt="" /> : null
+}
+function Buttons({ items, shortcuts = false }) {
+  const { t, u } = useGuide()
+  if (!items.length) return null
+  return (
+    <div className={shortcuts ? 'shortcuts' : 'book-buttons'}>
+      {items.map((i) => (
+        <Action
+          key={i.id}
+          target={i.target}
+          aria-label={t(i.title)}
+          aria-description={t(i.body) || undefined}
+        >
+          <span>
+            <Icon name={i.icon} size={shortcuts ? 28 : 21} strokeWidth={1.65} />
+          </span>
+          {shortcuts && i.target === 'page:map' && t(i.title) === 'Avaa kartta' ? u('map') : t(i.title)}
+        </Action>
+      ))}
+    </div>
+  )
+}
+
+function stayItems(s, date, compact) {
+  const items = onDate(s.items, date)
+  const buttons = items.filter((i) => i.format === 'button')
+  const rows = items.filter((i) => !i.format || i.format === 'row')
+  const wifi = compact && rows.find((i) => i.target === 'page:wifi')
+  return {
+    times: items.filter((i) => i.format === 'time'),
+    rows: rows.filter((i) => i !== wifi),
+    buttons: wifi ? [...buttons, wifi] : buttons,
+  }
+}
+
+export function Stay({ s, integrated }) {
+  const { t, date } = useGuide()
+  const { times, rows, buttons } = integrated || stayItems(s, date, false)
+  if (!times.length && !rows.length && !t(s.body) && (integrated || !buttons.length)) return null
+  return (
+    <section className="stay-card" aria-label={t(s.title)}>
+      <Backdrop id={s.photo} />
+      <h2 className={integrated ? 'sr-only' : undefined}>{t(s.title)}</h2>
+      {t(s.body) && <p>{t(s.body)}</p>}
+      {times.length > 0 && (
+        <div className="stay-times">
+          {times.map((i) => (
+            <Action key={i.id} target={i.target}>
+              <span>{t(i.title)}</span>
+              <strong>{t(i.body)}</strong>
+            </Action>
+          ))}
+        </div>
+      )}
+      <div className="stay-rows">
+        {rows.map((i) => (
+          <Action key={i.id} target={i.target}>
+            <Icon name={i.icon} size={21} />
+            <b>{t(i.title)}</b>
+            <span>{t(i.body)}</span>
+            {i.target && <Icon name="ChevronRight" size={17} />}
+          </Action>
+        ))}
+      </div>
+      {!integrated && <Buttons items={buttons} />}
+    </section>
+  )
+}
+
+function Welcome({ page, stay }) {
+  const { c, t, u, date, design, openSelector } = useGuide()
+  const glass = design === 'glass'
+  const info = stay && stayItems(stay, date, glass)
+  const title = t(page.title)
+  const greeting = title.match(/^(Tervetuloa|Welcome to) (Pajulahteen|Pajulahti|Kisakallioon|Kisakallio)$/i)
+  const heading = greeting ? t(c.name) : title
+  return (
+    <>
+      <div className="welcome">
+        <Backdrop id={page.photo || c.hero} priority />
+        <div className="welcome-inner wrap">
+          <div className="welcome-copy">
+            <h1 className="sr-only">{title}</h1>
+            {greeting && (
+              <span className="greeting" aria-hidden="true">
+                {greeting[1]}
+              </span>
+            )}
+            <button
+              className="campus-title"
+              onClick={openSelector}
+              aria-label={u('switch') + ' · ' + t(c.name)}
+            >
+              <span>{heading}</span>
+              <Icon name="ChevronDown" size={24} strokeWidth={2.25} />
+            </button>
+            {!glass && info && <Buttons items={info.buttons} />}
+          </div>
+          {stay && (
+            <div className="welcome-info" tabIndex="-1" id={'topic-' + stay.id}>
+              <Stay s={stay} integrated={info} />
+            </div>
+          )}
+        </div>
+      </div>
+      {glass && info && <Buttons items={info.buttons} shortcuts />}
+    </>
+  )
+}
+
+// Only promote a service whose closing time is known. Free text and closures
+// remain in the full schedule, as do staff-entered exceptions.
+function mealForNow(times, date, now, t) {
+  const clock = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'Europe/Helsinki',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(now)
+  const available = times.filter((i) => {
+    const range = t(timeOnDay(i, date)).match(/^\d{1,2}[.:]\d{2}\s*[–-]\s*(\d{1,2})[.:](\d{2})$/)
+    return range && clock < range[1].padStart(2, '0') + ':' + range[2]
+  })
+  return available.find((i) => i.id !== 'cafe') || available[0]
+}
+
+function MealPreview({ meal, source }) {
+  const { t, c, date, photo } = useGuide()
+  const restaurant = c.pages.find((p) => p.id === 'dining')
+  const img = photo(meal?.photo || restaurant?.photo)
+  const target = meal ? meal.target : restaurant && 'page:dining'
+  return (
+    <Action className="meal-preview" target={target}>
+      {img ? (
+        <Photo image={img} priority alt="" />
+      ) : (
+        <span className="meal-icon">
+          <Icon name={meal?.icon || 'Utensils'} size={26} />
+        </span>
+      )}
+      <span className="meal-caption">
+        <b>{t(meal?.title || source.title)}</b>
+        <span>{t(source.body)}</span>
+      </span>
+      {meal && <strong>{t(timeOnDay(meal, date))}</strong>}
+      {target && <Icon name="ChevronRight" size={19} />}
+    </Action>
+  )
+}
+
+export function Dining({ s }) {
+  const { date, now, lang, t, c, u } = useGuide()
+  const expanded = s.layout === 'schedule'
+  const source = expanded
+    ? c.pages.find((p) => p.id === 'home')?.sections.find((i) => i.layout === 'today')
+    : s
+  if (!source) return null
+  const items = onDate(source.items, date)
+  const times = items.filter((i) => i.format !== 'button' && i.times?.length)
+  const notices = items.filter((i) => !i.times?.length && i.format !== 'button')
+  const day = new Intl.DateTimeFormat(lang === 'fi' ? 'fi-FI' : 'en-GB', {
+    weekday: 'short',
+    day: 'numeric',
+    month: lang === 'fi' ? 'numeric' : 'short',
+    timeZone: 'UTC',
+  }).format(new Date(date + 'T12:00Z'))
+  const buttons = items.filter((i) => i.format === 'button')
+  const week = weekFrom(date, lang)
+  const meal = mealForNow(times, date, now, t)
+  const schedule = (
+    <div className="dining-list">
+      {times.map((i) => (
+        <Action className="dining-line" key={i.id} target={expanded ? '' : i.target}>
+          <Icon name={i.icon} size={19} />
+          <span>{t(i.title)}</span>
+          <b>{t(timeOnDay(i, date))}</b>
+        </Action>
+      ))}
+    </div>
+  )
+  return (
+    <section className="book-dining">
+      {expanded && (
+        <>
+          <h2>{t(s.title)}</h2>
+          <p>{t(s.body)}</p>
+        </>
+      )}
+      <div className="dining-panel">
+        <div className="dining-head">
+          {expanded ? <h3>{u('today')}</h3> : <h2>{u('today')}</h2>}
+          <span>{day}</span>
+        </div>
+        {notices.map((i) => (
+          <Action className="meal-note" key={i.id} target={i.target}>
+            <Icon name={i.icon} />
+            <span>
+              <b>{t(i.title)}</b> {t(i.body)}
+            </span>
+          </Action>
+        ))}
+        {expanded ? (
+          schedule
+        ) : (
+          <>
+            {times.length > 0 && <MealPreview meal={meal} source={source} />}
+            <div className="dining-actions">
+              {times.length > 0 && (
+                <details open={!meal}>
+                  <summary>
+                    {t(source.title)}
+                    <Icon name="ChevronDown" size={16} />
+                  </summary>
+                  {schedule}
+                </details>
+              )}
+              <Buttons items={buttons} />
+            </div>
+          </>
+        )}
+      </div>
+      {expanded && (
+        <div className="week-panel">
+          <h3>{u('week')}</h3>
+          {times.map((i) => {
+            const groups = []
+            for (const d of week) {
+              const value = t(timeOnDay(i, d.date))
+              const last = groups.at(-1)
+              if (last?.value === value) last.last = d.label
+              else groups.push({ first: d.label, value })
+            }
+            return (
+              <div key={i.id}>
+                <b>{t(i.title)}</b>
+                <div>
+                  {groups.map((g) => (
+                    <span key={g.first}>
+                      {g.first}
+                      {g.last ? '–' + g.last : ''} <strong>{g.value}</strong>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      )}
+    </section>
+  )
+}
+
+function Story({ item, image }) {
+  const { t, u } = useGuide()
+  return (
+    <article data-card={item.id} className={'story' + (image ? ' scenic' : '')}>
+      {image && <Photo image={image} alt="" />}
+      <span className="story-icon">
+        <Icon name={item.icon} size={25} />
+      </span>
+      <h3>{t(item.title)}</h3>
+      {t(item.body) && <p>{t(item.body)}</p>}
+      {item.target && (
+        <Action className="story-link" target={item.target}>
+          {t(item.cta) || u('more')}
+          <Icon size={16} name={item.target.startsWith('http') ? 'ArrowUpRight' : 'ArrowRight'} />
+        </Action>
+      )}
+    </article>
+  )
+}
+export function Stories({ s, selectedCard }) {
+  const { t, u, date, lang, scope, c } = useGuide()
+  const items = onDate(s.items, date)
+  const images = storyPhotos(scope, c, s, items)
+  const rail = useRef(null)
+  const [index, setIndex] = useState(0)
+  const current = useRef(0)
+  const cardIndex = items.findIndex((i) => i.id === selectedCard)
+  const slider = items.length > 1 && s.layout === 'carousel'
+  function position(i) {
+    const track = rail.current
+    return track.children[i].offsetLeft - track.children[0].offsetLeft
+  }
+  function move(i, behavior = 'smooth') {
+    const track = rail.current
+    const to = (i + items.length) % items.length
+    if (!track?.children[to]) return
+    track.scrollTo({
+      left: position(to),
+      behavior:
+        Math.abs(to - current.current) > 1 || matchMedia('(prefers-reduced-motion: reduce)').matches
+          ? 'instant'
+          : behavior,
+    })
+  }
+  useLayoutEffect(() => {
+    current.current = cardIndex >= 0 ? cardIndex : slider ? Math.min(items.length - 1, current.current) : 0
+    setIndex(current.current)
+  }, [slider, items.length, cardIndex])
+  // A fresh scroll container cancels any in-flight touch momentum. Keep the
+  // chosen card in the parent and line it up before the first translated frame.
+  useLayoutEffect(() => {
+    const track = rail.current
+    if (!slider) return
+    let width = track.clientWidth
+    move(current.current, 'instant')
+    const observer = new ResizeObserver(() => {
+      if (width === track.clientWidth) return
+      width = track.clientWidth
+      move(current.current, 'instant')
+    })
+    observer.observe(track)
+    return () => observer.disconnect()
+  }, [slider, items.length, cardIndex, lang])
+  function sync() {
+    const el = rail.current
+    if (!el?.children[1]) return
+    const nearest = Math.min(items.length - 1, Math.max(0, Math.round(el.scrollLeft / position(1))))
+    current.current = nearest
+    setIndex(nearest)
+  }
+  if (!items.length) return null
+  return (
+    <section className={'stories ' + s.layout + (slider ? ' sliding' : '')} aria-label={t(s.title)}>
+      <div className="stories-title">
+        {slider && (
+          <button aria-label={u('previousCard') + ' · ' + t(s.title)} onClick={() => move(index - 1)}>
+            <Icon name="ChevronLeft" />
+          </button>
+        )}
+        <h2>{t(s.title)}</h2>
+        {slider && (
+          <button aria-label={u('nextCard') + ' · ' + t(s.title)} onClick={() => move(index + 1)}>
+            <Icon name="ChevronRight" />
+          </button>
+        )}
+      </div>
+      {t(s.body) && <p>{t(s.body)}</p>}
+      {slider && (
+        <div className="story-dots">
+          {items.map((i, n) => (
+            <button
+              type="button"
+              key={i.id}
+              onClick={() => move(n)}
+              aria-label={t(i.title)}
+              aria-current={index === n ? 'true' : undefined}
+            />
+          ))}
+        </div>
+      )}
+      <div
+        className="story-rail"
+        key={lang}
+        ref={rail}
+        onScroll={slider ? sync : undefined}
+        tabIndex={slider ? 0 : undefined}
+        onKeyDown={(e) => {
+          if (slider && ['ArrowRight', 'ArrowLeft'].includes(e.key)) {
+            e.preventDefault()
+            move(index + (e.key === 'ArrowRight' ? 1 : -1))
+          }
+        }}
+      >
+        {items.map((i) => (
+          <Story key={i.id} item={i} image={images.get(i.id)} />
+        ))}
+      </div>
+    </section>
+  )
+}
+
+export function Guestbook({ page, Section, topic }) {
+  const { date, t } = useGuide()
+  const stay = page.sections[0]?.layout === 'stay' ? page.sections[0] : null
+  const [sectionId, cardId] = topic.split('/')
+  useEffect(() => {
+    if (!sectionId) return
+    const el = document.getElementById('topic-' + sectionId)
+    if (!el) return
+    const card =
+      cardId &&
+      Array.from(el.querySelectorAll('.features [data-card]')).find((n) => n.dataset.card === cardId)
+    const destination = card || el
+    destination.scrollIntoView({ block: 'start' })
+    el.focus({ preventScroll: true })
+  }, [sectionId, cardId, page])
+  return (
+    <>
+      <Welcome page={page} stay={stay} />
+      <div className="book-grid wrap">
+        {page.sections.map((s) => {
+          if (s === stay) return null
+          if (['carousel', 'features'].includes(s.layout) && !onDate(s.items, date).length) return null
+          return (
+            <div className={'book-slot layout-' + s.layout} key={s.id} id={'topic-' + s.id} tabIndex="-1">
+              <Section s={s} selectedCard={sectionId === s.id ? cardId : undefined} />
+            </div>
+          )
+        })}
+      </div>
+      {t(page.body) && <p className="sign-off wrap">{t(page.body)}</p>}
+    </>
+  )
+}

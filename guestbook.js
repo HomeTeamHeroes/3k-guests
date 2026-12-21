@@ -1,0 +1,820 @@
+// Content for the guest directory. Keep place data for wayfinding, separate from the stay guide.
+const t = (fi = '', en = fi) => ({ fi, en })
+const site = 'https://www.kolmekampusta.fi/fi'
+const shop = 'https://kauppa.kolmekampusta.fi/'
+const read = t('Lue lisää', 'Learn more')
+const view = t('Tutustu', 'Explore')
+const tickets = t('Katso vuorot ja liput', 'Times and tickets')
+const item = (id, title, body, icon, photo = '', target = '', cta = read, extra = {}) => ({
+  id,
+  title,
+  body,
+  icon,
+  photo: String(photo),
+  target,
+  cta,
+  ...extra,
+})
+const deck = (id, title, items, layout = 'carousel', options = {}) => ({
+  id,
+  title,
+  layout,
+  body: t(),
+  items,
+  ...options,
+})
+const dated = (from, until) => ({ from, until })
+const nav = (id, title, icon, target) => ({ id, title, icon, target })
+function events(p) {
+  const event = (id, title, dates, end, photo, slug) =>
+    item(
+      id,
+      title,
+      t(...dates),
+      'CalendarDays',
+      photo,
+      site + '/tapahtumat/' + slug,
+      t('Katso tapahtuma', 'Event details'),
+      dated('', end),
+    )
+  const upcoming = p
+    ? [
+        event(
+          'christmas',
+          t('Joulu Pajulahdessa', 'Christmas at Pajulahti'),
+          [
+            '23.–28.12.2026 · Majoitus, ateriat ja ohjelma',
+            '23–28 Dec 2026 · Accommodation, meals and activities',
+          ],
+          '2026-12-28',
+          'v0',
+          'pajulahden-joulu',
+        ),
+        event(
+          'volleyball',
+          t('Lentopalloleiri koululaisille', 'School holiday volleyball camp'),
+          ['28.–30.12.2026 · 3.–6. luokat', '28–30 Dec 2026 · Grades 3–6'],
+          '2026-12-30',
+          'v66',
+          'valipaivien-lentopalloleiri-3-6-luokkalaisille',
+        ),
+        event(
+          'swimming',
+          t('Jani Sievisen uintileiri', 'Swimming camp with Jani Sievinen'),
+          ['9.–10.1.2027 · Aikuisille', '9–10 Jan 2027 · Adults'],
+          '2027-01-10',
+          63,
+          'jani-sievisen-uintileiri-aikuisille-pajulahdessa',
+        ),
+        event(
+          'aqua',
+          t('AquaFiilis'),
+          ['18.–22.1.2027 · Pajulahti', '18–22 Jan 2027 · Pajulahti'],
+          '2027-01-22',
+          70,
+          'aquafiilis-pajulahdessa-0',
+        ),
+        event(
+          'winter',
+          t('Talven perhepaketti', 'Winter family break'),
+          ['20.–28.2.2027 · Talvilomaviikko', '20–28 Feb 2027 · School holidays'],
+          '2027-02-28',
+          'v0',
+          'talven-perhepaketti-pajulahdessa-vko-8',
+        ),
+      ]
+    : [
+        event(
+          'camp',
+          t('STC Shooting Camp'),
+          ['22.–24.2.2027 · Hiihtolomaleiri', '22–24 Feb 2027 · Winter break camp'],
+          '2027-02-24',
+          'v61',
+          'hiihtoloman-stc-shooting-camp',
+        ),
+        event(
+          'conference',
+          t('Motor Skills Acquisition Conference'),
+          ['17.–19.3.2027 · Kisakallio', '17–19 Mar 2027 · Kisakallio'],
+          '2027-03-19',
+          56,
+          'motor-skills-acquisition-conference-2027',
+        ),
+      ]
+  return deck('events', t('Kurssit ja tapahtumat', 'Courses and events'), [
+    ...upcoming,
+    item(
+      'calendar',
+      t('Tapahtumakalenteri', 'Event calendar'),
+      t('Löydä tulevat leirit, kurssit ja tapahtumat.', 'Explore upcoming camps, courses and events.'),
+      'CalendarDays',
+      p ? 58 : 'v51',
+      site + '/tulevat-tapahtumat',
+      t('Avaa kalenteri', 'View calendar'),
+    ),
+  ])
+}
+
+function activities(p) {
+  return deck(
+    'activities',
+    t('Aktiviteetit ja lisäpalvelut', 'Activities and extra services'),
+    p
+      ? [
+          item(
+            'saunas',
+            t('Rantasaunat', 'Lakeside saunas'),
+            t(
+              'Talvikaudella majoittujat saunovat maksutta keskiviikkoisin, perjantaisin ja lauantaisin klo 19–22. Tarkista juhlapyhien vuorot vastaanotosta.',
+              'In winter, overnight guests can use the sauna free on Wednesdays, Fridays and Saturdays from 19:00 to 22:00. Check holiday times at reception.',
+            ),
+            'Flame',
+            'v73',
+            site + '/meista/tilat/pajulahden-rantasaunat',
+          ),
+          item(
+            'lake',
+            t('Lake Pool Pajulahti'),
+            t(
+              'Virkistäydy järvessä ja lämmittele saunassa samalla lipulla.',
+              'A single ticket covers a dip in the lake and a visit to the sauna.',
+            ),
+            'Waves',
+            70,
+            site + '/vapaa-aika/aktiviteetit/lakepoolpajulahti',
+            tickets,
+          ),
+          item(
+            'gym',
+            t('Kuntosalit', 'Gyms'),
+            t(
+              'Pääset majoittujana Kamppailuareenan kuntosalille huonekortilla maksutta klo 7–21. Päärakennuksen salille tarvitset erillisen lipun.',
+              'Overnight guests can use the Combat Arena gym free with a room key from 07:00 to 21:00. The main building gym requires a separate ticket.',
+            ),
+            'Dumbbell',
+            'v44',
+            shop + 'tuote/paarakennuksen-kuntosalin-kertakortti/',
+            t('Päärakennuksen salilippu', 'Main gym ticket'),
+          ),
+          item(
+            'swim',
+            t('Yleisöuinti', 'Public swimming'),
+            t(
+              'Ti ja to klo 18–21, la klo 19–21.30. Altaasta poistutaan puoli tuntia ennen sulkemista.',
+              'Tue and Thu 18:00–21:00, Sat 19:00–21:30. Swimming ends 30 minutes before closing.',
+            ),
+            'Waves',
+            63,
+            shop + 'tuote/yleisouinti-pajulahden-uimahallissa/',
+            tickets,
+          ),
+          item(
+            'hire',
+            t('Välinevuokraus', 'Equipment rental'),
+            t(
+              'Kysy pyöriä, mailoja ja muita välineitä vastaanotosta tai varaa ne verkossa.',
+              'Ask at reception about bikes, rackets and other equipment, or book online.',
+            ),
+            'Bike',
+            30,
+            shop + '?campus=pajulahti',
+            t('Verkkokauppaan', 'Visit the shop'),
+          ),
+          item(
+            'ice',
+            t('Yleisöluistelu', 'Public skating'),
+            t(
+              'Tarkista jäähallin vapaat vuorot ennen lähtöä. Yleisövuoroille ei oteta mailoja.',
+              'Check the ice rink schedule before you go. Leave hockey sticks off the ice during public sessions.',
+            ),
+            'Ticket',
+            'v68',
+            site + '/meista/tilat/pajulahden-jaahalli',
+            t('Katso vuorot', 'View sessions'),
+          ),
+          item(
+            'trails',
+            t('Luontopolut', 'Nature trails'),
+            t(
+              'Lähde kävelylle Lapakistoon tai Lassen luontopoluille.',
+              'Explore Lapakisto or follow the Lasse nature trails.',
+            ),
+            'Trees',
+            33,
+            site + '/ulkoliikunta',
+          ),
+          item(
+            'massage',
+            t('Hieronta', 'Massage'),
+            t(
+              'Varaa hetki palautumiselle Pajulahden hierojilta.',
+              'Book a recovery session with the campus massage team.',
+            ),
+            'Heart',
+            8,
+            site + '/hieronta',
+            t('Tutustu ja varaa', 'Details and booking'),
+          ),
+          item(
+            'recovery',
+            t('Palautumishuone', 'Recovery room'),
+            t(
+              'Varaa oma hetki palautumiseen. Katso palvelun sisältö ja osta käynti verkkokaupasta.',
+              'Take some time to recover. Check what’s included and buy a visit online.',
+            ),
+            'Heart',
+            '',
+            shop + 'tuote/pajulahden-palautumishuone/',
+            t('Tutustu ja osta', 'Details and tickets'),
+          ),
+          item(
+            'park',
+            t('Seikkailupuisto', 'Adventure park'),
+            t(
+              'Tarkista kauden aukioloajat ja sopiva kiipeilyreitti ennen vierailua.',
+              'Check seasonal opening times and choose a climbing route before your visit.',
+            ),
+            'Trees',
+            71,
+            site + '/vapaa-aika/aktiviteetit/seikkailupuisto',
+          ),
+        ]
+      : [
+          item(
+            'winter',
+            t('Talviuinti ja sauna', 'Winter swimming and sauna'),
+            t(
+              'Sauna on lämmin la ja su klo 14–15.30. Ma ja ke klo 7–9 käytössä ovat vain pukuhuoneet. Kausi päättyy 28.3.2027.',
+              'Sauna on Sat and Sun 14:00–15:30. Changing rooms only on Mon and Wed 07:00–09:00. Season ends 28 March 2027.',
+            ),
+            'Waves',
+            'v35',
+            site + '/meista/tilat/kisakallion-rantasauna',
+            tickets,
+            dated('', '2027-03-28'),
+          ),
+          item(
+            'pass',
+            t('Sporttipassi', 'Sports pass'),
+            t(
+              'Liiku ja ulkoile omaan tahtiin. Passi on voimassa 24 tuntia.',
+              'Choose your activities and explore the outdoors with a 24-hour pass.',
+            ),
+            'Ticket',
+            'v51',
+            site + '/vapaa-aika/aktiviteetit/kisakallion-sporttipassi',
+            t('Tutustu passiin', 'Explore the pass'),
+          ),
+          item(
+            'gym',
+            t('Kuntosali', 'Gym'),
+            t(
+              'Majoittujana treenaat maksutta klo 7–21. Ryhmävaraukset voivat rajoittaa käyttöä. Kysy päivän tilanne vastaanotosta.',
+              'Overnight guests can train free from 07:00 to 21:00, subject to group bookings. Ask reception about availability.',
+            ),
+            'Dumbbell',
+            '',
+            'desk:phone',
+            t('Soita vastaanottoon', 'Call reception'),
+          ),
+          item(
+            'hire',
+            t('Välineet ja kentät', 'Equipment and courts'),
+            t(
+              'Varaa pyörä, padelvuoro tai melontavälineet.',
+              'Hire a bike, book a padel court or rent paddling equipment.',
+            ),
+            'Bike',
+            'v50',
+            site + '/vapaa-aika/aktiviteetit/valine-ja-kenttavuokraus',
+            t('Katso vaihtoehdot', 'View options'),
+          ),
+          item(
+            'trails',
+            t('Karnaistenkorpi', 'Karnainen forest'),
+            t(
+              'Valitse merkitty luontopolku, lasten tarinapolku tai maastopyöräreitti.',
+              'Choose a marked nature trail, a story trail for children or a mountain biking route.',
+            ),
+            'Trees',
+            'v36',
+            site + '/meista/tilat/karnaistenkorpi',
+          ),
+          item(
+            'sauna',
+            t('Rantasauna', 'Lakeside sauna'),
+            t(
+              'Varaa oma saunavuoro Lohjanjärven rannalta. Kysy vapaita aikoja arkisin klo 9–16.',
+              'Book a private sauna by Lake Lohjanjärvi. Ask about available times on weekdays from 09:00 to 16:00.',
+            ),
+            'Flame',
+            57,
+            site + '/meista/tilat/kisakallion-rantasauna',
+          ),
+          item(
+            'skills',
+            t('TAITO 360'),
+            t(
+              'Harjoittele tasapainoa ja liikkumistaitoja ulkona.',
+              'Practise balance and movement skills outdoors.',
+            ),
+            'Dumbbell',
+            56,
+            site + '/meista/tilat/taito-360-motoristen-taitojen-harjoittelu-ja-kuntoilualue',
+          ),
+        ],
+  )
+}
+
+function rooms(p) {
+  const items = p
+    ? [
+        item(
+          'hotel',
+          t('Hotellihuone', 'Hotel room'),
+          t(
+            'Huoneessa on liinavaatteet, pyyhkeet, kylpyhuone, TV, jääkaappi, mikro, kahvin- ja vedenkeitin sekä astiat neljälle. Kalliopajussa ei ole hiustenkuivaajaa eikä kuivauskaappia.',
+            'Rooms have bed linen, towels, a bathroom, TV, fridge, microwave, coffee maker, kettle and dishes for four. Kalliopaju has no hair dryer or drying cabinet.',
+          ),
+          'Bed',
+          45,
+        ),
+        item(
+          'campus',
+          t('Opistohuone', 'Campus room'),
+          t(
+            'Huoneessa on WC, kylpyhuone, jääkaappi ja TV. Liinavaatteet, pyyhkeet ja saippua sisältyvät majoitukseen.',
+            'Rooms have a toilet, bathroom, fridge and TV. Bed linen, towels and soap are included.',
+          ),
+          'Bed',
+          'v10',
+        ),
+        item(
+          'wash',
+          t('Pyykkitupa Silmu 3:ssa', 'Laundry in Silmu 3'),
+          t(
+            'Pyykkitupa on avoinna päivittäin. Nouda avain vastaanotosta ja tuo oma pesuaine. Kerää pyykit heti ohjelman päätyttyä.',
+            'The laundry room opens daily. Collect the key from reception and bring detergent. Take your washing out as soon as the cycle ends.',
+          ),
+          'Shirt',
+          '',
+          'place:stay2',
+          t('Näytä Silmu 3', 'Find Silmu 3'),
+        ),
+      ]
+    : [
+        item(
+          'omena',
+          t('Hotelli Omenatarha', 'Hotel Omenatarha'),
+          t(
+            'Huoneessa on TV, kuivauskaappi, suihku, hiustenkuivaaja, vedenkeitin ja minijääkaappi. Liinavaatteet ja pyyhkeet sisältyvät hintaan. Pesula on ensimmäisessä kerroksessa.',
+            'Rooms include a TV, drying cabinet, shower, hair dryer, kettle, mini fridge, linen and towels. The laundry is on the first floor.',
+          ),
+          'Bed',
+          35,
+        ),
+        item(
+          'kataja',
+          t('Katajarinne 1–2'),
+          t(
+            'Minikeittiössä on mikro, vedenkeitin, astiakaappi ja minijääkaappi. Lisäksi huoneessa on TV, kuivauskaappi ja oma kylpyhuone.',
+            'The kitchenette has a microwave, kettle, cupboard and mini fridge. Rooms include a TV, drying cabinet and private bathroom.',
+          ),
+          'Bed',
+          'v47',
+        ),
+        item(
+          'kataja34',
+          t('Katajarinne 3–4'),
+          t(
+            'Käytössäsi on minijääkaappi, TV, kuivauskaappi ja kylpyhuone hiustenkuivaajalla. Liinavaatteet ja pyyhkeet sisältyvät hintaan.',
+            'Rooms have a mini fridge, TV, drying cabinet and bathroom with a hair dryer. Linen and towels are provided.',
+          ),
+          'Bed',
+          'v46',
+        ),
+        item(
+          'campus',
+          t('Opistohuone', 'Campus room'),
+          t(
+            'Huoneet on tarkoitettu 2–6 hengelle. Liinavaatteet sisältyvät majoitukseen. WC- ja suihkutilat ovat yhteiset.',
+            'Rooms sleep two to six guests. Bed linen is provided. Toilets and showers are shared.',
+          ),
+          'Bed',
+          38,
+        ),
+      ]
+  return deck('rooms', t('Majoitus ja huonevarustus', 'Rooms and amenities'), [
+    ...items,
+    ...(p
+      ? [
+          item(
+            'extras',
+            t('Majoituksen lisäpalvelut', 'Extras for your stay'),
+            t(
+              'Tarkista vuoden 2027 lisäpalvelut ja hinnat ennen tilaamista.',
+              'Check the 2027 list of extra services and prices before ordering.',
+            ),
+            'BookOpen',
+            '',
+            'https://cdn.digitalguest.com/pdf/Pajulahti/Lis%C3%A4palvelut%20mainos_hinnasto_2027.pdf',
+            t('Hinnasto (PDF)', 'Price list (PDF, FI)'),
+            dated('', '2027-12-31'),
+          ),
+        ]
+      : []),
+    item(
+      'quiet',
+      t('Yörauha', 'Quiet hours'),
+      t(
+        'Hiljaisuus alkaa majoitustiloissa klo 22. Pidäthän myös käytävät rauhallisina.',
+        'Quiet hours in accommodation begin at 22:00. Please keep noise down in the hallways too.',
+      ),
+      'Moon',
+    ),
+  ])
+}
+
+export function guestbook(guide, id) {
+  if (id === 'shared') {
+    Object.assign(guide.ui, {
+      previousCard: t('Edellinen kortti', 'Previous card'),
+      nextCard: t('Seuraava kortti', 'Next card'),
+      guideSearch: t('Hae vierasoppaasta', 'Search the guest guide'),
+      guideMenu: t('Oppaan sisältö', 'Guide contents'),
+      week: t('Viikon ruokailuajat', 'Weekly dining hours'),
+    })
+    return guide
+  }
+  const p = id === 'pajulahti'
+  const find = (id) => guide.pages.find((page) => page.id === id)
+  const home = find('home')
+  const [quick, today] = home.sections
+  const [map, dining, call] = quick.items
+  const restaurant = find('dining')
+  const hours = restaurant.sections[0]
+  const cafe = p ? ['9.00–22.00', '9.00–23.00', '9.00–18.00'] : ['8.00–21.00', '8.00–22.00', '8.00–18.00']
+  today.items.push({
+    ...nav('cafe', t('Kahvila', 'Café'), 'Coffee', 'page:dining'),
+    times: [0, 0, 0, 0, 1, 1, 2].map((n) => t(cafe[n])),
+  })
+  for (const row of today.items) {
+    row.times = row.times.map((v) =>
+      /^[0-9]/.test(v.fi) ? t(v.fi, v.fi.replaceAll('.', ':').replace(/^(\d):/, '0$1:')) : v,
+    )
+  }
+  today.title = t('Ravintola ja kahvila', 'Restaurant and café')
+  today.body = hours.title
+  today.items.push({ ...restaurant.sections[1].items[0], format: 'button' })
+  if (p) {
+    for (const [date, fi, en] of [
+      [
+        '2026-12-22',
+        'Ei päivällistä. Kahvila palvelee klo 22 asti.',
+        'No dinner today. The café is open until 22:00.',
+      ],
+      [
+        '2026-12-23',
+        'Ei aamiaista. Lounas tarjoillaan Fannissa.',
+        'No breakfast today. Lunch is served at Fanni.',
+      ],
+      ['2027-01-01', 'Ravintola sulkeutuu klo 15.', 'The restaurant closes at 15:00.'],
+      [
+        '2027-01-02',
+        'Ravintola avautuu klo 11. Ei aamiaista.',
+        'The restaurant opens at 11:00. No breakfast today.',
+      ],
+    ]) {
+      today.items.push(
+        item(
+          'notice-' + date,
+          t('Poikkeus tänään', 'Schedule change'),
+          t(fi, en),
+          'AlertCircle',
+          '',
+          '',
+          t(),
+          dated(date, date),
+        ),
+      )
+    }
+    const [breakfast, lunch, dinner] = today.items
+    breakfast.exceptions = {
+      '2026-12-23': t('Ei aamiaista', 'No breakfast'),
+      '2027-01-02': t('Ei aamiaista', 'No breakfast'),
+    }
+    lunch.exceptions = { '2026-12-23': t('Fannissa', 'At Fanni') }
+    dinner.exceptions = {
+      '2026-12-22': t('Ei päivällistä', 'No dinner'),
+      '2027-01-01': t('Suljettu', 'Closed'),
+    }
+  }
+  const stay = deck(
+    'stay',
+    t('Majoitusinfo', 'Stay information'),
+    [
+      item(
+        'in',
+        t('Sisäänkirjautuminen', 'Check-in'),
+        t(p ? '15.00' : '16.00', p ? '15:00' : '16:00'),
+        'LogIn',
+        '',
+        '',
+        t(),
+        { format: 'time', until: p ? '2026-12-31' : '' },
+      ),
+      ...(p
+        ? [
+            item('in-2027', t('Sisäänkirjautuminen', 'Check-in'), t('16.00', '16:00'), 'LogIn', '', '', t(), {
+              format: 'time',
+              from: '2027-01-01',
+            }),
+          ]
+        : []),
+      item('out', t('Uloskirjautuminen', 'Check-out'), t('12.00', '12:00'), 'LogOut', '', '', t(), {
+        format: 'time',
+      }),
+      { ...call, title: t('Vastaanotto 24/7', 'Reception 24/7'), showContact: true },
+      item(
+        'wifi',
+        t('Wi-Fi'),
+        p ? t('Verkko ja yhteysohjeet', 'Guest network details') : t('Kisakallio Guest'),
+        'Wifi',
+        '',
+        'page:wifi',
+      ),
+      { ...dining, format: 'button' },
+      { ...map, format: 'button' },
+    ],
+    'stay',
+    { photo: p ? '45' : '35' },
+  )
+  const wifi = find('wifi')
+  wifi.body = p
+    ? t(
+        'Vastaanotossa, aulassa, kokouskäytävällä, Silmu 1:ssä ja Rantapajussa vierasverkko on VierasKolmeKampusta. Pyydä ajantasainen salasana ja muiden rakennusten yhteysohjeet vastaanotosta.',
+        'In reception, the lobby, conference corridor, Silmu 1 and Rantapaju, connect to VierasKolmeKampusta. Ask reception for the current password and instructions for other buildings.',
+      )
+    : t(
+        'Valitse laitteesi Wi-Fi-asetuksista Kisakallio Guest. Et tarvitse salasanaa.',
+        'Select Kisakallio Guest in your Wi-Fi settings. No password is needed.',
+      )
+  const tips = deck('tips', t('Hyvä tietää', 'Good to know'), [
+    ...(p
+      ? [
+          item(
+            'change',
+            t('Sisäänkirjautuminen muuttuu', 'Check-in time is changing'),
+            t(
+              'Vuoden 2027 alusta huoneen saa klo 16 alkaen. Lähtöpäivänä vuoteiden petaus alkaa jo klo 9.',
+              'From 1 January 2027, check-in starts at 16:00. On departure day, staff start making beds at 09:00.',
+            ),
+            'Clock',
+            '',
+            '',
+            t(),
+            dated('', '2026-12-31'),
+          ),
+          item(
+            'departure',
+            t('Lähtöpäivänä', 'On departure day'),
+            t(
+              'Vuoteiden petaus alkaa lähtöpäivänä klo 9.',
+              'Staff start making beds at 09:00 on your departure day.',
+            ),
+            'Clock',
+            '',
+            '',
+            t(),
+            dated('2027-01-01', ''),
+          ),
+        ]
+      : []),
+    item(
+      'parking',
+      t('Maksuton pysäköinti', 'Free parking'),
+      t(
+        'Kampuksella pysäköinti on maksutonta. Seuraa P-opasteita ja tarkista paikkakohtaiset rajoitukset.',
+        'Parking on campus is free. Follow the P signs and check local restrictions.',
+      ),
+      'ParkingCircle',
+      p ? 22 : 21,
+      'place:parking',
+      t('Pysäköinti kartalla', 'Find parking'),
+    ),
+    item(
+      'wifi',
+      t('Langaton verkko', 'Guest Wi-Fi'),
+      wifi.body,
+      'Wifi',
+      '',
+      'page:wifi',
+      t('Wi-Fi-ohjeet', 'Wi-Fi details'),
+    ),
+    item(
+      'smoke',
+      t('Savuton kampus', 'Smoke-free campus'),
+      t(
+        'Kaikki sisätilat, parvekkeet ja ulkoalueet ovat savuttomia. Kiitos, että huomioit muut vieraat.',
+        'Please keep all indoor spaces, balconies and outdoor areas smoke-free. Thank you for considering other guests.',
+      ),
+      'CigaretteOff',
+    ),
+    ...(p
+      ? [
+          item(
+            'access',
+            t('Esteetön majoitus', 'Accessible accommodation'),
+            t(
+              'Kalliopajuun pääset esteettömästi päärakennuksen yhdyskäytävää pitkin. Kysy apua huoneen valinnassa vastaanotosta.',
+              'A step-free corridor connects the main building and Kalliopaju. Reception can help you choose a suitable room.',
+            ),
+            'Accessibility',
+            43,
+            site + '/kampukset/pajulahti',
+          ),
+        ]
+      : [
+          item(
+            'pharmacy',
+            t('Apteekin palvelupiste', 'Pharmacy service point'),
+            t(
+              'Virkkalan apteekin palvelupiste sijaitsee kampuksella. Tarkista valikoima ja aukiolo vastaanotosta.',
+              'Virkkala Pharmacy has a service point on campus. Ask reception about availability and hours.',
+            ),
+            'Heart',
+          ),
+          item(
+            'rules',
+            t('Kampuksen järjestyssäännöt', 'Campus rules'),
+            t(
+              'Tutustu yhteisiin pelisääntöihin ennen majoittumista.',
+              'Read the campus rules before you settle in.',
+            ),
+            'BookOpen',
+            '',
+            site + '/kisakallion-kampuksen-jarjestyssaannot',
+            t('Lue säännöt', 'Read rules (FI)'),
+          ),
+        ]),
+  ])
+  const club = deck('club', t('Kanta-asiakkuus', 'Membership'), [
+    item(
+      'join',
+      t('Liity Klubiin', 'Join the club'),
+      t(
+        'Jäsenyys on maksuton. Saat etuja vierailusi aikana esimerkiksi ravintolasta ja välinevuokrauksesta.',
+        'Membership is free. Enjoy guest benefits on dining and equipment rental during your stay.',
+      ),
+      'Star',
+      p ? 30 : 'v50',
+      site + '/vapaa-aika/kanta-asiakkuus',
+      t('Tutustu etuihin ja liity', 'View benefits and join'),
+    ),
+  ])
+  const nearby = deck('nearby', t('Lähialueen palvelut', 'Nearby services'), [
+    item(
+      'bus',
+      p ? t('Bussilla Lahteen', 'Bus to Lahti') : t('Bussilla Lohjalle', 'Bus to Lohja'),
+      t(
+        'Suunnittele paluumatka ja tarkista seuraava lähtö.',
+        'Plan your return trip and check the next departure.',
+      ),
+      'Bus',
+      '',
+      find('arrival').sections[0].items.find((i) => i.id === 'bus').target,
+      t('Aikataulut', 'Timetables'),
+    ),
+    ...[
+      ['shop', t('Ruokakaupat', 'Grocery stores'), 'ShoppingBag', 'ruokakauppa'],
+      ['pharmacy', t('Apteekit', 'Pharmacies'), 'Heart', 'apteekki'],
+    ].map(([key, title, icon, term]) =>
+      item(
+        key,
+        title,
+        p ? t('Nastola, Lahti') : t('Kisakallio, Lohja'),
+        icon,
+        '',
+        'https://www.google.com/maps/search/?api=1&query=' +
+          encodeURIComponent(term + (p ? ' Nastola Lahti' : ' Kisakallio Lohja')),
+        t('Etsi lähistöltä', 'Search nearby'),
+      ),
+    ),
+  ])
+  const feedback = deck(
+    'feedback',
+    t('Palaute ja turvallisuus', 'Feedback and safety'),
+    [
+      item(
+        'feedback',
+        t('Miten vierailusi sujui?', 'How was your stay?'),
+        t(
+          'Kerro, mikä onnistui ja missä voimme parantaa.',
+          'Tell us what went well and what we could improve.',
+        ),
+        'SquarePen',
+        p ? 8 : 'v35',
+        'https://app.digitalguest.com/survey/' +
+          (p ? 'Pajulahti?templateId=0x6E0qYs' : 'Kisakallio?templateId=5CdNzwqF'),
+        t('Anna palautetta', 'Give feedback'),
+      ),
+      item(
+        'report',
+        t('Läheltä piti', 'Report a near miss'),
+        t(
+          'Kerro kampuksella sattuneesta vaaratilanteesta, jotta voimme ehkäistä vastaavat tilanteet.',
+          'Report a near miss on campus to help prevent similar incidents.',
+        ),
+        'AlertCircle',
+        '',
+        site + '/lahelta-piti-tilanteen-ilmoituslomake',
+        t('Tee ilmoitus', 'Open report form'),
+      ),
+    ],
+    'features',
+  )
+  home.body = t(
+    'Mukavaa vierailua Kolmen kampuksen urheiluopistossa!',
+    'Enjoy your stay at the Three Campuses Sports Institute!',
+  )
+  home.sections = [stay, today, tips, activities(p), rooms(p), events(p), club, nearby, feedback]
+  const services = find('services')
+  const cards = services.sections[0].items
+  services.sections[0].items = [
+    ...cards,
+    ...home.sections
+      .filter((s) => ['carousel', 'features'].includes(s.layout))
+      .map((s) =>
+        item(s.id, s.title, t(), s.items[0].icon, s.items.find((i) => i.photo)?.photo || '', 'topic:' + s.id),
+      ),
+    item('map', t('Aluekartta', 'Campus map'), t(), 'Map', guide.hero, 'page:map'),
+  ]
+  home.sections.push(
+    deck(
+      'directory',
+      t(),
+      [item('services', t('Kaikki palvelut', 'All services'), t(), 'Grid2X2', '', 'page:services')],
+      'rows',
+    ),
+  )
+  const arrival = find('arrival')
+  arrival.sections[0].items.unshift(
+    item(
+      'parking',
+      t('Pysäköinti', 'Parking'),
+      tips.items.find((i) => i.id === 'parking').body,
+      'ParkingCircle',
+      '',
+      'place:parking',
+    ),
+  )
+  find('help').sections.push(
+    deck(
+      'extra',
+      t('Palaute', 'Feedback'),
+      feedback.items.map((i) => ({ ...i, photo: '' })),
+      'rows',
+    ),
+  )
+  restaurant.sections.push(
+    deck(
+      'other',
+      t('Lisätietoa', 'More information'),
+      [
+        p
+          ? item(
+              'fanni',
+              t('Ravintola Fanni', 'Restaurant Fanni'),
+              t(
+                'Kokouksiin ja yksityisjuhliin varattavassa Fannissa on tilaa 76 ruokailijalle.',
+                'Fanni seats 76 people for private dining and meetings.',
+              ),
+              'Utensils',
+              '',
+              site + '/meista/tilat/ravintola-fanni',
+            )
+          : item(
+              'cafe',
+              t('Café Kimallus'),
+              t('Tutustu kahvilan tarjontaan.', 'Explore the café selection.'),
+              'Coffee',
+              '',
+              site + '/meista/tilat/cafe-kimallus',
+            ),
+      ],
+      'rows',
+    ),
+  )
+  guide.menu = [
+    nav('arrival', t('Osoite', 'Address'), 'MapPin', 'page:arrival'),
+    nav(
+      'weather',
+      t('Sää', 'Weather'),
+      'CloudSun',
+      'https://www.ilmatieteenlaitos.fi/saa/' + (p ? 'lahti/nastola' : 'lohja'),
+    ),
+    nav('help', t('Ota yhteyttä', 'Contact'), 'Phone', 'page:help'),
+    nav('website', t('Verkkosivut', 'Website'), 'Globe', site + '/kampukset/' + id),
+  ]
+  return guide
+}

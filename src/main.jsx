@@ -1,0 +1,449 @@
+import React, { useEffect, useLayoutEffect, useRef, useState, lazy, Suspense } from 'react'
+import { createRoot } from 'react-dom/client'
+import '@fontsource/barlow/latin-400.css'
+import '@fontsource/barlow/latin-500.css'
+import '@fontsource/barlow/latin-600.css'
+import '@fontsource/barlow/latin-700.css'
+import '@fontsource/barlow-semi-condensed/latin-700.css'
+import '@fontsource/barlow-semi-condensed/latin-800.css'
+import './style.css'
+import { Guide, Icon, Lang, Photo, Action, request, useGuide, designFor, standardLogo } from './common'
+import CampusMap from './Map'
+import { Guestbook, Stay, Stories, Dining } from './Guestbook'
+import { guestDate, onDate } from './guestDay'
+import './visitor.css'
+const Admin = lazy(() => import('./Admin'))
+const preview = location.pathname.startsWith('/preview')
+const base = preview ? '/preview' : ''
+const campuses = ['pajulahti', 'kisakallio']
+const getLang = () =>
+  (new URLSearchParams(location.search).get('lang') ||
+    (!preview && localStorage.getItem('guide.language'))) === 'en'
+    ? 'en'
+    : 'fi'
+function current() {
+  const [id, page = 'home', poi] = location.pathname.slice(base.length).split('/').filter(Boolean)
+  return {
+    id,
+    page,
+    poi,
+    topic: location.hash.slice(1),
+    category: new URLSearchParams(location.search).get('category'),
+  }
+}
+function Topography() {
+  return (
+    <svg
+      className="contours"
+      aria-hidden="true"
+      preserveAspectRatio="xMidYMid slice"
+      viewBox="0 0 1440 940"
+      fill="none"
+    >
+      {Array.from({ length: 26 }, (_, i) => (
+        <g key={i} stroke="currentColor" strokeWidth="1">
+          <path
+            transform={'translate(' + -i * 9 + ' ' + -i * 10 + ')'}
+            d="M -90 682 C 63 663 227 504 193 407 S 119 287 296 231 S 364 -12 549 -38 S 774 20 922 -105"
+          />
+          <path
+            transform={'translate(' + i * 10 + ' ' + i * 9 + ')'}
+            d="M 443 1044 C 571 838 715 1005 799 830 S 1072 840 1125 645 S 1146 459 1324 434 S 1365 200 1575 235"
+          />
+        </g>
+      ))}
+    </svg>
+  )
+}
+function Brand() {
+  const { data, lang, t } = useGuide()
+  const { logo, brand } = data.shared
+  const standard = logo === '/images/logo.svg'
+  return (
+    <img
+      className={standard ? 'wordmark' : 'custom-brand'}
+      src={standard ? standardLogo(lang) : logo}
+      alt={t(brand)}
+    />
+  )
+}
+function Selector({ data, choose, back }) {
+  const { t, u, lang, setLang, design } = useGuide()
+  return (
+    <div className="selector" data-design={design}>
+      <Topography />
+      <header className="select-top">
+        <Brand />
+        <Lang {...{ lang, setLang }} label={u('language')} />
+      </header>
+      <main id="main" className="choose">
+        <div className="intro">
+          <span className="overline">{u('label')}</span>
+          <h1>{u('choose')}</h1>
+        </div>
+        <div className="campuses">
+          {campuses.map((id) => {
+            const c = data[id],
+              photo = c.media.find((m) => m.id === c.hero)
+            return (
+              <a
+                key={id}
+                href={base + '/' + id}
+                onClick={(e) => {
+                  e.preventDefault()
+                  choose(id)
+                }}
+                className="campus-card"
+              >
+                <Photo image={photo} alt={t(photo?.title)} priority />
+                <div className="campus-heading">
+                  <div>
+                    <h2>{t(c.name)}</h2>
+                    <span>
+                      <Icon name="MapPin" size={19} />
+                      {t(c.city)}
+                    </span>
+                  </div>
+                  <span className="round">
+                    <Icon name="ArrowRight" size={26} />
+                  </span>
+                </div>
+              </a>
+            )
+          })}
+        </div>
+        {back && (
+          <button className="back" onClick={back}>
+            <Icon name="ArrowLeft" />
+            {u('back')}
+          </button>
+        )}
+      </main>
+    </div>
+  )
+}
+function Header() {
+  const { t, u, lang, setLang, c, go } = useGuide()
+  const directory = c.pages.find((p) => p.id === 'services')
+  const [scrolled, setScrolled] = useState(false)
+  useEffect(() => {
+    const update = () => setScrolled(window.scrollY > 8)
+    update()
+    window.addEventListener('scroll', update, { passive: true })
+    return () => window.removeEventListener('scroll', update)
+  }, [])
+  return (
+    <header className={'guest-head' + (scrolled ? ' scrolled' : '')}>
+      <div className="wrap guest-tools">
+        <button className="logo" onClick={() => go('page:home')}>
+          <Brand />
+        </button>
+        {directory && (
+          <Action
+            target="page:services"
+            className="contents-link"
+            aria-label={u('guideMenu') || t(directory.title)}
+          >
+            <Icon name="Search" size={24} />
+          </Action>
+        )}
+        <Lang {...{ lang, setLang }} label={u('language')} />
+      </div>
+    </header>
+  )
+}
+function PageHeading({ item }) {
+  const { t, u, go, c, photo, openSelector } = useGuide()
+  const image = photo(item?.photo || c.hero)
+  return (
+    <div className="page-banner">
+      {image && <Photo image={image} alt={item?.photo ? t(image.title) : ''} priority />}
+      <div className="wrap">
+        <button className="circle" aria-label={u('back')} onClick={() => go('page:home')}>
+          <Icon name="ArrowLeft" />
+        </button>
+        <h1>{t(item?.title) || u('missing')}</h1>
+        <button className="campus-switch" onClick={openSelector} aria-label={u('switch') + ' · ' + t(c.name)}>
+          {t(c.name)}
+          <Icon name="ChevronDown" size={17} />
+        </button>
+      </div>
+    </div>
+  )
+}
+function Section({ s, selectedCard }) {
+  const { t, u, photo, c, date } = useGuide()
+  const [query, search] = useState('')
+  const isDir = s.layout === 'directory'
+  if (s.layout === 'stay') return <Stay s={s} />
+  if (['carousel', 'features'].includes(s.layout)) return <Stories s={s} selectedCard={selectedCard} />
+  if (['today', 'schedule'].includes(s.layout)) return <Dining s={s} />
+  const term = query.trim().toLowerCase()
+  const matches = (i) =>
+    [i.title.fi, i.title.en, i.body?.fi, i.body?.en].join(' ').toLowerCase().includes(term)
+  const list = isDir
+    ? s.items.flatMap((i) => {
+        if (!i.target.startsWith('topic:')) return matches(i) ? [i] : []
+        const group = c.pages.find((p) => p.id === 'home')?.sections.find((a) => a.id === i.target.slice(6))
+        if (!group) return []
+        if (!['carousel', 'features'].includes(group.layout)) return matches(i) ? [i] : []
+        const cards = onDate(group.items, date)
+        if (!cards.length) return []
+        if (matches(i)) return [i]
+        return cards.filter(matches).map((card) => ({
+          ...card,
+          id: i.id + '/' + card.id,
+          body: group.title,
+          target: i.target + '/' + card.id,
+        }))
+      })
+    : s.items
+  if (s.layout === 'map') return <CampusMap />
+  return (
+    <section className={'block ' + s.layout}>
+      {t(s.title) && (
+        <div className="section-title">
+          <h2>{t(s.title)}</h2>
+        </div>
+      )}
+      {t(s.body) && <p>{t(s.body)}</p>}
+      {isDir && (
+        <label className="search">
+          <Icon name="Search" />
+          <input
+            type="search"
+            aria-label={u('guideSearch') || u('search')}
+            placeholder={u('guideSearch') || u('search')}
+            value={query}
+            onChange={(e) => search(e.target.value)}
+          />
+        </label>
+      )}
+      {isDir && !list.length && <p role="status">{u('none')}</p>}
+      <div className="tiles">
+        {list.map((i) => {
+          const img = photo(i.photo)
+          const tile = ['photos', 'directory'].includes(s.layout)
+          return (
+            <Action key={i.id} className="tile" target={i.target}>
+              {img && <Photo image={img} alt={t(img.title)} />}
+              <span className="tile-name">
+                <Icon name={i.icon} size={s.layout === 'quick' ? 24 : 21} />
+                <span>
+                  <strong>{t(i.title)}</strong>
+                  {t(i.body) && <small>{t(i.body)}</small>}
+                </span>
+              </span>
+              {i.target && s.layout !== 'quick' && (
+                <Icon
+                  name={i.target.startsWith('http') ? 'ArrowUpRight' : tile ? 'ArrowRight' : 'ChevronRight'}
+                  size={19}
+                />
+              )}
+            </Action>
+          )
+        })}
+      </div>
+    </section>
+  )
+}
+function Guest() {
+  const [data, setData] = useState(),
+    [error, setError] = useState(false)
+  const [route, setRoute] = useState(current),
+    [lang, setLang] = useState(getLang),
+    [switching, switchCampus] = useState(false)
+  const { id, page, poi, category, topic } = route
+  const [now, setNow] = useState(() => new Date())
+  const date = guestDate(now)
+  useEffect(() => {
+    const interval = setInterval(() => setNow(new Date()), 60000)
+    return () => clearInterval(interval)
+  }, [])
+  const c = data?.[id]
+  const t = (obj) => obj?.[lang] || obj?.fi || obj?.en || ''
+  const u = (key) => t(data?.shared.ui[key])
+  const photo = (id) => c?.media.find((m) => m.id === id)
+  function navigate(path, replace = false) {
+    const dest = new URL(base + path, location.origin)
+    if (preview) dest.searchParams.set('lang', lang)
+    history[replace ? 'replaceState' : 'pushState']({}, '', dest)
+    if (!dest.hash && !dest.pathname.includes('/map')) window.scrollTo(0, 0)
+    setRoute(current())
+    switchCampus(false)
+  }
+  function href(target) {
+    const [kind, key] = target.split(':')
+    if (kind === 'topic') return base + '/' + id + '#' + key
+    return (
+      base +
+      '/' +
+      id +
+      (kind === 'place'
+        ? '/map/' + key
+        : kind === 'category'
+          ? '/map?category=' + key
+          : key === 'home'
+            ? ''
+            : '/' + key)
+    )
+  }
+  const go = (target, replace) => navigate(href(target).slice(base.length), replace)
+  useEffect(() => {
+    request('guide' + (preview ? '?preview=1' : ''))
+      .then(setData)
+      .catch(() => setError(true))
+    const last = !preview && localStorage.getItem('guide.campus')
+    if (location.pathname === '/' && campuses.includes(last)) navigate('/' + last, true)
+    const pop = () => {
+      setRoute(current())
+      switchCampus(false)
+    }
+    addEventListener('popstate', pop)
+    return () => removeEventListener('popstate', pop)
+  }, [])
+  useEffect(() => {
+    document.documentElement.lang = lang
+    document.querySelector('meta[name="theme-color"]').content =
+      designFor(lang) === 'glass' ? '#102e4c' : '#ffffff'
+    if (!preview) localStorage.setItem('guide.language', lang)
+    if (location.search.includes('lang=')) {
+      const url = new URL(location.href)
+      url.searchParams.set('lang', lang)
+      history.replaceState({}, '', url)
+    }
+  }, [lang])
+  useEffect(() => {
+    if (!preview && campuses.includes(id)) localStorage.setItem('guide.campus', id)
+    if (topic && !switching) return
+    window.scrollTo(0, 0)
+    document.querySelector('#main')?.focus({ preventScroll: true })
+  }, [id, page, switching, topic])
+  const readingPosition = useRef(null)
+  function changeLanguage(next) {
+    if (next === lang) return
+    if (page === 'home' && window.scrollY > 0) {
+      const reading = [...document.querySelectorAll('.book-slot')].find((slot) => {
+        const { top, bottom } = slot.getBoundingClientRect()
+        return bottom > 100 && top < window.innerHeight / 2
+      })
+      if (reading) readingPosition.current = { reading, y: reading.getBoundingClientRect().top }
+    }
+    setLang(next)
+  }
+  useLayoutEffect(() => {
+    if (!readingPosition.current) return
+    const { reading, y } = readingPosition.current
+    readingPosition.current = null
+    if (reading.isConnected) window.scrollBy(0, reading.getBoundingClientRect().top - y)
+  }, [lang])
+  const item = c?.pages.find((i) => i.id === page)
+  useEffect(() => {
+    if (data)
+      document.title = [c && !switching ? t(item?.title) || u('missing') : u('choose'), u('label')].join(
+        ' · ',
+      )
+  }, [item, lang, data, switching])
+  if (error)
+    return (
+      <main className="center">
+        <h2>{lang === 'fi' ? 'Oppaan lataaminen epäonnistui' : 'Unable to load the guide'}</h2>
+        <button className="primary" onClick={() => location.reload()}>
+          {lang === 'fi' ? 'Yritä uudelleen' : 'Try again'}
+        </button>
+      </main>
+    )
+  if (!data) return <Loading />
+  const context = {
+    t,
+    u,
+    lang,
+    setLang: changeLanguage,
+    scope: id,
+    c,
+    data,
+    go,
+    href,
+    photo,
+    date,
+    now,
+    design: designFor(lang),
+    poi,
+    category,
+    openSelector: () => switchCampus(true),
+  }
+  const home = page === 'home',
+    isMap = page === 'map'
+  return (
+    <Guide.Provider value={context}>
+      <a className="skip" href="#main">
+        {u('skip')}
+      </a>
+      {!c || switching ? (
+        <Selector
+          data={data}
+          choose={(next) => {
+            if (next === id) switchCampus(false)
+            else navigate('/' + next)
+          }}
+          back={switching ? () => switchCampus(false) : null}
+        />
+      ) : (
+        <div
+          data-design={context.design}
+          className={'guide ' + (isMap ? 'map-page' : home ? 'home-page' : 'sub-page')}
+        >
+          <Header />
+          <main id="main" tabIndex="-1" key={id + page}>
+            {home && item ? (
+              <Guestbook page={item} Section={Section} topic={topic} />
+            ) : (
+              <>
+                <PageHeading item={item} />
+                <div className="page-sheet">
+                  <div className="wrap">
+                    {t(item?.body) && <p className="lead">{t(item.body)}</p>}
+                    {item?.sections.map((s) => (
+                      <Section key={s.id} s={s} />
+                    ))}
+                  </div>
+                </div>
+              </>
+            )}
+          </main>
+          <nav className="tabs" aria-label={u('label')}>
+            <div>
+              {c.menu.map((i) => (
+                <Action
+                  key={i.id}
+                  className="tab"
+                  target={i.target}
+                  aria-current={i.target === 'page:' + page ? 'page' : undefined}
+                >
+                  <Icon name={i.icon} size={23} />
+                  {t(i.title)}
+                </Action>
+              ))}
+            </div>
+          </nav>
+        </div>
+      )}
+    </Guide.Provider>
+  )
+}
+function Loading() {
+  return (
+    <div className="center loading">
+      <img width="66" src="/mark.svg" alt="Kolmen kampuksen urheiluopisto" />
+    </div>
+  )
+}
+createRoot(document.getElementById('root')).render(
+  location.pathname.startsWith('/admin') ? (
+    <Suspense fallback={<Loading />}>
+      <Admin />
+    </Suspense>
+  ) : (
+    <Guest />
+  ),
+)
