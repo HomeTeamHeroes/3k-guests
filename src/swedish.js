@@ -21,21 +21,13 @@ export function swedishCampus(campus, scope, photos) {
     events: pajulahti ? 'snow' : 'shooting',
     feedback: pajulahti ? 'guests' : 'fire',
   }
-  const club = { target: 'page:oma-klubi', title: { sv: 'Oma Klubi' }, icon: 'Star' }
   function project(item, section) {
     if (section.layout === 'directory') {
-      if (item.id === 'club') return { ...item, ...club }
       if (item.id === 'tips') return { ...item, icon: 'Info' }
       if (services[item.id]) return { ...item, photo: services[item.id] }
     }
     if (section.id === 'club' && item.id === 'join') {
-      return {
-        ...item,
-        ...club,
-        photo: pajulahti ? '30' : 'fire',
-        body: { sv: 'Se ditt medlemskort, dina bokningar och förmåner under vistelsen.' },
-        cta: { sv: 'Öppna Oma Klubi' },
-      }
+      return { ...item, photo: pajulahti ? '30' : 'fire' }
     }
     if (section.id === 'events' && eventPhotos[item.id]) return { ...item, photo: eventPhotos[item.id] }
     if (section.id === 'feedback' && item.id === 'feedback') return { ...item, photo: services.feedback }
@@ -53,9 +45,5 @@ export function swedishCampus(campus, scope, photos) {
       items: section.items.map((item) => project(item, section)),
     })),
   }))
-  pages.push({ id: 'oma-klubi', title: club.title, photo: campus.hero, sections: [] })
-  const menu = campus.menu.map((item) =>
-    item.target === 'topic:club' ? { ...item, target: club.target } : item,
-  )
-  return { ...campus, menu, pages, media: campus.media.concat(photos || []) }
+  return { ...campus, pages, media: campus.media.concat(photos || []) }
 }

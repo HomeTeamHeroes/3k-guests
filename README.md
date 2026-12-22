@@ -19,11 +19,16 @@ The public demo uses the repository’s sample content and bundled photos. Times
 
 Run `npm run build:demo` to create `dist-demo/` for the `/3k-guests/` project path. Each guest page has its own directory entry for direct links and refreshes. Run `npm run test:demo` to rebuild and test those pages locally. The [Pages workflow](.github/workflows/pages.yml) publishes only that build after successful checks on `main`. Updates to the staff database stay on the Node server.
 
-### Oma Klubi in the Swedish demo
+### Oma Klubi in the phone demo
 
-Open [Pajulahti](https://hometeamheroes.github.io/3k-guests/pajulahti/oma-klubi/?lang=sv) or [Kisakallio](https://hometeamheroes.github.io/3k-guests/kisakallio/oma-klubi/?lang=sv) as Elin Lind, a fictional member. Tap the card, purchase total, coupons or booking for details. Each campus has its own sample benefits. Switching to Finnish or English opens the usual membership section.
+Tap **Klubi**, **Club** or **Klubb** in the bottom bar to open Oma Klubi as Elin Lind, a fictional member. The home card and Services directory open the same dashboard. Switching languages keeps the current campus, demo account and coupon state.
 
-Use **Logga ut** to try the simulated email sign-in. No credentials are collected, no email is sent and the sample coupons have no value. Sign-in and coupon use stay in the current browser tab. **Återställ demo** restores the sample benefits for both campuses.
+| Campus | Finnish | English | Swedish |
+| --- | --- | --- | --- |
+| Pajulahti | [FI](https://hometeamheroes.github.io/3k-guests/pajulahti/oma-klubi/?lang=fi) | [EN](https://hometeamheroes.github.io/3k-guests/pajulahti/oma-klubi/?lang=en) | [SV](https://hometeamheroes.github.io/3k-guests/pajulahti/oma-klubi/?lang=sv) |
+| Kisakallio | [FI](https://hometeamheroes.github.io/3k-guests/kisakallio/oma-klubi/?lang=fi) | [EN](https://hometeamheroes.github.io/3k-guests/kisakallio/oma-klubi/?lang=en) | [SV](https://hometeamheroes.github.io/3k-guests/kisakallio/oma-klubi/?lang=sv) |
+
+Tap the card, purchase total, coupons or booking for details. Each campus has its own sample benefits. Sign out to try the simulated email sign-in. No credentials are collected, no email is sent and the sample coupons have no value. Sign-in and coupon use stay in the current browser tab. **Reset demo** restores the sample benefits for both campuses. The membership link below the demo opens the official Finnish website.
 
 ## Start locally
 
@@ -43,7 +48,7 @@ On first start the server creates `data/guide.sqlite`, `data/uploads/` and a pri
 
 Each campus home page opens with a welcome photo, check-in and checkout, reception, Wi-Fi and dining. Guests can swipe through cards, use the arrows and dots or press the left and right arrow keys on a carousel. The header search finds services, cards, linked pages and meal times in all three languages. Use Back to return to the same search. Switching languages keeps the current reading position and selected card. A search result can open a specific card, such as [public swimming at Pajulahti](http://127.0.0.1:4173/pajulahti#activities/swim). Map links still open the interactive map directly.
 
-The bottom bar has four shortcuts in order — address, contact, membership and the campus website. Membership opens the campus membership section or, in the Swedish Pages demo, the Oma Klubi dashboard. On **Saapuminen / Getting here**, the banner above parking opens Google Maps with the campus address as the destination. This external link also works in the Pages demo, which still omits the interactive campus maps. Menus, tickets, timetables, surveys and reporting forms open external services. Some linked services are available only in Finnish.
+The bottom bar has four shortcuts in order — address, contact, membership and the campus website. Membership opens the campus membership section on the Node server and the Oma Klubi dashboard in the Pages demo. On **Saapuminen / Getting here**, the banner above parking opens Google Maps with the campus address as the destination. This external link also works in the Pages demo, which still omits the interactive campus maps. Menus, tickets, timetables, surveys and reporting forms open external services. Some linked services are available only in Finnish.
 
 ### Comparing the three designs
 

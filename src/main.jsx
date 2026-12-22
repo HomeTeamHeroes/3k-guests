@@ -331,14 +331,14 @@ function Guest() {
   }, [])
   const scroller = useRef(null)
   const hybrid = lang === 'sv'
-  const club = demo && hybrid && page === 'oma-klubi'
+  const club = demo && page === 'oma-klubi'
   const c = useMemo(() => {
     const campus = campuses.includes(id) ? data?.[id] : undefined
     return demo && hybrid && campus ? swedishCampus(campus, id, data.svPhotos) : campus
   }, [hybrid, data, id])
   const t = (obj) => obj?.[lang] || obj?.fi || obj?.en || ''
   const u = (key) => t(data?.shared.ui[key])
-  const photo = (id) => c?.media.find((m) => m.id === id)
+  const photo = (id) => c?.media.find((m) => m.id === id) || (club && data.svPhotos?.find((m) => m.id === id))
   const pending = useRef({ saved: history.state?.position })
   function navigate(path, { replace = false, focusSearch = false, result } = {}) {
     const dest = new URL(path, location.origin)
@@ -414,10 +414,6 @@ function Guest() {
   }
   useLayoutEffect(() => {
     if (!data || !c || switching) return
-    if (demo && page === 'oma-klubi' && !hybrid) {
-      navigate(campusPath(id, lang) + '#club', { replace: true })
-      return
-    }
     const { saved, translating, focusSearch } = pending.current
     pending.current = {}
     const surface = hybrid ? scroller.current : window
@@ -516,7 +512,7 @@ function Guest() {
                     <div className="wrap">
                       {club && (
                         <Suspense fallback={<Loading />}>
-                          <OmaKlubi motif={<Topography />} />
+                          <OmaKlubi motif={<Topography />} official={item?.official} />
                         </Suspense>
                       )}
                       {t(item?.body) && <p className="lead">{t(item.body)}</p>}

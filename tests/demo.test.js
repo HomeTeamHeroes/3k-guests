@@ -96,7 +96,11 @@ test('Phone demos support direct links, switching, events, navigation and refres
       )
       assert.equal(await page.locator('a[href*="/map"],a[href*="/admin"]').count(), 0)
       assert.equal(await page.locator('.languages button').count(), 3)
-      assert.equal(await page.locator('a[href*="/oma-klubi/"]').count(), lang === 'sv' ? 3 : 0)
+      assert.equal(await page.locator('a[href*="/oma-klubi/"]').count(), lang === 'sv' ? 3 : 2)
+      assert.equal(
+        await page.locator('#topic-club .story-link').getAttribute('href'),
+        base + id + '/oma-klubi/?lang=' + lang,
+      )
       for (const selector of ['#topic-nearby [data-card="bus"]', '#topic-feedback [data-card="report"]']) {
         const story = page.locator(selector)
         const icon = await story.locator('.story-icon').boundingBox()
@@ -252,13 +256,14 @@ test('Bottom bar keeps four readable links and opens the right membership view o
       assert.deepEqual(await tabs.evaluateAll((links) => links.map((link) => link.href)), [
         campus + 'arrival/' + suffix,
         campus + 'help/' + suffix,
-        lang === 'sv' ? campus + 'oma-klubi/' + suffix : campus + suffix + '#club',
+        campus + 'oma-klubi/' + suffix,
         'https://www.kolmekampusta.fi/fi/kampukset/' + id,
       ])
       assert.ok(await barFits(), lang + ' bottom bar on services')
       await tabs.nth(2).tap()
-      await page.locator(lang === 'sv' ? '.club-pass' : '#topic-club:focus').waitFor()
-      assert.equal(await tabs.nth(2).getAttribute('aria-current'), lang === 'sv' ? 'page' : 'location')
+      await page.locator('.club-pass').waitFor()
+      assert.equal(page.url(), campus + 'oma-klubi/' + suffix)
+      assert.equal(await tabs.nth(2).getAttribute('aria-current'), 'page')
       assert.ok(await barFits(), lang + ' bottom bar with membership active')
       await page.goBack()
       await page.getByRole('searchbox').waitFor()
@@ -296,7 +301,7 @@ test('Service searches, Back and direct entry work on both campuses in all langu
       await page.locator('[data-result="food"]:focus').waitFor()
       await field.fill({ fi: 'jäsen', en: 'membership', sv: 'medlem' }[lang])
       await result('club').waitFor()
-      if (lang === 'sv') assert.match(await result('club').getAttribute('href'), /oma-klubi/)
+      assert.equal(new URL(await result('club').getAttribute('href'), site).href, here('oma-klubi'))
       await field.fill('parkering')
       const parking = result('tips/parking')
       await parking.tap()
@@ -360,6 +365,75 @@ test('Switching languages retains the selected event and resets the scroll on ot
   assert.deepEqual(errors, [])
 })
 
+test('Oma Klubi works in Finnish and English and keeps coupons when switching languages', async (t) => {
+  const { page, site, errors } = await phone(t)
+  const dialog = page.getByRole('dialog')
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  const choose = (lang) => page.locator('.languages button[lang="' + lang + '"]').tap()
+  for (const id of campuses) {
+    const pajulahti = id === 'pajulahti'
+    const url = site + id + '/oma-klubi/?lang='
+    await page.goto(url + 'fi')
+    await page.locator('[data-design="glass"] .club-pass').waitFor()
+    await page.getByText('Omat edut').waitFor()
+    await page.getByText(pajulahti ? 'Fatbike 3 tunniksi' : 'Padel kahdelle').waitFor()
+    assert.equal(await page.locator('.club-used').count(), 0)
+    await page.locator('.club-pass-button').tap()
+    await dialog.getByText('Oma jäsenkortti').waitFor()
+    await button('Sulje').tap()
+    await page.locator('.club-pass-button:focus').waitFor()
+    await page.locator('.club-progress').tap()
+    await dialog.getByText('Hiihtoloma').waitFor()
+    await button('Sulje').tap()
+    const first = page.locator('.club-list button').first()
+    await first.tap()
+    await dialog.getByText('15 % alennusta yhdestä ateriasta').waitFor()
+    await button('Käytä demokuponki').tap()
+    await first.getByText('Käytetty').waitFor()
+    await choose('en')
+    await page.waitForURL(url + 'en')
+    await page.locator('[data-design="paper"] .club-pass').waitFor()
+    await first.getByText('Used').waitFor()
+    await page.reload()
+    await page.getByText('My benefits').waitFor()
+    await first.tap()
+    await dialog.getByText('Already used in this demo').waitFor()
+    await button('Close').tap()
+    await page.locator('.club-list button').last().tap()
+    await dialog.getByText(pajulahti ? '3-hour fatbike hire' : 'Padel for two').waitFor()
+    await dialog.getByRole('button', { name: 'Use demo coupon' }).waitFor()
+    await button('Close').tap()
+    await page.locator('.club-booking').tap()
+    await dialog.getByText(/fictional booking/).waitFor()
+    assert.ok((await dialog.getByRole('link').getAttribute('href')).endsWith('/arrival/?lang=en'))
+    await button('Close').tap()
+    const images = await page.locator('.club-row img').evaluateAll((els) => els.map((el) => el.src))
+    assert.equal(images.length, 3)
+    assert.ok(images.every((src) => src.endsWith('.webp')))
+    assert.equal(
+      await page.locator('.club-official').getAttribute('href'),
+      'https://www.kolmekampusta.fi/fi/vapaa-aika/kanta-asiakkuus',
+    )
+    await button('Sign out').tap()
+    await button('Sign in with email').tap()
+    await dialog.getByText('Simulated email').waitFor()
+    await button('Open demo link').tap()
+    await first.getByText('Used').waitFor()
+    await choose('sv')
+    await page.waitForURL(url + 'sv')
+    await first.getByText('Använd').waitFor()
+  }
+  await choose('fi')
+  await button('Palauta demo').tap()
+  await page.locator('.club-list button').first().getByText('−15 %').waitFor()
+  await page.locator('.campus-switch').tap()
+  await page.locator('.campus-card').first().tap()
+  await page.waitForURL(site + 'pajulahti/oma-klubi/?lang=fi')
+  await page.getByText('Fatbike 3 tunniksi').waitFor()
+  assert.equal(await page.locator('.club-used').count(), 0)
+  assert.deepEqual(errors, [])
+})
+
 test('Oma Klubi simulates membership within one tab, with separate campus benefits and no remote actions', async (t) => {
   const { page, site, errors } = await phone(t)
   const button = (name) => page.getByRole('button', { name })
@@ -413,9 +487,9 @@ test('Oma Klubi simulates membership within one tab, with separate campus benefi
   await button('Återställ demo').tap()
   assert.equal(await page.locator('.club-used').count(), 0)
   await button('FI · Suomi').tap()
-  await page.waitForURL(site + 'kisakallio/?lang=fi#club')
-  await page.getByText('Kanta-asiakkuus', { exact: true }).waitFor()
-  assert.equal(await page.locator('.club').count(), 0)
+  await page.waitForURL(site + 'kisakallio/oma-klubi/?lang=fi')
+  await page.locator('.club-pass-button').getByText('Elin Lind').waitFor()
+  await page.getByText('Omat edut').waitFor()
   await page.clock.setFixedTime(new Date('2026-12-21T21:15:00Z'))
   await page.goto(site + 'kisakallio/?lang=sv')
   await page.getByText('Frukost i morgon').waitFor()

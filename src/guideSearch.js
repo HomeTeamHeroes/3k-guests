@@ -11,7 +11,7 @@ function fold(text) {
 const keywords = {
   'page:wifi': 'wifi wlan internet trådlöst nätverk langaton verkko',
   'page:arrival': 'directions address osoite adress parkering pysäköinti parking',
-  'page:oma-klubi': 'membership benefits jäsen edut medlem förmåner oma klubi',
+  'page:oma-klubi': 'membership benefits jäsen edut kanta-asiakkuus medlem förmåner oma klubi club klubb',
   'topic:club': 'membership benefits jäsen edut medlem förmåner oma klubi',
 }
 

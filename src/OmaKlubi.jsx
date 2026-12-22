@@ -1,13 +1,15 @@
 import React, { useLayoutEffect, useRef, useState } from 'react'
 import { Action, Icon, Photo, useGuide } from './common'
+import { guestLocale } from './guestDay'
+import { clubCopy } from './clubCopy'
 import './club.css'
 
 // Fictional, tab-local demonstration. No credentials, account lookup or coupon API.
 const member = { name: 'Elin Lind', email: 'elin.lind@example.com', number: 'DEMO 0842', since: 2023 }
 const purchases = [
-  ['Sportlov', 320],
-  ['Sommarkurs', 250],
-  ['Höstlov', 150],
+  ['winter', 320],
+  ['summer', 250],
+  ['autumn', 150],
 ]
 const total = purchases.reduce((sum, [, amount]) => sum + amount, 0)
 const sessionKey = 'guestbook.oma-klubi.demo.v1'
@@ -23,12 +25,12 @@ function readDemo() {
   return initial
 }
 
-function stayDates(day) {
+function stayDates(day, lang) {
   const date = new Date(day + 'T12:00Z')
   date.setUTCDate(date.getUTCDate() + 14)
   const end = new Date(date)
   end.setUTCDate(end.getUTCDate() + 2)
-  return new Intl.DateTimeFormat('sv-FI', {
+  return new Intl.DateTimeFormat(guestLocale(lang), {
     day: 'numeric',
     month: 'long',
     year: 'numeric',
@@ -36,23 +38,27 @@ function stayDates(day) {
   }).formatRange(date, end)
 }
 
-function MemberCard({ motif }) {
+function MemberCard({ motif, copy }) {
   return (
     <span className="club-pass">
       {motif}
       <span className="pass-label">
         <Icon name="Star" size={18} />
-        Medlemskort <span>Demo</span>
+        {copy.card} <span>Demo</span>
       </span>
       <strong>{member.name}</strong>
       <span className="pass-info">
-        <b>{member.number}</b> <span>Medlem sedan {member.since}</span>
+        <b>{member.number}</b>{' '}
+        <span>
+          {copy.since} {member.since}
+        </span>
       </span>
     </span>
   )
 }
 
 function Sheet({ title, close, children }) {
+  const { u } = useGuide()
   const ref = useRef(null)
   useLayoutEffect(() => {
     const dialog = ref.current
@@ -75,7 +81,7 @@ function Sheet({ title, close, children }) {
       <div>
         <div className="club-line">
           <h2 id="sheet-title">{title}</h2>
-          <button type="button" aria-label="Stäng" onClick={close}>
+          <button type="button" aria-label={u('close')} onClick={close}>
             <Icon name="X" />
           </button>
         </div>
@@ -85,8 +91,9 @@ function Sheet({ title, close, children }) {
   )
 }
 
-export default function OmaKlubi({ motif }) {
-  const { c, scope, data, t, date, photo } = useGuide()
+export default function OmaKlubi({ motif, official }) {
+  const { c, scope, lang, t, date, photo } = useGuide()
+  const copy = clubCopy(lang)
   const [demo, setDemo] = useState(readDemo)
   const [sheet, show] = useState('')
   const [message, announce] = useState('')
@@ -107,42 +114,40 @@ export default function OmaKlubi({ motif }) {
   const close = () => show('')
   const pajulahti = scope === 'pajulahti'
   const restaurant = pajulahti ? 'Iso-Kukkanen' : 'Sport'
-  const room = pajulahti ? 'Rantapaju' : 'Hotell Omenatarha'
-  const dates = stayDates(date)
+  const room = pajulahti ? 'Rantapaju' : copy.hotel
+  const dates = stayDates(date, lang)
   const benefits = [
     {
       id: 'meal',
-      saving: '−15 %',
-      label: '15 % på en måltid',
-      summary: 'Måltid för en',
-      place: 'Restaurang ' + restaurant,
+      saving: lang === 'en' ? '−15%' : '−15 %',
+      label: copy.meal,
+      summary: copy.mealSummary,
+      place: copy.restaurant(restaurant),
       photo: pajulahti ? 'guests' : 'buffet',
-      details: 'Gäller ett restaurangbesök per bokning under din vistelse.',
+      details: copy.mealInfo,
     },
     pajulahti
       ? {
           id: 'bike',
-          saving: '−5 €',
-          label: 'Fatbike i 3 timmar',
-          place: '25 € med medlemspris',
+          saving: '−' + copy.euros(5),
+          label: copy.bike,
+          place: copy.bikePrice,
           photo: 'bike',
-          details: 'Hämta en cykel i uthyrningen. Ordinarie pris 30 €. Gäller i mån av tillgång.',
+          details: copy.bikeInfo,
         }
       : {
           id: 'padel',
-          saving: '−50 %',
-          label: 'Padel för två',
-          place: 'Halva priset på en bana',
-          subtitle: 'En timme med utrustning',
+          saving: lang === 'en' ? '−50%' : '−50 %',
+          label: copy.padel,
+          place: copy.court,
+          subtitle: copy.equipment,
           photo: 'v50',
-          details: 'Gäller en timme på en ledig bana. Racketar och bollar ingår i det här exemplet.',
+          details: copy.padelInfo,
         },
   ]
   const offer = benefits.find((item) => item.id === sheet)
   const used = (id) => demo.used.includes(scope + '/' + id)
-  const official = data[scope].pages.find((p) => p.id === 'home').sections.find((s) => s.id === 'club')
-    .items[0].target
-  const tip = pajulahti ? 'Strandbastu efter träningen' : 'Vandra i Karnaisskogen'
+  const tip = pajulahti ? copy.sauna : copy.walk
   function update(next, status) {
     setDemo(next)
     announce(status)
@@ -157,10 +162,14 @@ export default function OmaKlubi({ motif }) {
   return (
     <div className="club">
       <div className="club-intro">
-        {demo.signedIn && <h2>Hej, {member.name.split(' ')[0]}!</h2>}
+        {demo.signedIn && (
+          <h2>
+            {copy.hello}, {member.name.split(' ')[0]}!
+          </h2>
+        )}
         <p className="club-disclaimer">
           <Icon name="Info" size={16} />
-          Demo med fiktiva medlemsuppgifter
+          {copy.demo}
         </p>
       </div>
       <div role="status" aria-atomic="true" className="sr-only">
@@ -169,27 +178,27 @@ export default function OmaKlubi({ motif }) {
       {demo.signedIn ? (
         <>
           <button ref={pass} className="club-pass-button" onClick={open('member')} aria-haspopup="dialog">
-            <span className="sr-only">Visa </span>
-            <MemberCard motif={motif} />
+            <span className="sr-only">{copy.open} </span>
+            <MemberCard motif={motif} copy={copy} />
             <span className="pass-open">
               <Icon name="Maximize2" size={17} />
             </span>
           </button>
           <button className="club-progress" onClick={open('rewards')} aria-haspopup="dialog">
             <span className="club-line">
-              <b>Årets köp</b>
+              <b>{copy.spending}</b>
               <strong>
-                {total} € <Icon name="ChevronRight" size={18} />
+                {copy.euros(total)} <Icon name="ChevronRight" size={18} />
               </strong>
             </span>
             <span className="bonus-track" aria-hidden="true">
               <progress value={total} max="1000" />
               <Icon name="Star" size={16} />
             </span>
-            <span>{1000 - total} € kvar till ett presentkort på 100 €</span>
+            <span>{copy.remaining(1000 - total)}</span>
           </button>
           <section>
-            <h2>Mina förmåner</h2>
+            <h2>{copy.benefits}</h2>
             <div className="club-list">
               {benefits.map((b) => (
                 <button
@@ -207,7 +216,7 @@ export default function OmaKlubi({ motif }) {
                   {used(b.id) ? (
                     <span className="club-used">
                       <Icon name="Check" size={13} />
-                      Använd
+                      {copy.used}
                     </span>
                   ) : (
                     <span className="club-saving">
@@ -220,18 +229,20 @@ export default function OmaKlubi({ motif }) {
             </div>
           </section>
           <section>
-            <h2>Nästa vistelse</h2>
+            <h2>{copy.stay}</h2>
             <button className="club-row club-booking" onClick={open('stay')} aria-haspopup="dialog">
               <Icon name="CalendarDays" size={24} />
               <span>
                 <b>{dates}</b>
-                <span>{room} · 2 nätter</span>
+                <span>
+                  {room} · {copy.nights}
+                </span>
               </span>
               <Icon name="ChevronRight" size={19} />
             </button>
           </section>
           <section>
-            <h2>För dig, Elin</h2>
+            <h2>{copy.forYou}</h2>
             <Action
               className="club-row"
               target={pajulahti ? 'topic:activities/saunas' : 'topic:activities/trails'}
@@ -239,7 +250,7 @@ export default function OmaKlubi({ motif }) {
               <Photo image={photo(pajulahti ? 'v73' : 'trail')} alt="" />
               <span>
                 <b>{tip}</b>
-                <span>Upptäck {t(c.name)}</span>
+                <span>{copy.explore(t(c.name))}</span>
               </span>
               <Icon name="ArrowRight" size={19} />
             </Action>
@@ -248,76 +259,77 @@ export default function OmaKlubi({ motif }) {
             <button
               onClick={(event) => {
                 opener.current = event.currentTarget
-                update({ ...demo, signedIn: false }, 'Du är utloggad.')
+                update({ ...demo, signedIn: false }, copy.signedOut)
               }}
             >
               <Icon name="LogOut" size={18} />
-              Logga ut
+              {copy.signOut}
             </button>
-            <button onClick={() => update(initial, 'Demoförmånerna är återställda.')}>
+            <button onClick={() => update(initial, copy.resetDone)}>
               <Icon name="RotateCcw" size={18} />
-              Återställ demo
+              {copy.reset}
             </button>
           </div>
         </>
       ) : (
         <section className="club-signin">
-          <h2>Välkommen till Oma Klubi</h2>
-          <p>Visa dina förmåner, bokningar och ditt digitala medlemskort.</p>
+          <h2>{copy.welcome}</h2>
+          <p>{copy.intro}</p>
           <button ref={signIn} className="club-primary" onClick={open('email')} aria-haspopup="dialog">
             <Icon name="Mail" />
-            Logga in med e-post
+            {copy.signIn}
           </button>
-          <p>Du kan prova med Elins demokonto. Inget mejl skickas.</p>
+          <p>{copy.account}</p>
         </section>
       )}
       <a className="club-official" href={official}>
-        Läs om medlemskap på finska <Icon name="ArrowUpRight" size={17} />
+        {copy.official} <Icon name="ArrowUpRight" size={17} />
       </a>
       {sheet === 'member' && (
-        <Sheet close={close} title="Ditt medlemskort">
-          <MemberCard motif={motif} />
-          <p>Exempelkort för {t(c.name)}. Kortet är inte giltigt i kassan.</p>
+        <Sheet close={close} title={copy.yourCard}>
+          <MemberCard motif={motif} copy={copy} />
+          <p>{copy.example(t(c.name))}</p>
         </Sheet>
       )}
       {sheet === 'email' && (
-        <Sheet close={close} title="Simulerat mejl">
-          <p>Till {member.email}</p>
-          <p>Hej Elin! Öppna demolänken för att se dina medlemsförmåner. Inget mejl skickas.</p>
-          <button
-            className="club-primary"
-            onClick={() => update({ ...demo, signedIn: true }, 'Du är inloggad som Elin i demon.')}
-          >
-            Öppna demolänken
+        <Sheet close={close} title={copy.email}>
+          <p>
+            {copy.recipient} {member.email}
+          </p>
+          <p>{copy.emailBody}</p>
+          <button className="club-primary" onClick={() => update({ ...demo, signedIn: true }, copy.signedIn)}>
+            {copy.emailLink}
           </button>
         </Sheet>
       )}
       {sheet === 'rewards' && (
-        <Sheet close={close} title="Årets köp och bonus">
-          <p>Exempel på köp som ger bonus</p>
+        <Sheet close={close} title={copy.rewards}>
+          <p>{copy.purchases}</p>
           {purchases.map(([name, amount]) => (
             <div key={name} className="club-line">
-              <span>{name}</span>
-              <b>{amount} €</b>
+              <span>{copy[name]}</span>
+              <b>{copy.euros(amount)}</b>
             </div>
           ))}
           <div className="club-line">
-            <b>Totalt</b>
-            <b>{total} €</b>
+            <b>{copy.total}</b>
+            <b>{copy.euros(total)}</b>
           </div>
-          <p>I demon ger årets köp ett presentkort på 50 €. Vid 1 000 € stiger värdet till 100 €.</p>
+          <p>{copy.rewardInfo}</p>
         </Sheet>
       )}
       {sheet === 'stay' && (
-        <Sheet close={close} title="Din bokning">
+        <Sheet close={close} title={copy.booking}>
           <Photo image={photo(pajulahti ? '45' : '35')} alt="" />
           <h3>
             {t(c.name)} · {room}
           </h3>
-          <p>{dates} · 2 nätter</p>
-          <p>Dubbelrum för två personer med frukost. Det här är en fiktiv bokning.</p>
+          <p>
+            {dates} · {copy.nights}
+          </p>
+          <p>{copy.room}</p>
           <Action target="page:arrival" className="club-primary">
-            Hitta hit <Icon name="ArrowRight" size={18} />
+            {copy.directions} <Icon name="ArrowRight" size={18} />
           </Action>
         </Sheet>
       )}
@@ -326,21 +338,21 @@ export default function OmaKlubi({ motif }) {
           <Photo image={photo(offer.photo)} alt="" />
           <h3>{offer.place}</h3>
           <p>{offer.details}</p>
-          <p className="club-disclaimer">Demokupong · Gäller inte i kassan</p>
+          <p className="club-disclaimer">{copy.demoCoupon}</p>
           {used(offer.id) ? (
-            <b>Redan använd i demon</b>
+            <b>{copy.usedCoupon}</b>
           ) : (
             <button
               className="club-primary"
               onClick={() =>
                 update(
                   { ...demo, used: [...demo.used, scope + '/' + offer.id] },
-                  offer.label + ' · Demokupongen har använts.',
+                  offer.label + ' · ' + copy.redeemed,
                 )
               }
             >
               <Icon name="Ticket" />
-              Använd demokupong
+              {copy.redeem}
             </button>
           )}
         </Sheet>

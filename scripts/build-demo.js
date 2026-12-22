@@ -27,9 +27,13 @@ for (const key of [
 }
 const files = new Set(['mark.svg', 'images/logo.svg', 'images/logo-color.svg'])
 const routes = []
+const clubTitle = { fi: 'Oma Klubi', en: 'Oma Klubi' }
 function demoItems(items, services, pageId) {
   return items.flatMap((item) => {
     const { target } = item
+    if (target === 'topic:club') {
+      return [{ ...item, target: 'page:oma-klubi', title: pageId ? clubTitle : item.title }]
+    }
     if (target === 'page:map' && item.format === 'button') {
       return [
         { id: 'services', icon: 'Grid2X2', title: services.title, target: 'page:services', format: 'button' },
@@ -51,8 +55,26 @@ function demoItems(items, services, pageId) {
   })
 }
 for (const id of campuses) {
-  routes.push(join(id, 'oma-klubi'))
   const { name, city, hero, media, menu, pages } = sample(id)
+  // Keep the real membership site accessible from the sample dashboard.
+  const home = pages.find((page) => page.id === 'home')
+  const joinCard = home.sections.find((s) => s.id === 'club').items.find((item) => item.id === 'join')
+  pages.push({
+    id: 'oma-klubi',
+    title: clubTitle,
+    photo: hero,
+    sections: [],
+    official: joinCard.target,
+  })
+  Object.assign(joinCard, {
+    title: clubTitle,
+    target: 'page:oma-klubi',
+    body: {
+      fi: 'Katso jäsenkorttisi, varauksesi ja vierailusi aikana voimassa olevat edut.',
+      en: 'See your membership card, bookings and benefits during your stay.',
+    },
+    cta: { fi: 'Avaa Oma Klubi', en: 'Open Oma Klubi' },
+  })
   const services = pages.find((page) => page.id === 'services')
   const demoPages = pages
     .filter((page) => page.id !== 'map')
