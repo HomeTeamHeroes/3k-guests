@@ -1,5 +1,4 @@
-// Only project these choices onto the Swedish demo. The other guides and the
-// staff editor continue to use their original page and media records.
+// Choose demo imagery once for all languages. Staff-managed guides use their own photos.
 const eventPhotos = {
   christmas: '8',
   volleyball: 'volley',
@@ -9,7 +8,7 @@ const eventPhotos = {
   conference: 'workshop',
 }
 
-export function swedishCampus(campus, scope, photos) {
+export function demoCampus(campus, scope, photos) {
   const pajulahti = scope === 'pajulahti'
   const food = pajulahti ? 'meal' : 'buffet'
   const arrival = pajulahti ? 'reception' : '34'
@@ -45,5 +44,5 @@ export function swedishCampus(campus, scope, photos) {
       items: section.items.map((item) => project(item, section)),
     })),
   }))
-  return { ...campus, pages, media: campus.media.concat(photos || []) }
+  return { ...campus, pages, media: campus.media.concat(photos) }
 }

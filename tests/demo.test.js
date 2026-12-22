@@ -41,7 +41,6 @@ test('The Pages artifact contains only read-only guest screens and public assets
     }
     for (const image of campus.media) assert.ok(files.includes(image.src.slice(1)), image.src)
   }
-  for (const image of guide.svPhotos) assert.ok(files.includes(image.src.slice(1)), image.src)
 })
 
 async function phone(t) {
@@ -86,9 +85,13 @@ test('Phone demos support direct links, switching, events, navigation and refres
   for (const id of campuses)
     for (const lang of ['fi', 'en', 'sv']) {
       const home = site + id + '/?lang=' + lang
-      const design = { fi: 'glass', en: 'paper', sv: 'hybrid' }[lang]
       await page.goto(home)
-      await page.locator('.home-page[data-design="' + design + '"] .welcome').waitFor()
+      await page.locator('.home-page[data-design="hybrid"] .welcome').waitFor()
+      const palette = await page.locator('.guide').evaluate((el) => {
+        const style = getComputedStyle(el)
+        return ['--accent', '--wash', '--bright', '--deep'].map((key) => style.getPropertyValue(key).trim())
+      })
+      assert.deepEqual(palette, ['#00647b', '#e0f3f7', '#8ce2f7', '#064664'])
       assert.equal(await page.locator('html').getAttribute('lang'), lang)
       assert.equal(
         await page.locator('h1').textContent(),
@@ -96,7 +99,7 @@ test('Phone demos support direct links, switching, events, navigation and refres
       )
       assert.equal(await page.locator('a[href*="/map"],a[href*="/admin"]').count(), 0)
       assert.equal(await page.locator('.languages button').count(), 3)
-      assert.equal(await page.locator('a[href*="/oma-klubi/"]').count(), lang === 'sv' ? 3 : 2)
+      assert.equal(await page.locator('a[href*="/oma-klubi/"]').count(), 3)
       assert.equal(
         await page.locator('#topic-club .story-link').getAttribute('href'),
         base + id + '/oma-klubi/?lang=' + lang,
@@ -108,26 +111,28 @@ test('Phone demos support direct links, switching, events, navigation and refres
         assert.ok(icon.x + icon.width <= title.x, 'Icon precedes the title')
         assert.ok(icon.y < title.y + title.height && title.y < icon.y + icon.height, 'Shared heading row')
       }
-      if (lang === 'sv') {
-        await page.locator('.stay-rows a[href*="/wifi/"]').waitFor()
-        await page.locator('.shortcuts').getByRole('link', { name: 'Evenemang' }).tap()
-        const dates = page.locator('#topic-events .event-date')
-        await dates.first().waitFor()
-        assert.equal(await dates.count(), id === 'pajulahti' ? 5 : 2)
-        const description = page.locator('#topic-events article p').first()
-        const accessibleDate = description.locator('.sr-only')
-        assert.match(await accessibleDate.textContent(), /202[67]/)
-        assert.equal((await accessibleDate.boundingBox()).width, 1)
-        assert.equal((await description.textContent()).match(/202[67]/g).length, 1)
-        assert.match(await dates.first().innerText(), /202[67]/)
-        assert.equal(
-          await dates.first().locator('strong').innerText(),
-          id === 'pajulahti' ? '23–28' : '22–24',
-        )
-        assert.equal(page.url(), home + '#events')
-        await page.goBack()
-        await page.waitForURL(home)
-      }
+      await page.locator('.stay-rows a[href*="/wifi/"]').waitFor()
+      await page
+        .locator('.shortcuts')
+        .getByRole('link', { name: { fi: 'Tapahtumat', en: 'Events', sv: 'Evenemang' }[lang] })
+        .tap()
+      assert.equal(
+        await page.locator('#topic-events .link-language').count(),
+        lang === 'fi' ? 0 : id === 'pajulahti' ? 6 : 3,
+      )
+      const dates = page.locator('#topic-events .event-date')
+      await dates.first().waitFor()
+      assert.equal(await dates.count(), id === 'pajulahti' ? 5 : 2)
+      const description = page.locator('#topic-events article p').first()
+      const accessibleDate = description.locator('.sr-only')
+      assert.match(await accessibleDate.textContent(), /202[67]/)
+      assert.equal((await accessibleDate.boundingBox()).width, 1)
+      assert.equal((await description.textContent()).match(/202[67]/g).length, 1)
+      assert.match(await dates.first().innerText(), /202[67]/)
+      assert.equal(await dates.first().locator('strong').innerText(), id === 'pajulahti' ? '23–28' : '22–24')
+      assert.equal(page.url(), home + '#events')
+      await page.goBack()
+      await page.waitForURL(home)
       await page.locator('.welcome > .photo img').evaluate((el) => el.decode())
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
       const pageUrl = (key) => site + id + '/' + key + '/?lang=' + lang
@@ -164,28 +169,34 @@ test('Phone demos support direct links, switching, events, navigation and refres
       assert.equal(page.url(), pageUrl('dining'))
       await page.reload()
       await page.locator('.week-panel').waitFor()
-      if (lang === 'sv') {
-        const menu = page.getByRole('link', { name: 'Visa menyn', exact: true })
-        const y = await menu.boundingBox()
-        assert.ok(y.y + y.height < (await page.locator('.tabs').boundingBox()).y)
-        assert.equal(await page.locator('.meal-status').innerText(), 'Öppet nu')
-        await page.getByText('Veckans måltidstider').tap()
-        await page.locator('details.week-panel[open]').getByText('Frukost', { exact: true }).waitFor()
-      } else {
-        assert.equal(await page.locator('details.week-panel,.event-date,.meal-status').count(), 0)
-      }
+      const menu = page.getByRole('link', {
+        name: { fi: 'Katso ruokalista', en: 'View menu', sv: 'Visa menyn' }[lang],
+        exact: true,
+      })
+      const y = await menu.boundingBox()
+      assert.ok(y.y + y.height < (await page.locator('.tabs').boundingBox()).y)
+      assert.equal(
+        await page.locator('.meal-status').innerText(),
+        { fi: 'Avoinna', en: 'Open now', sv: 'Öppet nu' }[lang],
+      )
+      await page.getByText(guide.shared.ui.week[lang]).tap()
+      await page
+        .locator('details.week-panel[open]')
+        .getByText({ fi: 'Aamiainen', en: 'Breakfast', sv: 'Frukost' }[lang], { exact: true })
+        .waitFor()
       await page.goBack()
       await page.locator('.welcome').waitFor()
       await page.locator('.welcome a[href*="/services/"], .shortcuts a[href*="/services/"]').tap()
       assert.equal(page.url(), pageUrl('services'))
       await page.reload()
       await page.getByRole('searchbox').waitFor()
-      if (lang === 'sv') {
-        const search = page.getByRole('searchbox', { name: 'Sök i gästguiden' })
-        await search.fill('parkering')
-        await page.getByRole('link', { name: /Gratis parkering/ }).waitFor()
-        await search.fill('')
-      }
+      const search = page.getByRole('searchbox', { name: guide.shared.ui.guideSearch[lang] })
+      await page
+        .locator('.suggestions')
+        .getByRole('button', { name: { fi: 'Pysäköinti', en: 'Parking', sv: 'Parkering' }[lang] })
+        .tap()
+      await page.locator('.guide-result[data-result="tips/parking"]').waitFor()
+      await search.fill('')
       await open(home + '#events')
       const links = page.locator('#topic-events a[href*="/fi/tapahtumat/"]')
       await links.first().waitFor()
@@ -292,7 +303,10 @@ test('Service searches, Back and direct entry work on both campuses in all langu
       const breakfast = { fi: 'aamiainen', en: 'breakfast', sv: 'frukost' }[lang]
       await field.fill(breakfast)
       await result('food').waitFor()
-      if (lang === 'sv') assert.match(await result('food').innerText(), /Frukost · 07/)
+      assert.match(
+        await result('food').innerText(),
+        { fi: /Aamiainen · 7\./, en: /Breakfast · 07:/, sv: /Frukost · 07/ }[lang],
+      )
       await result('food').tap()
       await page.waitForURL(here('dining'))
       await back.tap()
@@ -374,7 +388,7 @@ test('Oma Klubi works in Finnish and English and keeps coupons when switching la
     const pajulahti = id === 'pajulahti'
     const url = site + id + '/oma-klubi/?lang='
     await page.goto(url + 'fi')
-    await page.locator('[data-design="glass"] .club-pass').waitFor()
+    await page.locator('[data-design="hybrid"] .club-pass').waitFor()
     await page.getByText('Omat edut').waitFor()
     await page.getByText(pajulahti ? 'Fatbike 3 tunniksi' : 'Padel kahdelle').waitFor()
     assert.equal(await page.locator('.club-used').count(), 0)
@@ -392,7 +406,7 @@ test('Oma Klubi works in Finnish and English and keeps coupons when switching la
     await first.getByText('Käytetty').waitFor()
     await choose('en')
     await page.waitForURL(url + 'en')
-    await page.locator('[data-design="paper"] .club-pass').waitFor()
+    await page.locator('[data-design="hybrid"] .club-pass').waitFor()
     await first.getByText('Used').waitFor()
     await page.reload()
     await page.getByText('My benefits').waitFor()
@@ -491,8 +505,14 @@ test('Oma Klubi simulates membership within one tab, with separate campus benefi
   await page.locator('.club-pass-button').getByText('Elin Lind').waitFor()
   await page.getByText('Omat edut').waitFor()
   await page.clock.setFixedTime(new Date('2026-12-21T21:15:00Z'))
-  await page.goto(site + 'kisakallio/?lang=sv')
-  await page.getByText('Frukost i morgon').waitFor()
-  await page.getByText('Öppnar kl. 07.00').waitFor()
+  for (const [lang, heading, time] of [
+    ['fi', 'Aamiainen huomenna', 'Alkaa klo 7.00'],
+    ['en', 'Breakfast tomorrow', 'Opens at 07:00'],
+    ['sv', 'Frukost i morgon', 'Öppnar kl. 07.00'],
+  ]) {
+    await page.goto(site + 'kisakallio/?lang=' + lang)
+    await page.getByText(heading).waitFor()
+    await page.getByText(time).waitFor()
+  }
   assert.deepEqual(errors, [])
 })

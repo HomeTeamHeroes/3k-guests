@@ -4,7 +4,8 @@ import { build } from 'vite'
 import { published, validate, validEventLinks } from '../model.js'
 import { seed } from '../seed.js'
 import { addSwedish } from './localize.js'
-import photos from './sv-photos.json' with { type: 'json' }
+import { demoCampus } from './demoCampus.js'
+import photos from './demo-photos.json' with { type: 'json' }
 
 // Assemble only the public sample. Never read a staff database, uploads or credentials.
 const outDir = 'dist-demo'
@@ -97,12 +98,12 @@ for (const id of campuses) {
 }
 
 addSwedish(guide, true)
-guide.svPhotos = Object.entries(photos).map(([id, { title, source }]) => {
+const extraPhotos = Object.entries(photos).map(([id, { title, source }]) => {
   const file = 'images/sv-' + id + '.webp'
   files.add(file)
   return {
     id,
-    title: { sv: title },
+    title,
     src: '/' + file,
     source,
     credit: 'Kolmen kampuksen urheiluopisto',
@@ -111,6 +112,7 @@ guide.svPhotos = Object.entries(photos).map(([id, { title, source }]) => {
     zoom: 1,
   }
 })
+for (const id of campuses) guide[id] = demoCampus(guide[id], id, extraPhotos)
 await build({
   mode: 'demo',
   base: '/3k-guests/',

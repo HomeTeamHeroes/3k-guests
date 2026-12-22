@@ -91,11 +91,12 @@ function Welcome({ page, stay }) {
       id: 'events',
       icon: 'CalendarDays',
       target: 'topic:events',
-      title: { sv: 'Evenemang' },
+      title: { fi: 'Tapahtumat', en: 'Events', sv: 'Evenemang' },
     })
   }
-  if (design === 'hybrid' && info && c.pages.some((p) => p.id === 'oma-klubi')) {
-    info.buttons.push({ id: 'club', icon: 'Star', target: 'page:oma-klubi', title: { sv: 'Oma Klubi' } })
+  const club = c.pages.find((p) => p.id === 'oma-klubi')
+  if (design === 'hybrid' && info && club) {
+    info.buttons.push({ id: 'club', icon: 'Star', target: 'page:oma-klubi', title: club.title })
   }
   const title = t(page.title)
   const greeting = title.match(
@@ -138,6 +139,7 @@ function Welcome({ page, stay }) {
 
 // Only promote a service whose closing time is known. Free text and closures
 // remain in the full schedule, as do staff-entered exceptions.
+const mealRange = /^(\d{1,2})[.:](\d{2})\s*[–-]\s*(\d{1,2})[.:](\d{2})$/
 function mealForNow(times, date, now, t) {
   const clock = new Intl.DateTimeFormat('sv-SE', {
     timeZone: 'Europe/Helsinki',
@@ -146,7 +148,7 @@ function mealForNow(times, date, now, t) {
   }).format(now)
   const available = []
   for (const row of times) {
-    const range = t(timeOnDay(row, date)).match(/^(\d{1,2})[.:](\d{2})\s*[–-]\s*(\d{1,2})[.:](\d{2})$/)
+    const range = t(timeOnDay(row, date)).match(mealRange)
     if (!range) continue
     const [, fromHour, fromMinute, toHour, toMinute] = range
     if (clock < toHour.padStart(2, '0') + ':' + toMinute) {
@@ -163,13 +165,28 @@ function nextOpening(source, date, t) {
   const openings = onDate(source.items, day).flatMap((meal) => {
     if (!meal.times?.length) return []
     const time = t(timeOnDay(meal, day))
-    return /^\d{2}\.\d{2}–/.test(time) ? [{ meal, time: time.slice(0, 5) }] : []
+    const range = time.match(mealRange)
+    if (!range) return []
+    return [{ meal, time: time.split(/[–-]/)[0].trim(), minutes: Number(range[1]) * 60 + Number(range[2]) }]
   })
-  return openings.sort((a, b) => a.time.localeCompare(b.time))[0]
+  return openings.sort((a, b) => a.minutes - b.minutes)[0]
 }
 
+function MealStatus({ open, preview = false }) {
+  const { t } = useGuide()
+  return (
+    <em className={'meal-status' + (preview && open ? ' is-open' : '')}>
+      {open
+        ? t({ fi: 'Avoinna', en: 'Open now', sv: 'Öppet nu' })
+        : t({ fi: 'Seuraavaksi', en: 'Next', sv: 'Nästa' })}
+    </em>
+  )
+}
+
+const tomorrowLabel = { fi: 'huomenna', en: 'tomorrow', sv: 'i morgon' }
+
 function MealPreview({ meal, source, tomorrow, open }) {
-  const { t, c, date, photo, lang } = useGuide()
+  const { t, c, date, photo, design } = useGuide()
   const restaurant = c.pages.find((p) => p.id === 'dining')
   const img = photo(meal?.photo || tomorrow?.meal?.photo || restaurant?.photo)
   const target = meal ? meal.target : restaurant && 'page:dining'
@@ -184,22 +201,24 @@ function MealPreview({ meal, source, tomorrow, open }) {
       )}
       <span className="meal-caption">
         <b>
-          {tomorrow ? t(tomorrow.meal.title) + ' i morgon' : t(meal?.title || source.title)}
-          {lang === 'sv' && meal && (
-            <em className={'meal-status' + (open ? ' is-open' : '')}>{open ? 'Öppet nu' : 'Nästa'}</em>
-          )}
+          {tomorrow ? t(tomorrow.meal.title) + ' ' + t(tomorrowLabel) : t(meal?.title || source.title)}
+          {design === 'hybrid' && meal && <MealStatus open={open} preview />}
         </b>
         <span>{t(source.body)}</span>
       </span>
       {meal && <strong>{t(timeOnDay(meal, date))}</strong>}
-      {tomorrow && <strong>Öppnar kl. {tomorrow.time}</strong>}
+      {tomorrow && (
+        <strong>
+          {t({ fi: 'Alkaa klo', en: 'Opens at', sv: 'Öppnar kl.' })} {tomorrow.time}
+        </strong>
+      )}
       {target && <Icon name="ChevronRight" size={19} />}
     </Action>
   )
 }
 
 export function Dining({ s }) {
-  const { date, now, lang, t, c, u } = useGuide()
+  const { date, now, lang, t, c, u, design } = useGuide()
   const expanded = s.layout === 'schedule'
   const source = expanded
     ? c.pages.find((p) => p.id === 'home')?.sections.find((i) => i.layout === 'today')
@@ -208,7 +227,7 @@ export function Dining({ s }) {
   const items = onDate(source.items, date)
   const times = items.filter((i) => i.format !== 'button' && i.times?.length)
   const notices = items.filter((i) => !i.times?.length && i.format !== 'button')
-  const hybrid = lang === 'sv'
+  const hybrid = design === 'hybrid'
   const day = new Intl.DateTimeFormat(guestLocale(lang), {
     weekday: 'short',
     day: 'numeric',
@@ -226,7 +245,7 @@ export function Dining({ s }) {
         <Action className="dining-line" key={i.id} target={expanded ? '' : i.target}>
           <Icon name={i.icon} size={19} />
           <span>{t(i.title)}</span>
-          {hybrid && meal === i && <em className="meal-status">{open ? 'Öppet nu' : 'Nästa'}</em>}
+          {hybrid && meal === i && <MealStatus open={open} />}
           <b>{t(timeOnDay(i, date))}</b>
         </Action>
       ))}
@@ -257,7 +276,8 @@ export function Dining({ s }) {
           <>
             {tomorrow && (
               <p className="next-opening">
-                {t(tomorrow.meal.title)} i morgon kl. {tomorrow.time}
+                {t(tomorrow.meal.title)} {t(tomorrowLabel)} {t({ fi: 'klo', en: 'at', sv: 'kl.' })}{' '}
+                {tomorrow.time}
               </p>
             )}
             {schedule}
@@ -319,15 +339,32 @@ export function Dining({ s }) {
   )
 }
 
+// Parse only a recognized date prefix. Leave staff-written prose intact.
+function eventDate(body, lang) {
+  const compact = body.match(/^(\d+(?:–\d+)?) ([a-zåäö]+)\.? (\d{4}) · /i)
+  if (compact) return { prefix: compact[0], days: compact[1], month: compact[2], year: compact[3] }
+  const numeric = body.match(/^(\d+)\.(?:–(\d+)\.)?(\d{1,2})\.(\d{4}) · /)
+  if (!numeric || +numeric[3] < 1 || +numeric[3] > 12) return
+  const [, start, end, month, year] = numeric
+  return {
+    prefix: numeric[0],
+    days: end ? start + '–' + end : start,
+    month: new Intl.DateTimeFormat(guestLocale(lang), { month: 'short', timeZone: 'UTC' })
+      .format(new Date(Date.UTC(+year, +month - 1, 1)))
+      .replace(/\.$/, ''),
+    year,
+  }
+}
+
 function Story({ item, image, event }) {
-  const { t, u, design } = useGuide()
+  const { t, u, design, lang } = useGuide()
   const hybridEvent = event && design === 'hybrid'
   const body = t(item.body)
-  const date = hybridEvent && body.match(/^(\d+(?:–\d+)?) ([a-zåäö]+)\.? (\d{4}) · /i)
+  const date = hybridEvent && eventDate(body, lang)
   const badge = date && (
     <span className="story-icon event-date" aria-hidden="true">
-      <strong>{date[1]}</strong>
-      {date[2]} {date[3]}
+      <strong>{date.days}</strong>
+      {date.month} {date.year}
     </span>
   )
   return (
@@ -352,8 +389,8 @@ function Story({ item, image, event }) {
         <p>
           {date ? (
             <>
-              <span className="sr-only">{date[0]}</span>
-              {body.slice(date[0].length)}
+              <span className="sr-only">{date.prefix}</span>
+              {body.slice(date.prefix.length)}
             </>
           ) : (
             body
@@ -364,12 +401,12 @@ function Story({ item, image, event }) {
         <Action className="story-link" target={item.target}>
           {t(item.cta) || u('more')}
           {hybridEvent && <span className="sr-only"> · {t(item.title)}</span>}
-          {hybridEvent && item.target.includes('/fi/') && (
+          {hybridEvent && lang !== 'fi' && item.target.includes('/fi/') && (
             <>
               <span className="link-language" aria-hidden="true">
                 FI
               </span>
-              <span className="sr-only">på finska</span>
+              <span className="sr-only">{lang === 'en' ? 'in Finnish' : 'på finska'}</span>
             </>
           )}
           <Icon size={16} name={item.target.startsWith('http') ? 'ArrowUpRight' : 'ArrowRight'} />
@@ -379,7 +416,7 @@ function Story({ item, image, event }) {
   )
 }
 export function Stories({ s, selectedCard }) {
-  const { t, u, date, lang, scope, c } = useGuide()
+  const { t, u, date, lang, scope, c, design } = useGuide()
   const items = onDate(s.items, date)
   const images = storyPhotos(scope, c, s, items)
   const rail = useRef(null)
@@ -439,7 +476,7 @@ export function Stories({ s, selectedCard }) {
           </button>
         )}
         <h2>{t(s.title)}</h2>
-        {slider && lang === 'sv' && (
+        {slider && design === 'hybrid' && (
           <span className="story-count" aria-live="polite" aria-atomic="true">
             {index + 1} / {items.length}
           </span>

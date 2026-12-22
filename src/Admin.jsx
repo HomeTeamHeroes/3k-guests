@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Icon, Lang, request, designFor, standardLogo } from './common'
+import { Icon, Lang, request, standardLogo } from './common'
 import {
   EditorContext,
   Field,
@@ -378,6 +378,7 @@ function Studio({ a, lang, expired }) {
 }
 export default function Admin() {
   const [lang, setLang] = useState(localStorage.getItem('staff.language') || 'fi')
+  const design = lang === 'en' ? 'paper' : 'glass'
   const [session, setSession] = useState()
   const a = (fi, en) => (lang === 'en' ? en : fi)
   const reload = () =>
@@ -393,11 +394,11 @@ export default function Admin() {
     document.title = a('Ylläpito', 'Staff') + ' · 3K'
   }, [lang])
   return (
-    <div className="staff" data-design={designFor(lang)}>
+    <div className="staff" data-design={design}>
       <header>
         <div className="between">
           <a href="/">
-            <img src={standardLogo(lang)} width="147" alt="Kolmen kampuksen urheiluopisto" />
+            <img src={standardLogo(design)} width="147" alt="Kolmen kampuksen urheiluopisto" />
           </a>
           <Lang staff {...{ lang, setLang }} />
         </div>

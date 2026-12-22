@@ -1,4 +1,4 @@
-/* The guide uses the language control as its only design switch. */
+/* Shared guestbook design tokens. */
 [data-design] {
   --ink: #0e284f;
   --blue: #305b91;
@@ -694,7 +694,7 @@
     right: var(--gutter);
     background: transparent;
     box-shadow: none;
-    width: 154px;
+    width: 186px;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
@@ -721,7 +721,7 @@
     background: var(--mist);
   }
   .map-page[data-design] .page-banner .wrap {
-    padding: 6px 166px 6px 0;
+    padding: 6px 198px 6px 0;
     gap: 6px;
   }
   .map-page .page-banner h1 {

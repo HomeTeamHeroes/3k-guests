@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, lazy, Suspense } from 'react'
+import React, { useEffect, useLayoutEffect, useRef, useState, lazy, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@fontsource/barlow/latin-400.css'
 import '@fontsource/barlow/latin-500.css'
@@ -15,7 +15,7 @@ import {
   Action,
   request,
   useGuide,
-  designFor,
+  guestDesign,
   guestLanguage,
   standardLogo,
 } from './common'
@@ -23,10 +23,10 @@ import { Guestbook, Stay, Stories, Dining } from './Guestbook'
 import { guestDate } from './guestDay'
 import { searchGuide } from './guideSearch'
 import { readPosition, positionGuide } from './readingPosition'
-import { swedishCampus } from './swedish'
 import './visitor.css'
 import './hybrid.css'
 const demo = import.meta.env.MODE === 'demo'
+const hybrid = guestDesign === 'hybrid'
 const OmaKlubi = demo && lazy(() => import('./OmaKlubi'))
 const Admin = !demo && lazy(() => import('./Admin'))
 const CampusMap = !demo && lazy(() => import('./Map'))
@@ -74,13 +74,13 @@ function Topography() {
   )
 }
 function Brand() {
-  const { data, lang, t } = useGuide()
+  const { data, t } = useGuide()
   const { logo, brand } = data.shared
   const standard = logo === '/images/logo.svg'
   return (
     <img
       className={standard ? 'wordmark' : 'custom-brand'}
-      src={standard ? standardLogo(lang) : logo}
+      src={standard ? standardLogo() : logo}
       alt={t(brand)}
     />
   )
@@ -145,12 +145,12 @@ function Header() {
   const directory = c.pages.find((p) => p.id === 'services')
   const [scrolled, setScrolled] = useState(false)
   useEffect(() => {
-    const surface = lang === 'sv' ? scroller.current : window
+    const surface = hybrid ? scroller.current : window
     const update = () => setScrolled((surface.scrollY ?? surface.scrollTop) > 8)
     update()
     surface.addEventListener('scroll', update, { passive: true })
     return () => surface.removeEventListener('scroll', update)
-  }, [lang, scroller])
+  }, [scroller])
   return (
     <header className={'guest-head' + (scrolled ? ' scrolled' : '')}>
       <div className="wrap guest-tools">
@@ -192,8 +192,16 @@ function PageHeading({ item }) {
   )
 }
 function SearchResults({ query, search, list }) {
-  const { t, u, photo } = useGuide()
-  const suggestions = ['Wi-Fi', 'Frukost', 'Parkering', 'Bastu']
+  const { t, u, photo, lang } = useGuide()
+  const suggestions = {
+    fi: ['Wi-Fi', 'Aamiainen', 'Pysäköinti', 'Sauna'],
+    en: ['Wi-Fi', 'Breakfast', 'Parking', 'Sauna'],
+    sv: ['Wi-Fi', 'Frukost', 'Parkering', 'Bastu'],
+  }[lang]
+  const resultLabel =
+    list.length === 1
+      ? t({ fi: 'tulos', en: 'result', sv: 'träff' })
+      : t({ fi: 'tulosta', en: 'results', sv: 'träffar' })
   function suggest(value) {
     search(value)
     document.querySelector('.directory input')?.focus({ preventScroll: true })
@@ -203,16 +211,26 @@ function SearchResults({ query, search, list }) {
       {query && (
         <div className="search-summary">
           <span role="status">
-            {list.length === 0 ? u('none') : list.length + (list.length === 1 ? ' träff' : ' träffar')}
+            {list.length ? list.length + ' ' + resultLabel : lang === 'en' ? 'No results' : u('none')}
           </span>
           <button onClick={() => suggest('')}>{u('clear')}</button>
         </div>
       )}
       {query && !list.length && (
-        <p className="search-hint">Prova ett kortare sökord eller välj en av genvägarna.</p>
+        <p className="search-hint">
+          {t({
+            fi: 'Kokeile lyhyempää hakusanaa tai valitse pikahaku.',
+            en: 'Try a shorter search or choose a shortcut below.',
+            sv: 'Prova ett kortare sökord eller välj en av genvägarna.',
+          })}
+        </p>
       )}
       {(!query || !list.length) && (
-        <div className="suggestions" aria-label="Vanliga sökningar" role="group">
+        <div
+          className="suggestions"
+          aria-label={t({ fi: 'Suositut haut', en: 'Popular searches', sv: 'Vanliga sökningar' })}
+          role="group"
+        >
           {suggestions.map((q) => (
             <button key={q} onClick={() => suggest(q)}>
               {q}
@@ -252,11 +270,11 @@ function Section({ s, selectedCard }) {
   if (s.layout === 'stay') return <Stay s={s} />
   if (['carousel', 'features'].includes(s.layout)) return <Stories s={s} selectedCard={selectedCard} />
   if (['today', 'schedule'].includes(s.layout)) return <Dining s={s} />
-  // The Swedish schedule already presents the menu before the weekly hours.
-  if (lang === 'sv' && s.id === 'links' && s.items.every((i) => i.id === 'menu')) return null
+  // The hybrid schedule already presents the menu before the weekly hours.
+  if (hybrid && s.id === 'links' && s.items.every((i) => i.id === 'menu')) return null
   const term = query.trim()
   const list = isDir ? searchGuide(c, s, term, date, t) : s.items
-  const hybridSearch = isDir && lang === 'sv'
+  const hybridSearch = isDir && hybrid
   if (!demo && s.layout === 'map')
     return (
       <Suspense fallback={<Loading />}>
@@ -330,15 +348,11 @@ function Guest() {
     return () => clearInterval(interval)
   }, [])
   const scroller = useRef(null)
-  const hybrid = lang === 'sv'
   const club = demo && page === 'oma-klubi'
-  const c = useMemo(() => {
-    const campus = campuses.includes(id) ? data?.[id] : undefined
-    return demo && hybrid && campus ? swedishCampus(campus, id, data.svPhotos) : campus
-  }, [hybrid, data, id])
+  const c = campuses.includes(id) ? data?.[id] : undefined
   const t = (obj) => obj?.[lang] || obj?.fi || obj?.en || ''
   const u = (key) => t(data?.shared.ui[key])
-  const photo = (id) => c?.media.find((m) => m.id === id) || (club && data.svPhotos?.find((m) => m.id === id))
+  const photo = (id) => c?.media.find((m) => m.id === id)
   const pending = useRef({ saved: history.state?.position })
   function navigate(path, { replace = false, focusSearch = false, result } = {}) {
     const dest = new URL(path, location.origin)
@@ -396,7 +410,7 @@ function Guest() {
   useEffect(() => {
     document.documentElement.lang = lang
     document.querySelector('meta[name="theme-color"]').content =
-      designFor(lang) === 'paper' ? '#ffffff' : '#102e4c'
+      guestDesign === 'paper' ? '#ffffff' : '#102e4c'
     if (!preview) localStorage.setItem('guide.language', lang)
     if (demo || location.search.includes('lang=')) {
       const url = new URL(location.href)
@@ -470,7 +484,7 @@ function Guest() {
     photo,
     date,
     now,
-    design: designFor(lang),
+    design: guestDesign,
     poi,
     category,
     openSelector: () => switchCampus(true),
@@ -495,7 +509,7 @@ function Guest() {
       ) : (
         <div
           data-design={context.design}
-          data-campus={hybrid ? id : undefined}
+          data-campus={id}
           data-page={page}
           data-glass={context.design !== 'paper' || undefined}
           className={'guide ' + (isMap ? 'map-page' : home ? 'home-page' : 'sub-page')}

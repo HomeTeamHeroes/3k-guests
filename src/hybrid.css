@@ -85,7 +85,7 @@
   min-width: 0;
 }
 
-/* Swedish guestbook. Frosted surfaces sit over photos, solid navy marks actions. */
+/* Both campuses use the Pajulahti palette. */
 [data-design='hybrid'] {
   --ink: #0e284f;
   --sheet: #f6f9fd;
@@ -95,12 +95,6 @@
   --bright: #8ce2f7;
   --deep: #064664;
   --lift: 0 3px 12px #163b590c;
-}
-[data-design='hybrid'][data-campus='kisakallio'] {
-  --accent: #12604e;
-  --wash: #dff3ea;
-  --bright: #94ebc1;
-  --deep: #094438;
 }
 [data-design='hybrid'] .welcome::after {
   background:
@@ -378,7 +372,7 @@
   [data-design='hybrid'] .dining-head {
     margin-bottom: 10px;
   }
-  [data-design='hybrid'] .page-banner .wrap {
+  .sub-page:where([data-design='hybrid']) .page-banner .wrap {
     min-height: 166px;
   }
   [data-design='hybrid'] .story h3 {
@@ -390,6 +384,19 @@
   [data-design='hybrid'] .directory .tile:has(.photo) .tile-name {
     padding-inline: 10px;
     gap: 6px;
+  }
+}
+/* Allow for the 51px dock and an 8px gap on each side of the landscape map. */
+@media (min-width: 560px) and (max-height: 540px) {
+  .map-page[data-design='hybrid'] {
+    --stage-height: max(180px, calc(100dvh - var(--head-height) - var(--safe) - 67px));
+  }
+  .map-page[data-design='hybrid'] .guest-content {
+    position: relative;
+    padding-bottom: 0;
+  }
+  .map-page[data-design='hybrid'] .tabs {
+    margin-block: 0;
   }
 }
 /* Keep the menu above the fixed navigation on short phones. */
@@ -469,7 +476,7 @@
     display: none;
   }
 }
-/* Swedish service search. The unfiltered view keeps the photo grid. */
+/* The unfiltered service directory keeps the photo grid. */
 [data-design='hybrid'] .directory .search {
   margin-bottom: 9px;
   max-width: none;

@@ -198,9 +198,9 @@ test('Event cards link to individual event pages in Finnish and English', async 
       if (lang === 'en') await btn(p, 'EN · English').click()
       const label = lang === 'fi' ? 'Katso tapahtuma' : 'Event details'
       const section = p.locator('#topic-events')
-      await section.getByRole('link', { name: label, exact: true }).first().waitFor()
+      await section.getByRole('link', { name: label }).first().waitFor()
       const urls = await section
-        .getByRole('link', { name: label, exact: true })
+        .getByRole('link', { name: label })
         .evaluateAll((links) => links.map((a) => a.href))
       assert.equal(new Set(urls).size, id === 'pajulahti' ? 5 : 2)
       for (const url of urls)
@@ -271,6 +271,7 @@ test('Mobile guestbook shows stay details, dining, swipeable activities and camp
   )
   assert.match(await p.locator('.stay-rows a').first().getAttribute('href'), /^tel:/)
   await link(p, 'Ruokailu').tap()
+  await p.locator('details.week-panel summary').tap()
   await p.locator('.week-panel').getByText('Ei päivällistä').waitFor()
   await btn(p, 'EN · English').tap()
   await p.locator('.week-panel').getByText('No dinner').waitFor()
@@ -307,7 +308,7 @@ test('Mobile guestbook shows stay details, dining, swipeable activities and camp
   assert.equal(new URL(p.url()).pathname, '/pajulahti')
   await p.goto('/kisakallio')
   await p.locator('.stay-times').getByText('16.00').waitFor()
-  await p.locator('.shortcuts').getByRole('link', { name: 'Wi-Fi' }).tap()
+  await p.locator('.stay-rows').getByRole('link', { name: 'Wi-Fi' }).tap()
   await p
     .locator('.lead')
     .getByText(/Et tarvitse salasanaa/)
@@ -315,19 +316,17 @@ test('Mobile guestbook shows stay details, dining, swipeable activities and camp
   assert.equal(new URL(p.url()).pathname, '/kisakallio/wifi')
   await p.close()
 })
-test('Language control selects both guest designs on both campuses, including map and details', async () => {
+test('Language control keeps the shared design on both campuses, including map and details', async () => {
   const p = await session(390, 844)
   await p.clock.setFixedTime(new Date('2026-12-21T09:00:00Z'))
   for (const id of ['pajulahti', 'kisakallio']) {
     await p.goto('/' + id + '?lang=fi')
     for (const lang of ['fi', 'en']) {
-      const glass = lang === 'fi'
-      if (!glass) await btn(p, 'EN · English').tap()
-      const design = glass ? 'glass' : 'paper'
-      await p.locator('[data-design="' + design + '"] .welcome').waitFor()
+      if (lang === 'en') await btn(p, 'EN · English').tap()
+      await p.locator('html[lang="' + lang + '"] [data-design="hybrid"] .welcome').waitFor()
       await p
         .locator('.meal-caption')
-        .getByText(glass ? 'Lounas' : 'Lunch')
+        .getByText(lang === 'fi' ? 'Lounas' : 'Lunch')
         .waitFor()
       await p.evaluate(() => document.fonts.ready)
       await p
@@ -337,7 +336,7 @@ test('Language control selects both guest designs on both campuses, including ma
       await screen(p, id + '-' + lang)
       const row = await p.locator('.meal-preview').boundingBox()
       assert.ok(row.y + row.height <= (await p.locator('.tabs').boundingBox()).y)
-      await p.locator(glass ? '.shortcuts [href$="/wifi"]' : '.stay-rows [href$="/wifi"]').waitFor()
+      await p.locator('.stay-rows [href$="/wifi"]').waitFor()
       if (id === 'pajulahti') await audit(p)
     }
     await link(p, 'Open map').tap()
@@ -345,7 +344,7 @@ test('Language control selects both guest designs on both campuses, including ma
     await p.locator('.filters button').nth(1).tap()
     await screen(p, id + '-map-en')
     await btn(p, 'FI · Suomi').tap()
-    await p.locator('[data-design="glass"] .map-board').waitFor()
+    await p.locator('html[lang="fi"] [data-design="hybrid"] .map-board').waitFor()
     assert.equal(await p.locator('.filters button').nth(1).getAttribute('aria-pressed'), 'true')
     await p.locator('.filters button').first().tap()
     await checkWidth(p)
@@ -361,7 +360,7 @@ test('Language control selects both guest designs on both campuses, including ma
     await p.getByRole('dialog').waitFor()
     await screen(p, id + '-detail-fi')
     await btn(p.getByRole('dialog'), 'EN · English').tap()
-    await p.locator('[data-design="paper"] dialog[open]').waitFor()
+    await p.locator('html[lang="en"] [data-design="hybrid"] dialog[open]').waitFor()
     await p.keyboard.press('Escape')
   }
   await p.close()
@@ -382,7 +381,7 @@ test('The server guest selector supports Swedish, without exposing sample member
     await btn(p, 'Tillbaka').tap()
     assert.equal(await p.getByRole('searchbox').inputValue(), 'frukost')
     await btn(p, 'EN · English').tap()
-    await p.locator('html[lang="en"] [data-design="paper"]').waitFor()
+    await p.locator('html[lang="en"] [data-design="hybrid"]').waitFor()
   }
   await p.close()
 })
@@ -408,7 +407,8 @@ test('Compact phones keep the daily meal above navigation and the landscape map 
       await p.locator('.directory-list').waitFor()
       const map = await p.locator('.map-board').boundingBox()
       const list = await p.locator('.directory-list').boundingBox()
-      assert.ok(map.x + map.width <= list.x && map.y + map.height <= height + 4)
+      const tabs = await p.locator('.tabs').boundingBox()
+      assert.ok(map.x + map.width <= list.x && map.y + map.height <= tabs.y)
       await checkWidth(p)
     }
     await screen(p, 'landscape-map-' + lang)
@@ -614,11 +614,11 @@ test('Visual admin edits, private media, draft preview, publish, separate guest,
   const draftFrame = p.frameLocator('iframe')
   await draftFrame.getByText('Welcome to Pajulahti').waitFor()
   await link(draftFrame, 'Open map').click()
-  await draftFrame.locator('[data-design="paper"] .map-board').waitFor()
+  await draftFrame.locator('html[lang="en"] [data-design="hybrid"] .map-board').waitFor()
   await btn(draftFrame, 'FI · Suomi').click()
-  await draftFrame.locator('[data-design="glass"] .map-board').waitFor()
+  await draftFrame.locator('html[lang="fi"] [data-design="hybrid"] .map-board').waitFor()
   await btn(p, 'Desktop').click()
-  await draftFrame.locator('[data-design="glass"] .directory-list').waitFor()
+  await draftFrame.locator('[data-design="hybrid"] .directory-list').waitFor()
   await btn(p.getByRole('dialog'), 'Close').click()
   await btn(p, 'Publish').click()
   await p.getByText('Published', { exact: true }).waitFor()

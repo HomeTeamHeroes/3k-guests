@@ -4,14 +4,14 @@ A Finnish, English and Swedish guest guide for Pajulahti and Kisakallio. The pub
 
 ## Read-only phone demo
 
-[Choose a campus](https://hometeamheroes.github.io/3k-guests/) or open a design directly.
+[Choose a campus](https://hometeamheroes.github.io/3k-guests/) or open a guestbook in your language.
 
-| Campus | Finnish · Glass | English · White | Swedish · Hybrid |
+| Campus | Finnish | English | Swedish |
 | --- | --- | --- | --- |
 | Pajulahti | [FI](https://hometeamheroes.github.io/3k-guests/pajulahti/?lang=fi) | [EN](https://hometeamheroes.github.io/3k-guests/pajulahti/?lang=en) | [SV](https://hometeamheroes.github.io/3k-guests/pajulahti/?lang=sv) |
 | Kisakallio | [FI](https://hometeamheroes.github.io/3k-guests/kisakallio/?lang=fi) | [EN](https://hometeamheroes.github.io/3k-guests/kisakallio/?lang=en) | [SV](https://hometeamheroes.github.io/3k-guests/kisakallio/?lang=sv) |
 
-Use the language buttons to compare designs on the same page. The Swedish demo uses lake blue for Pajulahti and forest green for Kisakallio. It combines a glass arrival panel, a separate bottom bar, event date badges and an expandable weekly schedule. The FI badge on Swedish event buttons indicates a Finnish destination. The [photo list](scripts/sv-photos.json) records the sources of the extra images used in Swedish.
+Pajulahti and Kisakallio share the same blue hybrid design in Finnish, English and Swedish. It combines a glass arrival panel, a separate bottom bar, event date badges and an expandable weekly schedule. The FI badge on English and Swedish event buttons indicates a Finnish destination. The [demo photo list](scripts/demo-photos.json) records the sources and translated descriptions of the extra images.
 
 The guest language selector includes FI, EN and SV on GitHub Pages, the Node server and draft previews. The [Swedish dictionary](scripts/sv.json) uses the English sample text as keys. The demo build checks for missing translations. The staff app still edits Finnish and English. New copy on the server falls back to English, then Finnish, until a Swedish translation is added to the dictionary.
 
@@ -50,11 +50,11 @@ Each campus home page opens with a welcome photo, check-in and checkout, recepti
 
 The bottom bar has four shortcuts in order — address, contact, membership and the campus website. Membership opens the campus membership section on the Node server and the Oma Klubi dashboard in the Pages demo. On **Saapuminen / Getting here**, the banner above parking opens Google Maps with the campus address as the destination. This external link also works in the Pages demo, which still omits the interactive campus maps. Menus, tickets, timetables, surveys and reporting forms open external services. Some linked services are available only in Finnish.
 
-### Comparing the three designs
+### Shared guest design
 
-The language control selects both the copy and the visual design. FI uses translucent controls. EN uses a white header and an elevated stay card. SV combines glass over photography with solid panels, campus colours and a separate bottom bar. The mapping lives in `designFor` in `src/common.jsx`. All three versions read the same editable campus records.
+The language selector changes the guest copy and local formatting. The guest theme is set in `src/common.jsx` and its shared colour palette in `src/hybrid.css`. The [design archive](design-archive/README.md) includes the previous Finnish glass design, English white design and the former green Kisakallio theme, with a mobile preview and instructions for reuse.
 
-| Campus | Finnish glass layout | English white layout | Swedish hybrid layout |
+| Campus | Finnish | English | Swedish |
 | --- | --- | --- | --- |
 | Pajulahti | [Home](http://127.0.0.1:4173/pajulahti?lang=fi) · [Map](http://127.0.0.1:4173/pajulahti/map?lang=fi) | [Home](http://127.0.0.1:4173/pajulahti?lang=en) · [Map](http://127.0.0.1:4173/pajulahti/map?lang=en) | [Home](http://127.0.0.1:4173/pajulahti?lang=sv) |
 | Kisakallio | [Home](http://127.0.0.1:4173/kisakallio?lang=fi) · [Map](http://127.0.0.1:4173/kisakallio/map?lang=fi) | [Home](http://127.0.0.1:4173/kisakallio?lang=en) · [Map](http://127.0.0.1:4173/kisakallio/map?lang=en) | [Home](http://127.0.0.1:4173/kisakallio?lang=sv) |
@@ -72,7 +72,7 @@ The language control selects both the copy and the visual design. FI uses transl
 ### Editing the guestbook
 
 - **Courses and events** is maintained manually for each campus. Link each card to the full event page on the website. Use **Katso tapahtuma / Event details** for the button. The calendar card opens the full event listing. Staff can save an unfinished draft, but visible events need web links before publication. See [Future plans](FUTURE_PLANS.md) for later work.
-- **Stay information** supports a background photo, time highlights, information rows and buttons. A reception contact can display the number saved in **Campus and menu**. Keep this section first to include it in the welcome area. The Finnish design places the Wi-Fi page link beside the other shortcuts.
+- **Stay information** supports a background photo, time highlights, information rows and buttons. A reception contact can display the number saved in **Campus and menu**. Keep this section first to include it in the welcome area. Wi-Fi appears with reception in the stay panel.
 - **Today** on the home page controls the daily restaurant and café hours. The home page highlights the first meal with a closing time later than the current Helsinki time, then the café. Expand the restaurant heading for the full list. Enter a single daily time or seven weekday values. Use **Date overrides** on a meal to change its hours for a particular day. A card without a schedule acts as a notice. The **Home schedule** layout on the dining page uses the same hours and displays the current week.
 - **Swipe cards** groups related information such as room amenities or activities. When any currently visible card has a photo, **Automatic** fills the remaining cards using a linked destination, a matching campus photo, the section or campus cover, or the first available photo in the slider. Choose a specific photo to override it. The original card records stay unchanged. Slides without any photos in the group remain text-only. **Feature cards** shows every card in the section at once. Set the icon, photo, bilingual title and text, link and button label for each card. To make a section searchable, add a card under **Services** and choose **Home section** as its link type.
 - Use **Show from** and **Show through** to limit the dates of a stay card, notice, event or offer. Both dates are inclusive and use Helsinki time. The display filters apply to published cards already sent to the browser. Keep confidential or unreleased material in a draft.

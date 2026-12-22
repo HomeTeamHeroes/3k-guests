@@ -1,0 +1,114 @@
+{
+  "volley": {
+    "title": {
+      "fi": "Lentopalloilijat matkalla kentälle",
+      "en": "Volleyball players walking onto the court",
+      "sv": "Volleybollspelare på väg ut på planen"
+    },
+    "source": "https://www.kolmekampusta.fi/sites/default/files/2026-03/20251031-0021-sergisukholotyuk.jpg"
+  },
+  "swimmer": {
+    "title": {
+      "fi": "Jani Sievinen uima-altaalla",
+      "en": "Jani Sievinen by the pool",
+      "sv": "Jani Sievinen vid simbassängen"
+    },
+    "source": "https://www.kolmekampusta.fi/sites/default/files/2026-03/jani-sievinen.jpg"
+  },
+  "reception": {
+    "title": {
+      "fi": "Pajulahden vastaanotto",
+      "en": "Reception at Pajulahti",
+      "sv": "Receptionen i Pajulahti"
+    },
+    "source": "https://www.kolmekampusta.fi/sites/default/files/2026-03/pajulahti-vastaanotto-1600x900_0.webp"
+  },
+  "training": {
+    "title": {
+      "fi": "Juoksuharjoitus Pajulahti-hallissa",
+      "en": "Running practice in Pajulahti Hall",
+      "sv": "Löpträning i Pajulahtihallen"
+    },
+    "source": "https://www.kolmekampusta.fi/sites/default/files/2025-05/pajulahti_yleisurheilu_ryhma.jpg"
+  },
+  "buffet": {
+    "title": {
+      "fi": "Kokki Kisakallion buffetpöydän ääressä",
+      "en": "Chef at the buffet in Kisakallio",
+      "sv": "Kock vid buffébordet i Kisakallio"
+    },
+    "source": "https://www.kolmekampusta.fi/sites/default/files/2025-06/kkbrunssi-extra.jpg"
+  },
+  "coffee": {
+    "title": {
+      "fi": "Kaakao Café Kimalluksessa",
+      "en": "Hot chocolate at Café Kimallus",
+      "sv": "Varm choklad på Café Kimallus"
+    },
+    "source": "https://www.kolmekampusta.fi/sites/default/files/2025-06/cafekimallus.png"
+  },
+  "fire": {
+    "title": {
+      "fi": "Ystäviä tulen äärellä Kisakallion rantasaunalla",
+      "en": "Friends around the fire by the lakeside sauna at Kisakallio",
+      "sv": "Vänner runt elden vid strandbastun i Kisakallio"
+    },
+    "source": "https://www.kolmekampusta.fi/sites/default/files/2026-01/kisakallio_rantasauna_kota_naiset_2.jpg"
+  },
+  "workshop": {
+    "title": {
+      "fi": "Ryhmätyöskentelyä kannettavilla tietokoneilla",
+      "en": "A group working together on laptops",
+      "sv": "Grupparbete med bärbara datorer"
+    },
+    "source": "https://www.kolmekampusta.fi/sites/default/files/2026-03/kisakallio_omenatarha_kokous_3-e.jpg"
+  },
+  "guests": {
+    "title": {
+      "fi": "Ruokailijoita Pajulahdessa",
+      "en": "Guests dining in Pajulahti",
+      "sv": "Gäster kring matbordet i Pajulahti"
+    },
+    "source": "https://www.kolmekampusta.fi/sites/default/files/2025-07/pajulahti-fanni-lounaspoydassa-seurue-8.jpg"
+  },
+  "trail": {
+    "title": {
+      "fi": "Retki Karnaistenkorvessa",
+      "en": "Hiking in Karnaistenkorpi",
+      "sv": "Vandring i Karnaisskogen"
+    },
+    "source": "https://www.kolmekampusta.fi/sites/default/files/2025-06/karnaistenkorpi.png"
+  },
+  "shooting": {
+    "title": {
+      "fi": "Koripalloilija heittämässä koria",
+      "en": "Basketball player taking a shot",
+      "sv": "Basketspelare i ett skottförsök"
+    },
+    "source": "https://www.kolmekampusta.fi/sites/default/files/2025-06/7w0a0539.jpg"
+  },
+  "meal": {
+    "title": {
+      "fi": "Lounastarjoilu Pajulahdessa",
+      "en": "Lunch service in Pajulahti",
+      "sv": "Lunchen serveras i Pajulahti"
+    },
+    "source": "https://www.kolmekampusta.fi/sites/default/files/2025-05/pajulahti-fanni-ravintola-tarjoilut.jpg"
+  },
+  "snow": {
+    "title": {
+      "fi": "Talviharjoittelua lumessa",
+      "en": "Winter training in the snow",
+      "sv": "Vinterträning i snön"
+    },
+    "source": "https://www.kolmekampusta.fi/sites/default/files/2025-10/20220202-inspiroiva_creative_aatu_heikkonen-a2l9226-p.jpg"
+  },
+  "bike": {
+    "title": {
+      "fi": "Kaksi pyöräilijää järven rannalla Pajulahdessa",
+      "en": "Two cyclists by the lake at Pajulahti",
+      "sv": "Två cyklister vid sjön i Pajulahti"
+    },
+    "source": "https://www.kolmekampusta.fi/sites/default/files/2026-03/pajulahti_190828_nikisoukkio_4889.jpg"
+  }
+}

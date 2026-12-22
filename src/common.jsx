@@ -174,9 +174,10 @@ export function Icon({ name, size = 21, ...props }) {
 const staffLanguages = { fi: 'FI · Suomi', en: 'EN · English' }
 const languages = { ...staffLanguages, sv: 'SV · Svenska' }
 export const guestLanguage = (code) => (Object.hasOwn(languages, code) ? code : 'fi')
-export const designFor = (lang) => ({ fi: 'glass', en: 'paper', sv: 'hybrid' })[lang]
-export const standardLogo = (lang) =>
-  import.meta.env.BASE_URL + (designFor(lang) === 'paper' ? 'images/logo-color.svg' : 'images/logo.svg')
+// The guest theme is independent of campus and language.
+export const guestDesign = 'hybrid'
+export const standardLogo = (design = guestDesign) =>
+  import.meta.env.BASE_URL + (design === 'paper' ? 'images/logo-color.svg' : 'images/logo.svg')
 export const Guide = createContext()
 export const useGuide = () => useContext(Guide)
 export function Photo({ image, priority = false, alt, children }) {
@@ -194,7 +195,7 @@ export function Photo({ image, priority = false, alt, children }) {
           }}
         />
       ) : (
-        <img className="blank" src={standardLogo('fi')} alt="" />
+        <img className="blank" src={standardLogo()} alt="" />
       )}
       {children}
     </span>
