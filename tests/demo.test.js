@@ -96,7 +96,7 @@ test('Phone demos support direct links, switching, events, navigation and refres
       )
       assert.equal(await page.locator('a[href*="/map"],a[href*="/admin"]').count(), 0)
       assert.equal(await page.locator('.languages button').count(), 3)
-      assert.equal(await page.locator('a[href*="/oma-klubi/"]').count(), lang === 'sv' ? 2 : 0)
+      assert.equal(await page.locator('a[href*="/oma-klubi/"]').count(), lang === 'sv' ? 3 : 0)
       for (const selector of ['#topic-nearby [data-card="bus"]', '#topic-feedback [data-card="report"]']) {
         const story = page.locator(selector)
         const icon = await story.locator('.story-icon').boundingBox()
@@ -216,6 +216,54 @@ test('Phone demos support direct links, switching, events, navigation and refres
   await page.getByRole('link', { name: 'Visa menyn', exact: true }).waitFor()
   const menu = await page.getByRole('link', { name: 'Visa menyn', exact: true }).boundingBox()
   assert.ok(menu.y + menu.height < (await page.locator('.tabs').boundingBox()).y)
+  assert.deepEqual(errors, [])
+})
+
+test('Bottom bar keeps four readable links and opens the right membership view on both campuses', async (t) => {
+  const { page, site, errors } = await phone(t)
+  const labels = {
+    fi: ['Osoite', 'Ota yhteyttä', 'Klubi', 'Verkkosivu'],
+    en: ['Address', 'Contact', 'Club', 'Website'],
+    sv: ['Adress', 'Kontakt', 'Klubb', 'Webbplats'],
+  }
+  const barFits = () =>
+    page.locator('.tabs > div').evaluate(async (bar) => {
+      await document.fonts.ready
+      return (
+        bar.scrollWidth <= bar.clientWidth &&
+        Array.from(bar.children).every((link) => {
+          const label = document.createRange()
+          label.selectNodeContents(link.lastChild)
+          const text = label.getBoundingClientRect()
+          const bounds = link.getBoundingClientRect()
+          return label.getClientRects().length === 1 && text.left >= bounds.left && text.right <= bounds.right
+        })
+      )
+    })
+  await page.setViewportSize({ width: 320, height: 640 })
+  for (const id of campuses) {
+    for (const [lang, names] of Object.entries(labels)) {
+      const campus = site + id + '/'
+      const suffix = '?lang=' + lang
+      await page.goto(campus + 'services/' + suffix)
+      const tabs = page.locator('.tabs a')
+      await tabs.first().waitFor()
+      assert.deepEqual(await tabs.allTextContents(), names)
+      assert.deepEqual(await tabs.evaluateAll((links) => links.map((link) => link.href)), [
+        campus + 'arrival/' + suffix,
+        campus + 'help/' + suffix,
+        lang === 'sv' ? campus + 'oma-klubi/' + suffix : campus + suffix + '#club',
+        'https://www.kolmekampusta.fi/fi/kampukset/' + id,
+      ])
+      assert.ok(await barFits(), lang + ' bottom bar on services')
+      await tabs.nth(2).tap()
+      await page.locator(lang === 'sv' ? '.club-pass' : '#topic-club:focus').waitFor()
+      assert.equal(await tabs.nth(2).getAttribute('aria-current'), lang === 'sv' ? 'page' : 'location')
+      assert.ok(await barFits(), lang + ' bottom bar with membership active')
+      await page.goBack()
+      await page.getByRole('searchbox').waitFor()
+    }
+  }
   assert.deepEqual(errors, [])
 })
 

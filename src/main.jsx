@@ -536,7 +536,13 @@ function Guest() {
                   key={i.id}
                   className="tab"
                   target={i.target}
-                  aria-current={i.target === 'page:' + page ? 'page' : undefined}
+                  aria-current={
+                    i.target === 'page:' + page
+                      ? 'page'
+                      : home && i.target === 'topic:' + topic.split('/')[0]
+                        ? 'location'
+                        : undefined
+                  }
                 >
                   <Icon name={i.icon} size={23} />
                   {t(i.title)}

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { createServer } from 'node:http'
 import sharp from 'sharp'
 import { seed } from './seed.js'
-import { upgradeArrivalDirections } from './guestbook.js'
+import { upgradeGuestbook } from './guestbook.js'
 import { published, validate, ready, validEventLinks } from './model.js'
 import { addSwedish } from './scripts/localize.js'
 
@@ -128,7 +128,7 @@ app.get('/api/guide', (req, res) => {
   const rows = db.prepare('SELECT id,' + (preview ? 'draft' : 'live') + ' as doc FROM docs').all()
   const result = {}
   for (const { id, doc } of rows) {
-    const record = upgradeArrivalDirections(JSON.parse(doc))
+    const record = upgradeGuestbook(JSON.parse(doc))
     if (!showStarterPhotos && record.media)
       record.media = record.media.filter((m) => !m.src.startsWith('/images/'))
     result[id] = preview || !showStarterPhotos ? published(record) : record
@@ -208,7 +208,7 @@ app.use('/api/docs/:id', (req, res, next) =>
 function state(id) {
   const row = get('SELECT draft,version FROM docs WHERE id=?', id)
   return {
-    draft: upgradeArrivalDirections(JSON.parse(row.draft)),
+    draft: upgradeGuestbook(JSON.parse(row.draft)),
     version: row.version,
     history: db.prepare('SELECT rev,created FROM history WHERE doc=? ORDER BY rev DESC').all(id),
   }

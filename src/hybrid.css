@@ -63,7 +63,7 @@
   color: #35506a;
   font-size: clamp(12px, 3.3vw, 14px);
 }
-[data-design='hybrid'] .tab[aria-current='page'] {
+[data-design='hybrid'] .tab[aria-current] {
   color: var(--accent);
   background: var(--wash);
   box-shadow: none;

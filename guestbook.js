@@ -436,6 +436,30 @@ function rooms(p) {
 }
 
 const directionsTitle = () => t('Reittiohjeet Google Mapsissa', 'Directions in Google Maps')
+const membershipTab = () => nav('club', t('Klubi', 'Club'), 'Star', 'topic:club')
+
+// Upgrade the original bar on read, without rewriting stored drafts or history.
+export function upgradeGuestbook(guide) {
+  upgradeArrivalDirections(guide)
+  if (guide.menu?.map((row) => row.id).join(',') !== 'arrival,weather,help,website') return guide
+  const [arrival, weather, help, website] = guide.menu
+  if (
+    weather.hidden ||
+    weather.title.fi !== 'Sää' ||
+    weather.title.en !== 'Weather' ||
+    weather.icon !== 'CloudSun' ||
+    ![
+      'https://www.ilmatieteenlaitos.fi/saa/lahti/nastola',
+      'https://www.ilmatieteenlaitos.fi/saa/lohja',
+    ].includes(weather.target)
+  )
+    return guide
+  const sections = guide.pages.find((p) => p.id === 'home')?.sections
+  if (!sections?.some((s) => s.id === 'club')) return guide
+  if (website.title.fi === 'Verkkosivut') website.title.fi = 'Verkkosivu'
+  guide.menu = [arrival, help, membershipTab(), website]
+  return guide
+}
 
 // Apply the new default to older saved guides in memory. Keep staff labels,
 // custom ordering and stored revisions intact.
@@ -830,14 +854,9 @@ export function guestbook(guide, id) {
   )
   guide.menu = [
     nav('arrival', t('Osoite', 'Address'), 'MapPin', 'page:arrival'),
-    nav(
-      'weather',
-      t('Sää', 'Weather'),
-      'CloudSun',
-      'https://www.ilmatieteenlaitos.fi/saa/' + (p ? 'lahti/nastola' : 'lohja'),
-    ),
     nav('help', t('Ota yhteyttä', 'Contact'), 'Phone', 'page:help'),
-    nav('website', t('Verkkosivut', 'Website'), 'Globe', site + '/kampukset/' + id),
+    membershipTab(),
+    nav('website', t('Verkkosivu', 'Website'), 'Globe', site + '/kampukset/' + id),
   ]
   return guide
 }

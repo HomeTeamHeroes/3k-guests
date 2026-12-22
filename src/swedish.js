@@ -54,5 +54,8 @@ export function swedishCampus(campus, scope, photos) {
     })),
   }))
   pages.push({ id: 'oma-klubi', title: club.title, photo: campus.hero, sections: [] })
-  return { ...campus, pages, media: campus.media.concat(photos || []) }
+  const menu = campus.menu.map((item) =>
+    item.target === 'topic:club' ? { ...item, target: club.target } : item,
+  )
+  return { ...campus, menu, pages, media: campus.media.concat(photos || []) }
 }

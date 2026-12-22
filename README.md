@@ -43,7 +43,7 @@ On first start the server creates `data/guide.sqlite`, `data/uploads/` and a pri
 
 Each campus home page opens with a welcome photo, check-in and checkout, reception, Wi-Fi and dining. Guests can swipe through cards, use the arrows and dots or press the left and right arrow keys on a carousel. The header search finds services, cards, linked pages and meal times in all three languages. Use Back to return to the same search. Switching languages keeps the current reading position and selected card. A search result can open a specific card, such as [public swimming at Pajulahti](http://127.0.0.1:4173/pajulahti#activities/swim). Map links still open the interactive map directly.
 
-The four shortcuts for address, weather, contact and the campus website stay at the bottom on phones and larger screens. On **Saapuminen / Getting here**, the banner above parking opens Google Maps with the campus address as the destination. This external link also works in the Pages demo, which still omits the interactive campus maps. Weather, menus, tickets, timetables, surveys and reporting forms open external services. Some linked services are available only in Finnish.
+The bottom bar has four shortcuts in order — address, contact, membership and the campus website. Membership opens the campus membership section or, in the Swedish Pages demo, the Oma Klubi dashboard. On **Saapuminen / Getting here**, the banner above parking opens Google Maps with the campus address as the destination. This external link also works in the Pages demo, which still omits the interactive campus maps. Menus, tickets, timetables, surveys and reporting forms open external services. Some linked services are available only in Finnish.
 
 ### Comparing the three designs
 

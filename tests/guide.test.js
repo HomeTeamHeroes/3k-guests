@@ -11,7 +11,7 @@ import jsQR from 'jsqr'
 import sharp from 'sharp'
 import { validate, published, ready, validEventLinks } from '../model.js'
 import { seed } from '../seed.js'
-import { upgradeArrivalDirections } from '../guestbook.js'
+import { upgradeArrivalDirections, upgradeGuestbook } from '../guestbook.js'
 import { storyPhotos } from '../src/storyPhotos.js'
 import { guestDate, onDate, timeOnDay, weekFrom } from '../src/guestDay.js'
 const dir = mkdtempSync(join(tmpdir(), 'guest-check-'))
@@ -94,6 +94,31 @@ test('Both documents validate, published targets resolve and hidden records stay
     assert.ok(!JSON.stringify(published(d)).includes('place:reception'))
     d.menu[0].target = 'javascript:alert(1)'
     assert.throws(() => validate(id, d))
+  }
+})
+test('Existing default menus replace weather with membership and preserve staff edits', () => {
+  for (const id of ['pajulahti', 'kisakallio']) {
+    const doc = seed(id)
+    const [arrival, help, club, website] = doc.menu
+    const weather = {
+      id: 'weather',
+      title: { fi: 'Sää', en: 'Weather' },
+      icon: 'CloudSun',
+      target: 'https://www.ilmatieteenlaitos.fi/saa/' + (id === 'pajulahti' ? 'lahti/nastola' : 'lohja'),
+    }
+    doc.menu = [arrival, weather, help, website]
+    website.title.fi = 'Verkkosivut'
+    help.title.fi = 'Vastaanotto'
+    const custom = structuredClone(doc)
+    custom.menu[1].target = 'page:services'
+    assert.deepEqual(upgradeGuestbook(structuredClone(custom)), custom)
+    upgradeGuestbook(doc)
+    upgradeGuestbook(doc)
+    assert.deepEqual(doc.menu, [arrival, help, club, website])
+    assert.equal(doc.menu[1].title.fi, 'Vastaanotto')
+    assert.equal(doc.menu[3].title.fi, 'Verkkosivu')
+    doc.pages.find((p) => p.id === 'home').sections.find((s) => s.id === 'club').hidden = true
+    assert.ok(!published(doc).menu.some((i) => i.target === 'topic:club'))
   }
 })
 test('Arrival promotes the existing Google Maps directions row without replacing staff changes', async () => {
@@ -242,7 +267,7 @@ test('Mobile guestbook shows stay details, dining, swipeable activities and camp
       .locator('.tabs a')
       .allTextContents()
       .then((a) => a.join('|')),
-    'Osoite|Sää|Ota yhteyttä|Verkkosivut',
+    'Osoite|Ota yhteyttä|Klubi|Verkkosivu',
   )
   assert.match(await p.locator('.stay-rows a').first().getAttribute('href'), /^tel:/)
   await link(p, 'Ruokailu').tap()

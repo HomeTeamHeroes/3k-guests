@@ -353,11 +353,11 @@
   outline-offset: -4px;
   border-radius: 30px;
 }
-.tab[aria-current='page'] {
+.tab[aria-current] {
   font-weight: 700;
   background: #dfedfb;
 }
-.tab[aria-current='page'] svg {
+.tab[aria-current] svg {
   stroke-width: 2.4;
 }
 .guide[data-glass]::after {
@@ -392,7 +392,7 @@
   gap: 3px;
   font-size: clamp(11.5px, 3.35vw, 15px);
 }
-[data-glass] .tab[aria-current='page'] {
+[data-glass] .tab[aria-current] {
   background: white;
   box-shadow: 0 1px 3px #15345115;
 }
