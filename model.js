@@ -26,6 +26,7 @@ const link = item
     cta: title.optional(),
     from: day.optional(),
     until: day.optional(),
+    eventStart: day.optional(),
     exceptions: z.record(z.iso.date(), title).optional(),
     target: z.union([target, z.enum(['desk:email', 'desk:phone']), z.string().regex(/^topic:[\w-]+$/)]),
     showContact: z.boolean().optional(),
@@ -36,6 +37,10 @@ const link = item
   .refine(
     (row) => !row.from || !row.until || row.from <= row.until,
     'Start date must be on or before end date',
+  )
+  .refine(
+    (row) => !row.eventStart || !row.until || row.eventStart <= row.until,
+    'Event start must be on or before the last day',
   )
 const section = item.extend({
   body: title,

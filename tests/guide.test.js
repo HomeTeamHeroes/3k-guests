@@ -578,6 +578,7 @@ test('Visual admin edits, private media, draft preview, publish, separate guest,
   await btn(p, 'Welcome to Pajulahti').click()
   await btn(p, 'Courses and events').click()
   await btn(p, 'Christmas at Pajulahti').click()
+  assert.equal(await p.getByLabel('Event starts (Today)', { exact: true }).inputValue(), '2026-12-23')
   const eventPage = p.getByLabel('Event page URL', { exact: true })
   const christmas = 'https://www.kolmekampusta.fi/fi/tapahtumat/pajulahden-joulu'
   assert.equal(await eventPage.inputValue(), christmas)
@@ -589,6 +590,7 @@ test('Visual admin edits, private media, draft preview, publish, separate guest,
   await btn(p, 'Courses and events').click()
   await btn(p, 'Activities and extra services').click()
   await btn(p, 'Lakeside saunas').click()
+  assert.equal(await p.getByLabel('Today and search results', { exact: true }).inputValue(), '7')
   await p.getByLabel('Button label EN', { exact: true }).fill('See the lakeside saunas')
   await p.getByLabel('Show from', { exact: true }).fill('2026-01-01')
   await btn(p, 'Restaurant and café').click()

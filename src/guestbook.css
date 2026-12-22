@@ -503,6 +503,124 @@
   box-shadow: 0 3px 14px #1434580a;
 }
 
+/* Daily overview and links to the matching card in the guestbook. */
+.day-next,
+.day-reception,
+.activity-time {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+.day-next,
+.day-reception {
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: #eaf3fb;
+  color: var(--ink);
+  line-height: 1.3;
+}
+.day-next {
+  margin-top: 6px;
+}
+.day-next b,
+.day-reception b {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.day-next svg,
+.day-reception svg {
+  color: var(--accent);
+}
+.day-details:not([open]) .hide-day,
+.day-details[open] .show-day,
+.dining-panel:has(.day-details[open]) .day-next {
+  display: none;
+}
+.day-details {
+  min-width: 0;
+}
+.dining-actions:has(.day-details) {
+  margin-top: 2px;
+  justify-content: space-between;
+  column-gap: 8px;
+}
+.dining-actions .day-details[open] {
+  flex: 1 1 100%;
+}
+.day-details[open] summary {
+  color: var(--deep);
+}
+.day-agenda .dining-list {
+  overflow: clip;
+}
+.day-agenda {
+  display: grid;
+  gap: 10px;
+}
+.day-agenda h3 {
+  color: var(--ink);
+  font-size: 21px;
+  margin-top: 6px;
+}
+.day-list {
+  border-radius: var(--radius);
+  background: white;
+  border: 1px solid var(--line);
+  overflow: clip;
+}
+.day-list a {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 15px;
+  outline-offset: -4px;
+  color: var(--accent);
+}
+.day-list a + a {
+  border-top: 1px solid var(--line);
+}
+.day-list b,
+.day-list small {
+  display: block;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.day-list b {
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 17px;
+}
+.day-list small {
+  font-size: 15px;
+  color: var(--tone);
+  font-weight: 500;
+  margin-top: 3px;
+  font-variant-numeric: tabular-nums;
+}
+.activity-time {
+  font-weight: 600;
+  margin: 0 0 8px;
+  line-height: 1.3;
+}
+@media (max-width: 359px) {
+  .day-next,
+  .day-reception {
+    padding-inline: 8px;
+    gap: 6px;
+    font-size: 14px;
+  }
+  .dining-actions:has(.day-details) .book-buttons > * {
+    font-size: 14px;
+  }
+}
+
 /* Editorial cards retain native swipe, keyboard and direct-link navigation. */
 .stories {
   display: flex;

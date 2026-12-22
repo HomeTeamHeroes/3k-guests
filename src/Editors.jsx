@@ -307,7 +307,7 @@ function Exceptions({ row, update }) {
     </div>
   )
 }
-function CardFields({ row, update, layout, nav, inherited, eventCard }) {
+function CardFields({ row, update, layout, nav, inherited, eventCard, activityCard }) {
   const { a } = useEditor(),
     times = row.times || []
   return (
@@ -383,13 +383,26 @@ function CardFields({ row, update, layout, nav, inherited, eventCard }) {
           {a('Näytä yhteystieto kortilla', 'Show contact details on card')}
         </label>
       )}
-      {layout === 'today' && row.format !== 'button' && (
+      {eventCard && (
+        <Field
+          type="date"
+          label={a('Tapahtuma alkaa (Tänään)', 'Event starts (Today)')}
+          value={row.eventStart}
+          max={row.until || undefined}
+          onChange={(eventStart) => update({ eventStart })}
+        />
+      )}
+      {((layout === 'today' && row.format !== 'button') || activityCard) && (
         <>
           <Field
-            label={a('Aikataulu', 'Schedule')}
+            label={
+              activityCard
+                ? a('Tänään ja hakutulokset', 'Today and search results')
+                : a('Aikataulu', 'Schedule')
+            }
             value={times.length}
             options={[
-              [0, a('Tiedote', 'Notice')],
+              [0, activityCard ? a('Ei päiväohjelmassa', 'Exclude from Today') : a('Tiedote', 'Notice')],
               [1, a('Joka päivä', 'Every day')],
               [7, a('Viikonpäivittäin', 'By weekday')],
             ]}
@@ -449,6 +462,7 @@ function Cards({ row, update, modal = false }) {
           layout={row.layout}
           inherited={!i.photo && images?.get(i.id)}
           eventCard={!modal && row.id === 'events'}
+          activityCard={!modal && row.id === 'activities'}
         />
       )}
     </Group>

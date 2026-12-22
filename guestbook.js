@@ -26,7 +26,7 @@ const deck = (id, title, items, layout = 'carousel', options = {}) => ({
 const dated = (from, until) => ({ from, until })
 const nav = (id, title, icon, target) => ({ id, title, icon, target })
 function events(p) {
-  const event = (id, title, dates, end, photo, slug) =>
+  const event = (id, title, dates, eventStart, end, photo, slug) =>
     item(
       id,
       title,
@@ -35,7 +35,7 @@ function events(p) {
       photo,
       site + '/tapahtumat/' + slug,
       t('Katso tapahtuma', 'Event details'),
-      dated('', end),
+      { ...dated('', end), eventStart },
     )
   const upcoming = p
     ? [
@@ -46,6 +46,7 @@ function events(p) {
             '23.–28.12.2026 · Majoitus, ateriat ja ohjelma',
             '23–28 Dec 2026 · Accommodation, meals and activities',
           ],
+          '2026-12-23',
           '2026-12-28',
           'v0',
           'pajulahden-joulu',
@@ -54,6 +55,7 @@ function events(p) {
           'volleyball',
           t('Lentopalloleiri koululaisille', 'School holiday volleyball camp'),
           ['28.–30.12.2026 · 3.–6. luokat', '28–30 Dec 2026 · Grades 3–6'],
+          '2026-12-28',
           '2026-12-30',
           'v66',
           'valipaivien-lentopalloleiri-3-6-luokkalaisille',
@@ -62,6 +64,7 @@ function events(p) {
           'swimming',
           t('Jani Sievisen uintileiri', 'Swimming camp with Jani Sievinen'),
           ['9.–10.1.2027 · Aikuisille', '9–10 Jan 2027 · Adults'],
+          '2027-01-09',
           '2027-01-10',
           63,
           'jani-sievisen-uintileiri-aikuisille-pajulahdessa',
@@ -70,6 +73,7 @@ function events(p) {
           'aqua',
           t('AquaFiilis'),
           ['18.–22.1.2027 · Pajulahti', '18–22 Jan 2027 · Pajulahti'],
+          '2027-01-18',
           '2027-01-22',
           70,
           'aquafiilis-pajulahdessa-0',
@@ -78,6 +82,7 @@ function events(p) {
           'winter',
           t('Talven perhepaketti', 'Winter family break'),
           ['20.–28.2.2027 · Talvilomaviikko', '20–28 Feb 2027 · School holidays'],
+          '2027-02-20',
           '2027-02-28',
           'v0',
           'talven-perhepaketti-pajulahdessa-vko-8',
@@ -88,6 +93,7 @@ function events(p) {
           'camp',
           t('STC Shooting Camp'),
           ['22.–24.2.2027 · Hiihtolomaleiri', '22–24 Feb 2027 · Winter break camp'],
+          '2027-02-22',
           '2027-02-24',
           'v61',
           'hiihtoloman-stc-shooting-camp',
@@ -96,6 +102,7 @@ function events(p) {
           'conference',
           t('Motor Skills Acquisition Conference'),
           ['17.–19.3.2027 · Kisakallio', '17–19 Mar 2027 · Kisakallio'],
+          '2027-03-17',
           '2027-03-19',
           56,
           'motor-skills-acquisition-conference-2027',
@@ -115,8 +122,56 @@ function events(p) {
   ])
 }
 
+// Each activity can carry the same weekly schedule and dated overrides as meals.
+// The text includes access restrictions, so a changing-room slot never implies a hot sauna.
+function dailyActivities(p) {
+  const range = (start, end) => t(start.replace(':', '.') + '–' + end.replace(':', '.'), start + '–' + end)
+  const dec = (start, end, value) =>
+    Object.fromEntries(
+      Array.from({ length: end - start + 1 }, (_, i) => [
+        '2026-12-' + String(i + start).padStart(2, '0'),
+        value,
+      ]),
+    )
+  if (p) {
+    const sauna = t('19.00–22.00 · majoittujille', '19:00–22:00 · overnight guests')
+    const seasonal = t('Tarkista vuoro vastaanotosta', 'Ask reception about sauna times')
+    const swim = range('18:00', '21:00')
+    const noSwim = t('Ei yleisöuintia', 'No public swimming')
+    return {
+      saunas: {
+        times: [seasonal, seasonal, sauna, seasonal, sauna, sauna, seasonal],
+        exceptions: {
+          ...dec(23, 29, sauna),
+          '2026-12-31': t('19.00–00.00 · majoittujille', '19:00–00:00 · overnight guests'),
+        },
+      },
+      lake: { times: [t('Uinti ja sauna samalla lipulla', 'One ticket for swimming and sauna')] },
+      gym: {
+        times: [
+          t('7.00–21.00 · Kamppailuareena, huonekortilla', '07:00–21:00 · Combat Arena, room key required'),
+        ],
+      },
+      swim: {
+        times: [noSwim, swim, noSwim, swim, noSwim, range('19:00', '21:30'), noSwim],
+        exceptions: dec(7, 22, t('Suljettu vuosihuollon vuoksi', 'Closed for annual maintenance')),
+      },
+      hire: { times: [t('Varaukset vastaanotosta tai verkosta', 'Book at reception or online')] },
+    }
+  }
+  const changing = t('7.00–9.00 · vain pukuhuoneet', '07:00–09:00 · changing rooms only')
+  const winter = t('14.00–15.30 · sauna lämmin', '14:00–15:30 · heated sauna')
+  const noSession = t('Ei yleisövuoroa', 'No public session')
+  return {
+    winter: { times: [changing, noSession, changing, noSession, noSession, winter, winter] },
+    gym: { times: [t('7.00–21.00 · tarkista ryhmävaraukset', '07:00–21:00 · check group bookings')] },
+    hire: { times: [t('10.00–18.00 · varmista saatavuus', '10:00–18:00 · confirm availability')] },
+    sauna: { times: [t('Yksityisvuoro · varaa etukäteen', 'Private sauna · book in advance')] },
+  }
+}
+
 function activities(p) {
-  return deck(
+  const section = deck(
     'activities',
     t('Aktiviteetit ja lisäpalvelut', 'Activities and extra services'),
     p
@@ -324,6 +379,9 @@ function activities(p) {
           ),
         ],
   )
+  const schedule = dailyActivities(p)
+  for (const card of section.items) Object.assign(card, schedule[card.id])
+  return section
 }
 
 function rooms(p) {
@@ -441,6 +499,33 @@ const membershipTab = () => nav('club', t('Klubi', 'Club'), 'Star', 'topic:club'
 // Upgrade the original bar on read, without rewriting stored drafts or history.
 export function upgradeGuestbook(guide) {
   upgradeArrivalDirections(guide)
+  // Only backfill unchanged starter cards. An empty schedule or start date is an intentional edit.
+  const campus = guide.name?.fi
+  if (['Pajulahti', 'Kisakallio'].includes(campus)) {
+    const home = guide.pages?.find((page) => page.id === 'home')
+    for (const factory of [activities, events]) {
+      const defaults = factory(campus === 'Pajulahti')
+      const section = home?.sections.find((s) => s.id === defaults.id)
+      for (const row of section?.items || []) {
+        const starter = defaults.items.find((i) => i.id === row.id)
+        if (
+          !starter ||
+          row.body?.fi !== starter.body.fi ||
+          row.body?.en !== starter.body.en ||
+          row.title?.fi !== starter.title.fi ||
+          row.title?.en !== starter.title.en
+        )
+          continue
+        if (starter.times && !row.times && !row.exceptions) {
+          row.times = starter.times
+          if (starter.exceptions) row.exceptions = starter.exceptions
+        }
+        if (starter.eventStart && row.eventStart === undefined && row.until === starter.until) {
+          row.eventStart = starter.eventStart
+        }
+      }
+    }
+  }
   if (guide.menu?.map((row) => row.id).join(',') !== 'arrival,weather,help,website') return guide
   const [arrival, weather, help, website] = guide.menu
   if (

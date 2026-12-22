@@ -1,4 +1,4 @@
-import { onDate, timeOnDay } from './guestDay'
+import { onDate, timeOnDay } from './guestDay.js'
 
 // Fold diacritics, whitespace and punctuation so Wi‑Fi, wi fi and wifi agree.
 function fold(text) {
@@ -13,6 +13,20 @@ const keywords = {
   'page:arrival': 'directions address osoite adress parkering pysäköinti parking',
   'page:oma-klubi': 'membership benefits jäsen edut kanta-asiakkuus medlem förmåner oma klubi club klubb',
   'topic:club': 'membership benefits jäsen edut medlem förmåner oma klubi',
+  'activities/hire': 'välinevuokraus vuokraamo equipment rental hyra utrustning uthyrning',
+  'activities/swim': 'uimahalli uima-allas swimming pool simhall',
+  'activities/winter': 'avanto avantouinti winter swimming vinterbad',
+  'activities/gym': 'kuntosali gym träning',
+}
+
+// Use the card itself, including staff edits and holiday overrides. Avoid breaking
+// a time like 15.30 or the date at the start of an event description.
+function cardAnswer(card, date, t) {
+  const schedule = card.times?.length && t(timeOnDay(card, date))
+  if (schedule) return t({ fi: 'Tänään', en: 'Today', sv: 'I dag' }) + ' · ' + schedule
+  const body = t(card.body).trim()
+  if (card.eventStart) return body
+  return body.split(/\n|(?<=[.!?])\s+/)[0]
 }
 
 export function searchGuide(campus, directory, query, date, t) {
@@ -35,12 +49,18 @@ export function searchGuide(campus, directory, query, date, t) {
     if (!term) return []
     const direct = matchItem(item) || matches(keywords[item.target])
     if (cards && !direct) {
-      return cards.filter(matchItem).map((card) => ({
-        ...card,
-        id: item.id + '/' + card.id,
-        body: topic.title,
-        target: item.target + '/' + card.id,
-      }))
+      return cards
+        .filter(
+          (card) =>
+            matchItem(card) ||
+            matches(keywords[id + '/' + card.id], card.times?.length ? timeOnDay(card, date) : null),
+        )
+        .map((card) => ({
+          ...card,
+          id: item.id + '/' + card.id,
+          answer: cardAnswer(card, date, t) || t(topic.title),
+          target: item.target + '/' + card.id,
+        }))
     }
     const page = kind === 'page' && campus.pages.find((p) => p.id === id)
     if (!page) return direct ? [item] : []
@@ -53,7 +73,7 @@ export function searchGuide(campus, directory, query, date, t) {
     const answer = row?.times?.length
       ? t(row.title) + ' · ' + t(timeOnDay(row, date))
       : row
-        ? t(row.title)
+        ? [t(row.title), t(row.body)].filter(Boolean).join(' · ')
         : t(page.body)?.split('\n')[0]
     return [{ ...item, answer }]
   })

@@ -14,6 +14,20 @@ export function timeOnDay(row, day) {
   const index = (new Date(day + 'T12:00Z').getUTCDay() + 6) % 7
   return row.exceptions?.[day] || row.times?.[index] || row.times?.[0]
 }
+// Publication dates control visibility in the carousel. Only events with an
+// explicit start belong to a visitor's daily programme.
+export function dayPlan(campus, date, t) {
+  const sections = campus.pages.find((p) => p.id === 'home')?.sections || []
+  const visible = (s) => onDate(s?.items || [], date)
+  const cards = (id) =>
+    visible(sections.find((s) => s.id === id && ['carousel', 'features'].includes(s.layout)))
+  const activities = cards('activities').filter((i) => i.times?.length && t(timeOnDay(i, date)))
+  const events = cards('events').filter(
+    (i) => i.eventStart && i.eventStart <= date && date <= (i.until || i.eventStart),
+  )
+  const reception = visible(sections.find((s) => s.layout === 'stay')).find((i) => i.id === 'call')
+  return { activities, events, reception }
+}
 export const guestLocale = (lang) => ({ fi: 'fi-FI', en: 'en-GB', sv: 'sv-FI' })[lang]
 export function weekFrom(day, lang) {
   const dayName = new Intl.DateTimeFormat(guestLocale(lang), {

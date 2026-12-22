@@ -11,7 +11,8 @@ export function readPosition() {
     const section = dot.closest('.book-slot')
     if (section) slides[section.id] = dot.dataset.slide
   }
-  return { top, anchor: area?.id, offset: area?.getBoundingClientRect().top, slides }
+  const dayOpen = document.querySelector('.day-details')?.open
+  return { top, anchor: area?.id, offset: area?.getBoundingClientRect().top, slides, dayOpen }
 }
 
 export function positionGuide(surface, saved, topic) {

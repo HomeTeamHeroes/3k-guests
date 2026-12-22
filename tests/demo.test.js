@@ -327,6 +327,67 @@ test('Bottom bar keeps four readable links and opens the right membership view o
   assert.deepEqual(errors, [])
 })
 
+test('The daily overview and service search share campus hours and open the correct activity', async (t) => {
+  const { page, site, errors } = await phone(t)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  for (const id of campuses) {
+    for (const lang of ['fi', 'en', 'sv']) {
+      const home = site + id + '/?lang=' + lang
+      const p = id === 'pajulahti'
+      const card = p ? 'swim' : 'winter'
+      const day = p ? '2026-12-22' : '2026-12-26'
+      await page.clock.setFixedTime(new Date(day + 'T09:30:00Z'))
+      await page.goto(home)
+      const details = page.locator('.day-details')
+      const toggle = details.locator('summary')
+      await toggle.waitFor()
+      assert.equal(
+        await toggle.innerText(),
+        { fi: 'Näytä koko päivä', en: 'Show full day', sv: 'Visa hela dagen' }[lang],
+      )
+      assert.equal(await details.locator('.day-list a:visible').count(), 0)
+      if (p)
+        assert.match(
+          await page.locator('.meal-note.is-exception b').innerText(),
+          /Ei päivällistä|No dinner|Ingen middag/,
+        )
+      await toggle.tap()
+      const link = details.locator('a[href$="#activities/' + card + '"]')
+      await link.waitFor()
+      const text = await link.locator('small').innerText()
+      assert.match(text, p ? /vuosihuollon|maintenance|underhåll/ : /14[.:]00–15[.:]30/)
+      assert.equal(await details.locator('.day-reception[href^="tel:"]').count(), 1)
+      assert.equal(await details.locator('a[href*="#events/"]').count(), 0)
+      await link.tap()
+      await page.waitForURL(home + '#activities/' + card)
+      await page.locator('#topic-activities [aria-current="true"][data-slide="' + card + '"]').waitFor()
+      await page.goBack()
+      await details.locator('.day-agenda').waitFor()
+      await toggle.tap()
+      assert.equal(await details.getAttribute('open'), null)
+      await page.goto(site + id + '/services/?lang=' + lang)
+      await page.getByRole('searchbox').fill(p ? 'uimahalli' : 'avanto')
+      const result = page.locator('[data-result="activities/' + card + '"]')
+      assert.ok((await result.locator('small').innerText()).includes(text))
+    }
+  }
+  await page.setViewportSize({ width: 320, height: 640 })
+  await page.clock.setFixedTime(new Date('2026-12-22T09:30:00Z'))
+  for (const lang of ['fi', 'en', 'sv']) {
+    await page.goto(site + 'pajulahti/dining/?lang=' + lang)
+    const active = page.locator('.dining-line:has(.meal-status.is-open)')
+    await active.waitFor()
+    await page.evaluate(() => document.fonts.ready)
+    const rect = await active.boundingBox()
+    assert.ok(rect.y + rect.height <= (await page.locator('.tabs').boundingBox()).y)
+  }
+  await page.clock.setFixedTime(new Date('2026-12-23T09:30:00Z'))
+  await page.goto(site + 'pajulahti/?lang=fi')
+  await page.locator('.day-details summary').tap()
+  await page.locator('.day-details a[href$="#events/christmas"]').waitFor()
+  assert.deepEqual(errors, [])
+})
+
 test('Service searches, Back and direct entry work on both campuses in all languages', async (t) => {
   const { page, site, errors } = await phone(t)
   const field = page.getByRole('searchbox')

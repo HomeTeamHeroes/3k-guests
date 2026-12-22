@@ -1,6 +1,6 @@
 import React, { useLayoutEffect, useRef, useState } from 'react'
 import { Action, Photo, Icon, useGuide } from './common'
-import { guestLocale, onDate, timeOnDay, weekFrom } from './guestDay'
+import { dayPlan, guestLocale, onDate, timeOnDay, weekFrom } from './guestDay'
 import { storyPhotos } from './storyPhotos'
 import './guestbook.css'
 
@@ -155,7 +155,11 @@ function mealForNow(times, date, now, t) {
       available.push({ meal: row, open: clock >= fromHour.padStart(2, '0') + ':' + fromMinute })
     }
   }
-  return available.find(({ meal }) => meal.id !== 'cafe') || available[0] || {}
+  const meals = available.filter(({ meal }) => meal.id !== 'cafe')
+  const current = meals.find((entry) => entry.open) || meals[0] || available[0]
+  const next = meals.find((entry) => entry !== current && !entry.open)
+  const cafe = available.find((entry) => entry.meal.id === 'cafe' && entry.open)
+  return { ...current, extra: next || (cafe !== current ? cafe : undefined) }
 }
 
 function nextOpening(source, date, t) {
@@ -217,6 +221,133 @@ function MealPreview({ meal, source, tomorrow, open }) {
   )
 }
 
+function Notice({ item }) {
+  const { t } = useGuide()
+  const change = item.icon === 'AlertCircle'
+  let title = t(item.title)
+  let body = t(item.body)
+  // Promote the actual change on legacy notices. Keep custom staff titles intact.
+  if (item.title.en === 'Schedule change' && item.title.fi === 'Poikkeus tänään' && body) {
+    const [lead, ...rest] = body.split(/(?<=\.)\s+/)
+    title = lead.replace(/\.$/, '')
+    if (item.body.fi === body && /^(Ei päivällistä|Ei aamiaista)$/.test(title)) title += ' tänään'
+    body = rest.join(' ')
+  }
+  return (
+    <Action className={'meal-note' + (change ? ' is-exception' : '')} target={item.target}>
+      <Icon name={item.icon || 'Info'} size={19} />
+      <span>
+        <b>{title}</b>
+        {body && ' ' + body}
+      </span>
+      {item.target && <Icon name="ChevronRight" size={16} />}
+    </Action>
+  )
+}
+
+function DayAgenda({ source, schedule, buttons, extra, defaultOpen }) {
+  const { c, date, t } = useGuide()
+  const { activities, events, reception } = dayPlan(c, date, t)
+  const [initiallyOpen] = useState(() => history.state?.position?.dayOpen ?? defaultOpen)
+  const hasDay = Boolean(schedule || activities.length || events.length || reception)
+  function revealDay(e) {
+    const summary = e.currentTarget
+    // Let the browser toggle the disclosure before measuring its new position.
+    requestAnimationFrame(() => {
+      if (summary.parentElement?.open) {
+        summary.scrollIntoView({
+          block: 'start',
+          behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+        })
+      }
+    })
+  }
+  const groups = [
+    {
+      id: 'events',
+      title: { fi: 'Tapahtumat tänään', en: 'Events today', sv: 'Evenemang i dag' },
+      rows: events,
+    },
+    {
+      id: 'activities',
+      title: { fi: 'Aktiviteetit ja palvelut', en: 'Activities and services', sv: 'Aktiviteter och service' },
+      rows: activities,
+    },
+  ]
+  return (
+    <>
+      {extra && (
+        <Action className="day-next" target={extra.meal.target}>
+          <Icon name={extra.meal.icon} size={17} />
+          <span>
+            {extra.open
+              ? t(extra.meal.title)
+              : t(
+                  extra.later
+                    ? { fi: 'Myöhemmin', en: 'Later', sv: 'Senare' }
+                    : { fi: 'Seuraavaksi', en: 'Next', sv: 'Nästa' },
+                ) +
+                ' · ' +
+                t(extra.meal.title)}
+          </span>
+          <b>{t(timeOnDay(extra.meal, date))}</b>
+        </Action>
+      )}
+      <div className="dining-actions">
+        {hasDay && (
+          <details className="day-details" open={initiallyOpen}>
+            <summary onClick={revealDay}>
+              <span className="show-day">
+                {t({ fi: 'Näytä koko päivä', en: 'Show full day', sv: 'Visa hela dagen' })}
+              </span>
+              <span className="hide-day">
+                {t({ fi: 'Näytä vähemmän', en: 'Show less', sv: 'Visa mindre' })}
+              </span>
+              <Icon name="ChevronDown" size={16} />
+            </summary>
+            <div className="day-agenda">
+              {schedule && (
+                <>
+                  <h3>{t(source.title)}</h3>
+                  {schedule}
+                </>
+              )}
+              {groups.map(
+                ({ id, title, rows }) =>
+                  rows.length > 0 && (
+                    <React.Fragment key={id}>
+                      <h3>{t(title)}</h3>
+                      <div className="day-list">
+                        {rows.map((card) => (
+                          <Action key={card.id} target={'topic:' + id + '/' + card.id}>
+                            <Icon name={card.icon || 'CalendarDays'} size={20} />
+                            <span>
+                              <b>{t(card.title)}</b>
+                              <small>{id === 'events' ? t(card.body) : t(timeOnDay(card, date))}</small>
+                            </span>
+                            <Icon name="ChevronRight" size={17} />
+                          </Action>
+                        ))}
+                      </div>
+                    </React.Fragment>
+                  ),
+              )}
+              {reception && (
+                <Action className="day-reception" target={reception.target}>
+                  <Icon name={reception.icon} size={18} />
+                  <span>{t(reception.title)}</span>
+                  <b>{t(reception.body)}</b>
+                </Action>
+              )}
+            </div>
+          </details>
+        )}
+        <Buttons items={buttons} />
+      </div>
+    </>
+  )
+}
+
 export function Dining({ s }) {
   const { date, now, lang, t, c, u, design } = useGuide()
   const expanded = s.layout === 'schedule'
@@ -236,7 +367,7 @@ export function Dining({ s }) {
   }).format(new Date(date + 'T12:00Z'))
   const buttons = items.filter((i) => i.format === 'button')
   const week = weekFrom(date, lang)
-  const { meal, open } = mealForNow(times, date, now, t)
+  const { meal, open, extra } = mealForNow(times, date, now, t)
   const tomorrow = hybrid && !meal ? nextOpening(source, date, t) : undefined
   const WeekPanel = hybrid ? 'details' : 'div'
   const schedule = (
@@ -265,12 +396,7 @@ export function Dining({ s }) {
           <span>{day}</span>
         </div>
         {notices.map((i) => (
-          <Action className="meal-note" key={i.id} target={i.target}>
-            <Icon name={i.icon} />
-            <span>
-              <b>{t(i.title)}</b> {t(i.body)}
-            </span>
-          </Action>
+          <Notice key={i.id} item={i} />
         ))}
         {expanded ? (
           <>
@@ -285,18 +411,13 @@ export function Dining({ s }) {
         ) : (
           <>
             {times.length > 0 && <MealPreview meal={meal} source={source} tomorrow={tomorrow} open={open} />}
-            <div className="dining-actions">
-              {times.length > 0 && (
-                <details open={!meal && !tomorrow}>
-                  <summary>
-                    {t(source.title)}
-                    <Icon name="ChevronDown" size={16} />
-                  </summary>
-                  {schedule}
-                </details>
-              )}
-              <Buttons items={buttons} />
-            </div>
+            <DayAgenda
+              source={source}
+              schedule={times.length ? schedule : null}
+              buttons={buttons}
+              extra={extra && { ...extra, later: !open }}
+              defaultOpen={!meal && !tomorrow}
+            />
           </>
         )}
       </div>
@@ -357,7 +478,8 @@ function eventDate(body, lang) {
 }
 
 function Story({ item, image, event }) {
-  const { t, u, design, lang } = useGuide()
+  const { t, u, design, lang, date: today } = useGuide()
+  const daily = item.times?.length ? t(timeOnDay(item, today)) : ''
   const hybridEvent = event && design === 'hybrid'
   const body = t(item.body)
   const date = hybridEvent && eventDate(body, lang)
@@ -385,6 +507,12 @@ function Story({ item, image, event }) {
         </span>
       )}
       <h3>{t(item.title)}</h3>
+      {daily && (
+        <span className="activity-time">
+          <Icon name="Clock" size={16} />
+          {u('today')} · {daily}
+        </span>
+      )}
       {body && (
         <p>
           {date ? (
