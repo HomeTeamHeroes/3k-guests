@@ -96,15 +96,17 @@
   --deep: #064664;
   --lift: 0 3px 12px #163b590c;
 }
+[data-design='hybrid'] :is(h1, h2, h3),
+[data-design='hybrid'] :is(.tile-name, .guide-result) strong,
+[data-design='hybrid'] :is(.stay-rows, .meal-caption, .meal-note) b {
+  font-weight: 600;
+}
 [data-design='hybrid'] .welcome::after {
   background:
     linear-gradient(180deg, #001a34c4, #041d395c 30%, #06294405 53%, #04223b44),
     radial-gradient(ellipse at 12% 27%, #001c3b9c, transparent 56%);
 }
 [data-design='hybrid'] .greeting {
-  display: flex;
-  gap: 12px;
-  align-items: center;
   font-weight: 700;
   letter-spacing: 0.18em;
   font-size: clamp(14px, 3.7vw, 18px);
@@ -112,15 +114,8 @@
   text-transform: uppercase;
   margin-bottom: 5px;
 }
-[data-design='hybrid'] .greeting::after {
-  content: '';
-  width: 40px;
-  height: 1px;
-  background: var(--bright);
-}
 [data-design='hybrid'] .campus-title {
   font-size: clamp(44px, 13.8vw, 76px);
-  font-weight: 800;
 }
 [data-design='hybrid'] .campus-title svg {
   background: #08244469;
@@ -289,7 +284,7 @@
   justify-content: space-between;
   cursor: pointer;
   min-height: 56px;
-  font: 700 21px/1.2 var(--head);
+  font: 600 21px/1.2 var(--head);
 }
 .week-panel summary::-webkit-details-marker {
   display: none;

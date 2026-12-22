@@ -82,6 +82,11 @@ async function phone(t) {
 
 test('Phone demos support direct links, switching, events, navigation and refresh under the Pages prefix', async (t) => {
   const { page, site, errors } = await phone(t)
+  const weight = (selector) =>
+    page
+      .locator(selector)
+      .first()
+      .evaluate((el) => getComputedStyle(el).fontWeight)
   for (const id of campuses)
     for (const lang of ['fi', 'en', 'sv']) {
       const home = site + id + '/?lang=' + lang
@@ -93,6 +98,16 @@ test('Phone demos support direct links, switching, events, navigation and refres
       })
       assert.deepEqual(palette, ['#00647b', '#e0f3f7', '#8ce2f7', '#064664'])
       assert.equal(await page.locator('html').getAttribute('lang'), lang)
+      const greeting = page.locator('.greeting')
+      assert.equal(
+        await greeting.innerText(),
+        { fi: 'TERVETULOA!', en: 'WELCOME TO', sv: 'VÄLKOMMEN TILL' }[lang],
+      )
+      assert.equal(await greeting.evaluate((el) => getComputedStyle(el, '::after').content), 'none')
+      assert.equal(await weight('.campus-title'), '700')
+      assert.equal(await weight('.dining-head h2'), '600')
+      assert.equal(await weight('.stories-title h2'), '600')
+      assert.equal(await weight('.story h3'), '600')
       assert.equal(
         await page.locator('h1').textContent(),
         guide[id].pages.find((p) => p.id === 'home').title[lang],
@@ -167,6 +182,8 @@ test('Phone demos support direct links, switching, events, navigation and refres
       await open(pageUrl('dining'))
       await page.locator('.week-panel').waitFor()
       assert.equal(page.url(), pageUrl('dining'))
+      assert.equal(await weight('.page-banner h1'), '600')
+      assert.equal(await weight('.week-panel summary'), '600')
       await page.reload()
       await page.locator('.week-panel').waitFor()
       const menu = page.getByRole('link', {
@@ -188,6 +205,7 @@ test('Phone demos support direct links, switching, events, navigation and refres
       await page.locator('.welcome').waitFor()
       await page.locator('.welcome a[href*="/services/"], .shortcuts a[href*="/services/"]').tap()
       assert.equal(page.url(), pageUrl('services'))
+      assert.equal(await weight('.directory .tile-name strong'), '600')
       await page.reload()
       await page.getByRole('searchbox').waitFor()
       const search = page.getByRole('searchbox', { name: guide.shared.ui.guideSearch[lang] })
@@ -379,6 +397,33 @@ test('Switching languages retains the selected event and resets the scroll on ot
   assert.deepEqual(errors, [])
 })
 
+test('Klubi demo button returns directly to the member card after signing out', async (t) => {
+  const { page, site, errors } = await phone(t)
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  await page.setViewportSize({ width: 320, height: 640 })
+  for (const id of campuses) {
+    for (const [lang, signOut, tryDemo] of [
+      ['fi', 'Kirjaudu ulos', 'Kokeile demoa'],
+      ['en', 'Sign out', 'Try the demo'],
+      ['sv', 'Logga ut', 'Prova demon'],
+    ]) {
+      const url = site + id + '/oma-klubi/?lang=' + lang
+      await page.goto(url)
+      await button(signOut).tap()
+      await button(tryDemo).waitFor()
+      await page.reload()
+      await button(tryDemo).tap()
+      await page.locator('.club-pass-button:focus').getByText('Elin Lind').waitFor()
+      assert.equal(page.url(), url)
+      assert.equal(await page.getByRole('dialog').count(), 0)
+      assert.equal(await button(tryDemo).count(), 0)
+      await page.reload()
+      await page.locator('.club-pass').waitFor()
+    }
+  }
+  assert.deepEqual(errors, [])
+})
+
 test('Oma Klubi works in Finnish and English and keeps coupons when switching languages', async (t) => {
   const { page, site, errors } = await phone(t)
   const dialog = page.getByRole('dialog')
@@ -403,6 +448,9 @@ test('Oma Klubi works in Finnish and English and keeps coupons when switching la
     await first.tap()
     await dialog.getByText('15 % alennusta yhdestä ateriasta').waitFor()
     await button('Käytä demokuponki').tap()
+    await first.getByText('Käytetty').waitFor()
+    await button('Kirjaudu ulos').tap()
+    await button('Kokeile demoa').tap()
     await first.getByText('Käytetty').waitFor()
     await choose('en')
     await page.waitForURL(url + 'en')

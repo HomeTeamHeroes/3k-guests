@@ -16,7 +16,8 @@
   padding-bottom: 12px;
 }
 .club-intro h2 {
-  font: 700 26px/1.1 var(--head);
+  font-size: 26px;
+  line-height: 1.1;
   margin-bottom: 5px;
 }
 .club-disclaimer {
@@ -100,7 +101,7 @@
 }
 .club-pass strong {
   margin: 24px 0 8px;
-  font: 700 clamp(30px, 8vw, 40px)/1 var(--head);
+  font: 600 clamp(30px, 8vw, 40px)/1 var(--head);
 }
 .pass-info {
   justify-content: space-between;
@@ -159,6 +160,10 @@
   justify-content: space-between;
   font-size: 17px;
   color: var(--ink);
+}
+.club-progress b,
+.club-row b {
+  font-weight: 600;
 }
 .club-line strong {
   font-size: 20px;
@@ -290,6 +295,10 @@
 .club-signin p {
   margin-block: 14px;
 }
+.club-signin p:last-child {
+  margin-bottom: 0;
+  font-size: 15px;
+}
 .club-primary {
   background: var(--ink);
   color: white;
@@ -299,6 +308,11 @@
   min-height: 48px;
   border-radius: 28px;
   font-weight: 700;
+}
+.club-demo {
+  margin-top: 10px;
+  background: var(--wash);
+  color: var(--deep);
 }
 .club-sheet {
   width: min(100%, 470px);

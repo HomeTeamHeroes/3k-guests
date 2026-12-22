@@ -112,7 +112,7 @@ function Welcome({ page, stay }) {
             <h1 className="sr-only">{title}</h1>
             {greeting && (
               <span className="greeting" aria-hidden="true">
-                {greeting[1]}
+                {greeting[1].toLowerCase() === 'tervetuloa' ? 'Tervetuloa!' : greeting[1]}
               </span>
             )}
             <button

@@ -92,7 +92,7 @@ function Sheet({ title, close, children }) {
 }
 
 export default function OmaKlubi({ motif, official }) {
-  const { c, scope, lang, t, date, photo } = useGuide()
+  const { c, scope, lang, t, date, photo, scroller } = useGuide()
   const copy = clubCopy(lang)
   const [demo, setDemo] = useState(readDemo)
   const [sheet, show] = useState('')
@@ -148,6 +148,11 @@ export default function OmaKlubi({ motif, official }) {
   const offer = benefits.find((item) => item.id === sheet)
   const used = (id) => demo.used.includes(scope + '/' + id)
   const tip = pajulahti ? copy.sauna : copy.walk
+  const changeSignIn = (signedIn) => (event) => {
+    opener.current = event.currentTarget
+    scroller.current?.scrollTo(0, 0)
+    update({ ...demo, signedIn }, signedIn ? copy.signedIn : copy.signedOut)
+  }
   function update(next, status) {
     setDemo(next)
     announce(status)
@@ -256,12 +261,7 @@ export default function OmaKlubi({ motif, official }) {
             </Action>
           </section>
           <div className="club-tools">
-            <button
-              onClick={(event) => {
-                opener.current = event.currentTarget
-                update({ ...demo, signedIn: false }, copy.signedOut)
-              }}
-            >
+            <button onClick={changeSignIn(false)}>
               <Icon name="LogOut" size={18} />
               {copy.signOut}
             </button>
@@ -278,6 +278,10 @@ export default function OmaKlubi({ motif, official }) {
           <button ref={signIn} className="club-primary" onClick={open('email')} aria-haspopup="dialog">
             <Icon name="Mail" />
             {copy.signIn}
+          </button>
+          <button className="club-primary club-demo" onClick={changeSignIn(true)}>
+            <Icon name="Star" />
+            {copy.tryDemo}
           </button>
           <p>{copy.account}</p>
         </section>
@@ -297,7 +301,7 @@ export default function OmaKlubi({ motif, official }) {
             {copy.recipient} {member.email}
           </p>
           <p>{copy.emailBody}</p>
-          <button className="club-primary" onClick={() => update({ ...demo, signedIn: true }, copy.signedIn)}>
+          <button className="club-primary" onClick={changeSignIn(true)}>
             {copy.emailLink}
           </button>
         </Sheet>

@@ -28,7 +28,7 @@ Tap **Klubi**, **Club** or **Klubb** in the bottom bar to open Oma Klubi as Elin
 | Pajulahti | [FI](https://hometeamheroes.github.io/3k-guests/pajulahti/oma-klubi/?lang=fi) | [EN](https://hometeamheroes.github.io/3k-guests/pajulahti/oma-klubi/?lang=en) | [SV](https://hometeamheroes.github.io/3k-guests/pajulahti/oma-klubi/?lang=sv) |
 | Kisakallio | [FI](https://hometeamheroes.github.io/3k-guests/kisakallio/oma-klubi/?lang=fi) | [EN](https://hometeamheroes.github.io/3k-guests/kisakallio/oma-klubi/?lang=en) | [SV](https://hometeamheroes.github.io/3k-guests/kisakallio/oma-klubi/?lang=sv) |
 
-Tap the card, purchase total, coupons or booking for details. Each campus has its own sample benefits. Sign out to try the simulated email sign-in. No credentials are collected, no email is sent and the sample coupons have no value. Sign-in and coupon use stay in the current browser tab. **Reset demo** restores the sample benefits for both campuses. The membership link below the demo opens the official Finnish website.
+Tap the card, purchase total, coupons or booking for details. Each campus has its own sample benefits. After signing out, choose **Kokeile demoa**, **Try the demo** or **Prova demon** to return directly to Elin’s account with your coupon history intact. You can also try the simulated email sign-in. No credentials are collected, no email is sent and the sample coupons have no value. Sign-in and coupon use stay in the current browser tab. **Reset demo** restores the sample benefits for both campuses. The membership link below the demo opens the official Finnish website.
 
 ## Start locally
 

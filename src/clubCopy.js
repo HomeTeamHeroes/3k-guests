@@ -44,6 +44,7 @@ export function clubCopy(lang) {
       'Visa dina förmåner, bokningar och ditt digitala medlemskort.',
     ),
     signIn: local('Kirjaudu sähköpostilla', 'Sign in with email', 'Logga in med e-post'),
+    tryDemo: local('Kokeile demoa', 'Try the demo', 'Prova demon'),
     account: local(
       'Kokeile palvelua Elinin demotilillä. Sähköpostia ei lähetetä.',
       'Try Elin’s demo account. No email will be sent.',
