@@ -84,6 +84,9 @@
 [data-design='hybrid'] .guest-tools .logo {
   min-width: 0;
 }
+[data-design='hybrid'] .guest-head:not(.scrolled) :is(.wordmark, .contents-link svg) {
+  filter: drop-shadow(0 1px 2px rgb(2 21 50 / 50%));
+}
 
 /* Both campuses use the Pajulahti palette. */
 [data-design='hybrid'] {
@@ -100,6 +103,11 @@
 [data-design='hybrid'] :is(.tile-name, .guide-result) strong,
 [data-design='hybrid'] :is(.stay-rows, .meal-caption, .meal-note) b {
   font-weight: 600;
+}
+[data-design='hybrid'] :is(.welcome-copy, .page-banner h1) {
+  text-shadow:
+    0 1px 3px rgb(2 21 50 / 48%),
+    0 3px 10px rgb(2 21 50 / 28%);
 }
 [data-design='hybrid'] .welcome::after {
   background:
