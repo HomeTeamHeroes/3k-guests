@@ -5,7 +5,7 @@ import { once } from 'node:events'
 import express from 'express'
 import { chromium } from 'playwright'
 
-const base = '/3k-guests/'
+const base = process.env.DEMO_BASE_PATH || '/3k-guests/'
 const campuses = ['pajulahti', 'kisakallio']
 const guide = JSON.parse(readFileSync('dist-demo/guide.json', 'utf8'))
 test('Every bilingual demo field includes Swedish, including image descriptions and schedule exceptions', () => {
@@ -18,7 +18,7 @@ test('Every bilingual demo field includes Swedish, including image descriptions 
   }
   check(guide)
 })
-test('The Pages artifact contains only read-only guest screens and public assets', () => {
+test('The demo artifact contains only read-only guest screens and public assets', () => {
   const files = readdirSync('dist-demo', { recursive: true }).map((file) => file.replaceAll('\\', '/'))
   for (const file of files) {
     assert.doesNotMatch(
@@ -80,7 +80,7 @@ async function phone(t) {
   return { page, site, errors }
 }
 
-test('Phone demos support direct links, switching, events, navigation and refresh under the Pages prefix', async (t) => {
+test(`Phone demos support direct links, switching, events, navigation and refresh under ${base}`, async (t) => {
   const { page, site, errors } = await phone(t)
   const weight = (selector) =>
     page

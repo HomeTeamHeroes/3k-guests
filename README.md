@@ -19,6 +19,12 @@ The public demo uses the repository’s sample content and bundled photos. Times
 
 Run `npm run build:demo` to create `dist-demo/` for the `/3k-guests/` project path. Each guest page has its own directory entry for direct links and refreshes. Run `npm run test:demo` to rebuild and test those pages locally. The [Pages workflow](.github/workflows/pages.yml) publishes only that build after successful checks on `main`. Updates to the staff database stay on the Node server.
 
+### Phone reviews before merging
+
+1. Push changes to [review](https://github.com/HomeTeamHeroes/3k-guests/tree/review). Vercel builds the same read-only demo at the site root. Bookmark the branch preview with `/pajulahti/?lang=fi` or `/kisakallio/?lang=fi`. Use the language selector for English and Swedish.
+2. Open a pull request from `review` to `main`. The [Guestbook tests](.github/workflows/review.yml) run on opening and on each update. They cover the app, the Pages demo under `/3k-guests/` and the Vercel demo under `/`. To reproduce locally, run `npm run verify`, then run `npm run test:demo` with `DEMO_BASE_PATH=/`.
+3. Check both campuses on a phone. After the tests and review pass, merge the pull request to update GitHub Pages. Keep the `review` branch for the next round and sync it with `main` before starting new work.
+
 ### Oma Klubi in the phone demo
 
 Tap **Klubi**, **Club** or **Klubb** in the bottom bar to open Oma Klubi as Elin Lind, a fictional member. The home card and Services directory open the same dashboard. Switching languages keeps the current campus, demo account and coupon state.
