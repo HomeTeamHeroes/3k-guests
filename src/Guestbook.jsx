@@ -172,10 +172,10 @@ function nextOpening(source, date, t) {
   return openings.sort((a, b) => a.minutes - b.minutes)[0]
 }
 
-function MealStatus({ open, preview = false }) {
+function MealStatus({ open }) {
   const { t } = useGuide()
   return (
-    <em className={'meal-status' + (preview && open ? ' is-open' : '')}>
+    <em className={'meal-status' + (open ? ' is-open' : '')}>
       {open
         ? t({ fi: 'Avoinna', en: 'Open now', sv: 'Öppet nu' })
         : t({ fi: 'Seuraavaksi', en: 'Next', sv: 'Nästa' })}
@@ -202,7 +202,7 @@ function MealPreview({ meal, source, tomorrow, open }) {
       <span className="meal-caption">
         <b>
           {tomorrow ? t(tomorrow.meal.title) + ' ' + t(tomorrowLabel) : t(meal?.title || source.title)}
-          {design === 'hybrid' && meal && <MealStatus open={open} preview />}
+          {design === 'hybrid' && meal && <MealStatus open={open} />}
         </b>
         <span>{t(source.body)}</span>
       </span>

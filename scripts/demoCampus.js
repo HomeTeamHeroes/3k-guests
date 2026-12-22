@@ -15,7 +15,7 @@ export function demoCampus(campus, scope, photos) {
   const services = {
     arrive: arrival,
     food,
-    wifi: 'workshop',
+    wifi: 'wifi',
     activities: pajulahti ? 'training' : 'trail',
     events: pajulahti ? 'snow' : 'shooting',
     feedback: pajulahti ? 'guests' : 'fire',
@@ -35,7 +35,7 @@ export function demoCampus(campus, scope, photos) {
     }
     return item
   }
-  const banners = { arrival, dining: food, wifi: 'workshop' }
+  const banners = { arrival, dining: food, wifi: services.wifi }
   const pages = campus.pages.map((page) => ({
     ...page,
     photo: banners[page.id] || page.photo,

@@ -91,6 +91,7 @@
 /* Both campuses use the Pajulahti palette. */
 [data-design='hybrid'] {
   --ink: #0e284f;
+  --tone: #304969;
   --sheet: #f6f9fd;
   --radius: 21px;
   --accent: #00647b;
@@ -98,6 +99,14 @@
   --bright: #8ce2f7;
   --deep: #064664;
   --lift: 0 3px 12px #163b590c;
+}
+:where([data-design='hybrid']) p,
+[data-design='hybrid'] :is(.tile-name, .guide-result) small,
+[data-design='hybrid'] .week-panel > div > div {
+  font-weight: 500;
+}
+.guide[data-design='hybrid'] .lead {
+  color: var(--tone);
 }
 [data-design='hybrid'] :is(h1, h2, h3),
 [data-design='hybrid'] :is(.tile-name, .guide-result) strong,
@@ -200,12 +209,13 @@
   font-size: 12px;
   padding: 3px 7px;
 }
-[data-design='hybrid'] .meal-caption .meal-status:not(.is-open) {
+[data-design='hybrid'] .meal-status:not(.is-open) {
   background: var(--wash);
   color: var(--accent);
 }
 [data-design='hybrid'] .meal-note {
-  padding: 10px 13px;
+  padding: 8px 12px;
+  margin-bottom: 9px;
   line-height: 1.32;
   font-size: 15px;
   align-items: flex-start;
@@ -238,6 +248,12 @@
 [data-design='hybrid'] .story {
   background: linear-gradient(158deg, #f8fbff 47%, #ebf3fc);
   box-shadow: inset 0 0 0 1px #e1eaf5;
+}
+/* Keep practical photos shorter, retaining the shared slide height for long translations. */
+[data-design='hybrid'] :where(#topic-tips, #topic-rooms, #topic-club, #topic-nearby, #topic-feedback) {
+  --story-photo-height: clamp(136px, 39vw, 202px);
+  --slide-photo-height: clamp(130px, 35vw, 184px);
+  --story-link-gap: 12px;
 }
 [data-design='hybrid'] .event-date {
   width: auto;
@@ -300,10 +316,25 @@
 .week-panel[open] summary svg {
   transform: rotate(180deg);
 }
+[data-design='hybrid'] .dining-list {
+  padding-inline: 0;
+  overflow: clip;
+}
 [data-design='hybrid'] .dining-line {
+  padding-inline: 18px;
   flex-wrap: wrap;
   gap: 5px 8px;
   font-variant-numeric: tabular-nums;
+}
+[data-design='hybrid'] .dining-line:focus-visible {
+  outline-offset: -4px;
+}
+[data-design='hybrid'] .dining-line:has(.meal-status.is-open) {
+  background: #e2f7f3;
+  color: #07574f;
+}
+[data-design='hybrid'] .dining-line .meal-status.is-open {
+  background: #baece2;
 }
 [data-design='hybrid'] .dining-line b {
   margin-left: auto;
@@ -317,6 +348,11 @@
   font-style: normal;
   background: #ddf4ef;
   color: #09594b;
+}
+[data-design='hybrid'] .directory .tile {
+  box-shadow:
+    0 2px 4px #0e284f0b,
+    0 6px 14px #0e284f14;
 }
 [data-design='hybrid'] .directory .tile:has(.photo) {
   display: grid;
@@ -422,10 +458,8 @@
   [data-design='hybrid'] .stay-rows > * {
     font-size: 13px;
   }
-  [data-design='hybrid'] .dining-list {
-    padding-inline: 10px;
-  }
   [data-design='hybrid'] .dining-line {
+    padding-inline: 10px;
     font-size: 15px;
     column-gap: 5px;
   }
@@ -488,6 +522,10 @@
   min-width: 0;
   font-size: 16px;
 }
+[data-design='hybrid'] .directory input::placeholder {
+  font-weight: 500;
+  opacity: 1;
+}
 [data-design='hybrid'] .directory input::-webkit-search-cancel-button {
   display: none;
 }
@@ -510,6 +548,9 @@
 }
 .suggestions button {
   background: var(--wash);
+  box-shadow:
+    inset 0 0 0 1px #b8dfe7,
+    inset 0 2px 2px #ffffffc9;
   padding: 0 clamp(8px, 2.7vw, 15px);
   border-radius: 24px;
 }

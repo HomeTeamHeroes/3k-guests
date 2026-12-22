@@ -649,7 +649,12 @@ export function guestbook(guide, id) {
     item(
       'wifi',
       t('Langaton verkko', 'Guest Wi-Fi'),
-      wifi.body,
+      p
+        ? t(
+            'VierasKolmeKampusta toimii vastaanotossa, aulassa, kokouskäytävällä, Silmu 1:ssä ja Rantapajussa. Salasanan saat vastaanotosta.',
+            'Use VierasKolmeKampusta at reception, in the lobby, conference corridor, Silmu 1 and Rantapaju. Ask reception for the password.',
+          )
+        : wifi.body,
       'Wifi',
       '',
       'page:wifi',

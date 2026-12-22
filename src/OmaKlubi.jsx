@@ -203,7 +203,13 @@ export default function OmaKlubi({ motif, official }) {
             <span>{copy.remaining(1000 - total)}</span>
           </button>
           <section>
-            <h2>{copy.benefits}</h2>
+            <h2 className="club-benefits-heading">
+              {copy.benefits}
+              <span>
+                <Icon name="MapPin" size={16} />
+                {t(c.name)}
+              </span>
+            </h2>
             <div className="club-list">
               {benefits.map((b) => (
                 <button

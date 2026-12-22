@@ -108,6 +108,19 @@ test('Phone demos support direct links, switching, events, navigation and refres
       assert.equal(await weight('.dining-head h2'), '600')
       assert.equal(await weight('.stories-title h2'), '600')
       assert.equal(await weight('.story h3'), '600')
+      const bodyStyle = await page
+        .locator('#topic-tips .story p')
+        .first()
+        .evaluate((el) => {
+          const style = getComputedStyle(el)
+          return [style.fontWeight, style.color, style.fontSize]
+        })
+      assert.deepEqual(bodyStyle, ['500', 'rgb(48, 73, 105)', '17px'])
+      const photoHeight = async (id) =>
+        page
+          .locator('#topic-' + id + ' .story > .photo')
+          .evaluateAll((photos) => Math.min(...photos.map((photo) => photo.clientHeight)))
+      assert.ok((await photoHeight('tips')) < (await photoHeight('activities')))
       assert.equal(
         await page.locator('h1').textContent(),
         guide[id].pages.find((p) => p.id === 'home').title[lang],
@@ -196,6 +209,11 @@ test('Phone demos support direct links, switching, events, navigation and refres
         await page.locator('.meal-status').innerText(),
         { fi: 'Avoinna', en: 'Open now', sv: 'Öppet nu' }[lang],
       )
+      const currentMeal = page.locator('.dining-line:has(.meal-status.is-open)')
+      assert.equal(
+        await currentMeal.evaluate((el) => getComputedStyle(el).backgroundColor),
+        'rgb(226, 247, 243)',
+      )
       await page.getByText(guide.shared.ui.week[lang]).tap()
       await page
         .locator('details.week-panel[open]')
@@ -206,6 +224,8 @@ test('Phone demos support direct links, switching, events, navigation and refres
       await page.locator('.welcome a[href*="/services/"], .shortcuts a[href*="/services/"]').tap()
       assert.equal(page.url(), pageUrl('services'))
       assert.equal(await weight('.directory .tile-name strong'), '600')
+      const wifi = page.locator('.directory [data-result="wifi"] img')
+      assert.equal(await wifi.getAttribute('src'), base + 'images/sv-wifi.webp')
       await page.reload()
       await page.getByRole('searchbox').waitFor()
       const search = page.getByRole('searchbox', { name: guide.shared.ui.guideSearch[lang] })
@@ -249,6 +269,11 @@ test('Phone demos support direct links, switching, events, navigation and refres
   await page.getByRole('link', { name: 'Visa menyn', exact: true }).waitFor()
   const menu = await page.getByRole('link', { name: 'Visa menyn', exact: true }).boundingBox()
   assert.ok(menu.y + menu.height < (await page.locator('.tabs').boundingBox()).y)
+  await page.clock.setFixedTime(new Date('2026-12-21T04:00:00Z'))
+  await page.reload()
+  await page.locator('.dining-line .meal-status').waitFor()
+  assert.equal(await page.locator('.meal-status').innerText(), 'Nästa')
+  assert.equal(await page.locator('.dining-line .is-open').count(), 0)
   assert.deepEqual(errors, [])
 })
 
@@ -291,6 +316,7 @@ test('Bottom bar keeps four readable links and opens the right membership view o
       assert.ok(await barFits(), lang + ' bottom bar on services')
       await tabs.nth(2).tap()
       await page.locator('.club-pass').waitFor()
+      assert.equal(await page.locator('.club-benefits-heading span').textContent(), guide[id].name[lang])
       assert.equal(page.url(), campus + 'oma-klubi/' + suffix)
       assert.equal(await tabs.nth(2).getAttribute('aria-current'), 'page')
       assert.ok(await barFits(), lang + ' bottom bar with membership active')

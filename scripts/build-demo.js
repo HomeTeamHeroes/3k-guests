@@ -98,7 +98,7 @@ for (const id of campuses) {
 }
 
 addSwedish(guide, true)
-const extraPhotos = Object.entries(photos).map(([id, { title, source }]) => {
+const extraPhotos = Object.entries(photos).map(([id, { title, source, x = 0.5, y = 0.5, zoom = 1 }]) => {
   const file = 'images/sv-' + id + '.webp'
   files.add(file)
   return {
@@ -107,9 +107,9 @@ const extraPhotos = Object.entries(photos).map(([id, { title, source }]) => {
     src: '/' + file,
     source,
     credit: 'Kolmen kampuksen urheiluopisto',
-    x: 0.5,
-    y: 0.5,
-    zoom: 1,
+    x,
+    y,
+    zoom,
   }
 })
 for (const id of campuses) guide[id] = demoCampus(guide[id], id, extraPhotos)
