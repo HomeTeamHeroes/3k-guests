@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import React, { useLayoutEffect, useRef, useState } from 'react'
 import { Action, Photo, Icon, useGuide } from './common'
 import { guestLocale, onDate, timeOnDay, weekFrom } from './guestDay'
 import { storyPhotos } from './storyPhotos'
@@ -94,7 +94,7 @@ function Welcome({ page, stay }) {
       title: { sv: 'Evenemang' },
     })
   }
-  if (design === 'hybrid' && info) {
+  if (design === 'hybrid' && info && c.pages.some((p) => p.id === 'oma-klubi')) {
     info.buttons.push({ id: 'club', icon: 'Star', target: 'page:oma-klubi', title: { sv: 'Oma Klubi' } })
   }
   const title = t(page.title)
@@ -168,8 +168,8 @@ function nextOpening(source, date, t) {
   return openings.sort((a, b) => a.time.localeCompare(b.time))[0]
 }
 
-function MealPreview({ meal, source, tomorrow }) {
-  const { t, c, date, photo } = useGuide()
+function MealPreview({ meal, source, tomorrow, open }) {
+  const { t, c, date, photo, lang } = useGuide()
   const restaurant = c.pages.find((p) => p.id === 'dining')
   const img = photo(meal?.photo || tomorrow?.meal?.photo || restaurant?.photo)
   const target = meal ? meal.target : restaurant && 'page:dining'
@@ -183,7 +183,12 @@ function MealPreview({ meal, source, tomorrow }) {
         </span>
       )}
       <span className="meal-caption">
-        <b>{tomorrow ? t(tomorrow.meal.title) + ' i morgon' : t(meal?.title || source.title)}</b>
+        <b>
+          {tomorrow ? t(tomorrow.meal.title) + ' i morgon' : t(meal?.title || source.title)}
+          {lang === 'sv' && meal && (
+            <em className={'meal-status' + (open ? ' is-open' : '')}>{open ? 'Öppet nu' : 'Nästa'}</em>
+          )}
+        </b>
         <span>{t(source.body)}</span>
       </span>
       {meal && <strong>{t(timeOnDay(meal, date))}</strong>}
@@ -259,7 +264,7 @@ export function Dining({ s }) {
           </>
         ) : (
           <>
-            {times.length > 0 && <MealPreview meal={meal} source={source} tomorrow={tomorrow} />}
+            {times.length > 0 && <MealPreview meal={meal} source={source} tomorrow={tomorrow} open={open} />}
             <div className="dining-actions">
               {times.length > 0 && (
                 <details open={!meal && !tomorrow}>
@@ -358,6 +363,7 @@ function Story({ item, image, event }) {
       {item.target && (
         <Action className="story-link" target={item.target}>
           {t(item.cta) || u('more')}
+          {hybridEvent && <span className="sr-only"> · {t(item.title)}</span>}
           {hybridEvent && item.target.includes('/fi/') && (
             <>
               <span className="link-language" aria-hidden="true">
@@ -433,6 +439,11 @@ export function Stories({ s, selectedCard }) {
           </button>
         )}
         <h2>{t(s.title)}</h2>
+        {slider && lang === 'sv' && (
+          <span className="story-count" aria-live="polite" aria-atomic="true">
+            {index + 1} / {items.length}
+          </span>
+        )}
         {slider && (
           <button aria-label={u('nextCard') + ' · ' + t(s.title)} onClick={() => move(index + 1)}>
             <Icon name="ChevronRight" />
@@ -447,6 +458,7 @@ export function Stories({ s, selectedCard }) {
               type="button"
               key={i.id}
               onClick={() => move(n)}
+              data-slide={i.id}
               aria-label={t(i.title)}
               aria-current={index === n ? 'true' : undefined}
             />
@@ -478,17 +490,7 @@ export function Guestbook({ page, Section, topic }) {
   const { date, t } = useGuide()
   const stay = page.sections[0]?.layout === 'stay' ? page.sections[0] : null
   const [sectionId, cardId] = topic.split('/')
-  useEffect(() => {
-    if (!sectionId) return
-    const el = document.getElementById('topic-' + sectionId)
-    if (!el) return
-    const card =
-      cardId &&
-      Array.from(el.querySelectorAll('.features [data-card]')).find((n) => n.dataset.card === cardId)
-    const destination = card || el
-    destination.scrollIntoView({ block: 'start' })
-    el.focus({ preventScroll: true })
-  }, [sectionId, cardId, page])
+  const savedSlides = history.state?.position?.slides
   return (
     <>
       <Welcome page={page} stay={stay} />
@@ -498,7 +500,10 @@ export function Guestbook({ page, Section, topic }) {
           if (['carousel', 'features'].includes(s.layout) && !onDate(s.items, date).length) return null
           return (
             <div className={'book-slot layout-' + s.layout} key={s.id} id={'topic-' + s.id} tabIndex="-1">
-              <Section s={s} selectedCard={sectionId === s.id ? cardId : undefined} />
+              <Section
+                s={s}
+                selectedCard={savedSlides?.['topic-' + s.id] || (sectionId === s.id ? cardId : undefined)}
+              />
             </div>
           )
         })}

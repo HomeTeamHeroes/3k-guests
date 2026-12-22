@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useLayoutEffect, useRef, useState } from 'react'
 import { Action, Icon, Photo, useGuide } from './common'
 import './club.css'
 
@@ -46,7 +46,7 @@ function MemberCard({ motif }) {
       </span>
       <strong>{member.name}</strong>
       <span className="pass-info">
-        {member.number} <span>Medlem sedan {member.since}</span>
+        <b>{member.number}</b> <span>Medlem sedan {member.since}</span>
       </span>
     </span>
   )
@@ -54,7 +54,7 @@ function MemberCard({ motif }) {
 
 function Sheet({ title, close, children }) {
   const ref = useRef(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = ref.current
     dialog.showModal()
     return () => dialog.close()
@@ -64,7 +64,10 @@ function Sheet({ title, close, children }) {
       ref={ref}
       className="club-sheet"
       aria-labelledby="sheet-title"
-      onCancel={close}
+      onCancel={(event) => {
+        event.preventDefault()
+        close()
+      }}
       onClick={(e) => {
         if (e.target === e.currentTarget) close()
       }}
@@ -87,6 +90,20 @@ export default function OmaKlubi({ motif }) {
   const [demo, setDemo] = useState(readDemo)
   const [sheet, show] = useState('')
   const [message, announce] = useState('')
+  const opener = useRef(null)
+  const pass = useRef(null)
+  const signIn = useRef(null)
+  const open = (key) => (event) => {
+    opener.current = event.currentTarget
+    announce('')
+    show(key)
+  }
+  useLayoutEffect(() => {
+    if (sheet || !opener.current) return
+    const target = opener.current.isConnected ? opener.current : pass.current || signIn.current
+    opener.current = null
+    target?.focus({ preventScroll: true })
+  }, [sheet, demo])
   const close = () => show('')
   const pajulahti = scope === 'pajulahti'
   const restaurant = pajulahti ? 'Iso-Kukkanen' : 'Sport'
@@ -95,7 +112,9 @@ export default function OmaKlubi({ motif }) {
   const benefits = [
     {
       id: 'meal',
+      saving: '−15 %',
       label: '15 % på en måltid',
+      summary: 'Måltid för en',
       place: 'Restaurang ' + restaurant,
       photo: pajulahti ? 'guests' : 'buffet',
       details: 'Gäller ett restaurangbesök per bokning under din vistelse.',
@@ -103,6 +122,7 @@ export default function OmaKlubi({ motif }) {
     pajulahti
       ? {
           id: 'bike',
+          saving: '−5 €',
           label: 'Fatbike i 3 timmar',
           place: '25 € med medlemspris',
           photo: 'bike',
@@ -110,8 +130,10 @@ export default function OmaKlubi({ motif }) {
         }
       : {
           id: 'padel',
+          saving: '−50 %',
           label: 'Padel för två',
           place: 'Halva priset på en bana',
+          subtitle: 'En timme med utrustning',
           photo: 'v50',
           details: 'Gäller en timme på en ledig bana. Racketar och bollar ingår i det här exemplet.',
         },
@@ -134,46 +156,64 @@ export default function OmaKlubi({ motif }) {
 
   return (
     <div className="club">
-      <p className="club-disclaimer">
-        <Icon name="Info" size={17} />
-        Demo med fiktiva medlemsuppgifter
-      </p>
-      <div role="status" className="club-status">
+      <div className="club-intro">
+        {demo.signedIn && <h2>Hej, {member.name.split(' ')[0]}!</h2>}
+        <p className="club-disclaimer">
+          <Icon name="Info" size={16} />
+          Demo med fiktiva medlemsuppgifter
+        </p>
+      </div>
+      <div role="status" aria-atomic="true" className="sr-only">
         {message}
       </div>
       {demo.signedIn ? (
         <>
-          <button className="club-pass-button" onClick={() => show('member')} aria-haspopup="dialog">
+          <button ref={pass} className="club-pass-button" onClick={open('member')} aria-haspopup="dialog">
             <span className="sr-only">Visa </span>
             <MemberCard motif={motif} />
             <span className="pass-open">
               <Icon name="Maximize2" size={17} />
             </span>
           </button>
-          <button className="club-progress" onClick={() => show('rewards')} aria-haspopup="dialog">
+          <button className="club-progress" onClick={open('rewards')} aria-haspopup="dialog">
             <span className="club-line">
               <b>Årets köp</b>
               <strong>
                 {total} € <Icon name="ChevronRight" size={18} />
               </strong>
             </span>
-            <progress value={total} max="1000" aria-hidden="true" />
-            <span>{1000 - total} € kvar till ett presentkort på 100 €</span>
+            <span className="bonus-track" aria-hidden="true">
+              <progress value={total} max="1000" />
+              <Icon name="Star" size={16} />
+            </span>
+            <span>{1000 - total} € kvar till ett presentkort på 100 €</span>
           </button>
           <section>
             <h2>Mina förmåner</h2>
             <div className="club-list">
               {benefits.map((b) => (
-                <button key={b.id} className="club-row" onClick={() => show(b.id)}>
+                <button
+                  key={b.id}
+                  className="club-row"
+                  data-used={used(b.id) || undefined}
+                  onClick={open(b.id)}
+                  aria-haspopup="dialog"
+                >
                   <Photo image={photo(b.photo)} alt="" />
                   <span>
-                    <b>{b.label}</b>
-                    <span>{b.place}</span>
+                    <b>{b.summary || b.label}</b>
+                    <span>{b.subtitle || b.place}</span>
                   </span>
                   {used(b.id) ? (
-                    <span className="club-used">Använd</span>
+                    <span className="club-used">
+                      <Icon name="Check" size={13} />
+                      Använd
+                    </span>
                   ) : (
-                    <Icon name="ChevronRight" size={19} />
+                    <span className="club-saving">
+                      {b.saving}
+                      <Icon name="ChevronRight" size={15} />
+                    </span>
                   )}
                 </button>
               ))}
@@ -181,7 +221,7 @@ export default function OmaKlubi({ motif }) {
           </section>
           <section>
             <h2>Nästa vistelse</h2>
-            <button className="club-row club-booking" onClick={() => show('stay')}>
+            <button className="club-row club-booking" onClick={open('stay')} aria-haspopup="dialog">
               <Icon name="CalendarDays" size={24} />
               <span>
                 <b>{dates}</b>
@@ -205,7 +245,12 @@ export default function OmaKlubi({ motif }) {
             </Action>
           </section>
           <div className="club-tools">
-            <button onClick={() => update({ ...demo, signedIn: false }, 'Du är utloggad.')}>
+            <button
+              onClick={(event) => {
+                opener.current = event.currentTarget
+                update({ ...demo, signedIn: false }, 'Du är utloggad.')
+              }}
+            >
               <Icon name="LogOut" size={18} />
               Logga ut
             </button>
@@ -219,7 +264,7 @@ export default function OmaKlubi({ motif }) {
         <section className="club-signin">
           <h2>Välkommen till Oma Klubi</h2>
           <p>Visa dina förmåner, bokningar och ditt digitala medlemskort.</p>
-          <button className="club-primary" onClick={() => show('email')}>
+          <button ref={signIn} className="club-primary" onClick={open('email')} aria-haspopup="dialog">
             <Icon name="Mail" />
             Logga in med e-post
           </button>
@@ -290,7 +335,7 @@ export default function OmaKlubi({ motif }) {
               onClick={() =>
                 update(
                   { ...demo, used: [...demo.used, scope + '/' + offer.id] },
-                  'Demokupongen har använts. Du kan återställa demon längre ner.',
+                  offer.label + ' · Demokupongen har använts.',
                 )
               }
             >

@@ -1,4 +1,4 @@
-/* Make room for the third choice on the demo header only. */
+/* Make room for the third choice in guest headers. */
 @media (max-width: 430px) {
   [data-design]:where(:not([data-design='hybrid'])) .languages:has(button:nth-child(3)) button {
     min-width: clamp(35px, 10.1vw, 43px);
@@ -19,6 +19,15 @@
 
 .guest-content {
   display: contents;
+}
+/* The guide restores the visible section after translated copy reflows. */
+.guide {
+  overflow-anchor: none;
+}
+/* Sticky controls already sit above the article. Applying the article's
+   scroll margin to them moves the whole page on every focus change. */
+.guide .guest-head :is(a, button) {
+  scroll-margin-block: 0;
 }
 
 /* Keep the bottom dock in its own row so controls never sit behind it. */
@@ -184,6 +193,51 @@
   box-shadow: 0 4px 14px #1434580c;
   border-radius: 17px;
 }
+[data-design='hybrid'] .meal-caption b {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px 8px;
+}
+[data-design='hybrid'] .meal-caption .meal-status {
+  font-size: 12px;
+  padding: 3px 7px;
+}
+[data-design='hybrid'] .meal-caption .meal-status:not(.is-open) {
+  background: var(--wash);
+  color: var(--accent);
+}
+[data-design='hybrid'] .meal-note {
+  padding: 10px 13px;
+  line-height: 1.32;
+  font-size: 15px;
+  align-items: flex-start;
+}
+[data-design='hybrid'] .meal-note b {
+  display: block;
+  margin-bottom: 2px;
+}
+[data-design='hybrid'] .meal-note svg {
+  flex: none;
+}
+[data-design='hybrid'][data-page='dining'] .page-banner .photo img {
+  object-position: center bottom !important;
+}
+[data-design='hybrid'][data-page='arrival'] .lead::first-line {
+  font-weight: 700;
+}
+.story-count {
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--tone);
+  white-space: nowrap;
+  text-align: center;
+  min-width: 34px;
+}
+[data-design='hybrid'] .sliding .stories-title h2 {
+  font-size: clamp(23px, 6.1vw, 30px);
+}
 [data-design='hybrid'] .story {
   background: linear-gradient(158deg, #f8fbff 47%, #ebf3fc);
   box-shadow: inset 0 0 0 1px #e1eaf5;
@@ -301,14 +355,28 @@
 }
 @media (max-width: 730px) {
   [data-design='hybrid'] .welcome-inner {
-    gap: clamp(32px, 7svh, 74px);
-    min-height: clamp(388px, 54svh - var(--safe), 520px);
+    gap: clamp(22px, 3.8svh, 48px);
+    min-height: clamp(350px, 49svh - var(--safe), 480px);
   }
   [data-design='hybrid'] .shortcuts {
     padding-top: 16px;
   }
   [data-design='hybrid'] .book-grid {
-    margin-top: 20px;
+    margin-top: 16px;
+    row-gap: 22px;
+  }
+  [data-design='hybrid'] .layout-today {
+    margin-bottom: -8px;
+  }
+  [data-design='hybrid'] .meal-preview {
+    column-gap: 10px;
+    padding-right: 8px;
+  }
+  [data-design='hybrid'] .meal-preview .photo {
+    width: clamp(78px, 27vw, 140px);
+  }
+  [data-design='hybrid'] .dining-head {
+    margin-bottom: 10px;
   }
   [data-design='hybrid'] .page-banner .wrap {
     min-height: 166px;
@@ -358,19 +426,137 @@
 }
 @media (max-height: 740px) and (max-width: 730px) {
   [data-design='hybrid'] .welcome-inner {
-    gap: 24px;
+    gap: 14px;
     min-height: 0;
-    padding-bottom: 35px;
+    padding-bottom: 32px;
   }
   [data-design='hybrid'] .stay-rows > * {
     min-height: 42px;
   }
+  [data-design='hybrid'] .shortcuts {
+    padding-top: 12px;
+  }
   [data-design='hybrid'] .book-grid {
-    margin-top: 14px;
+    margin-top: 10px;
   }
   [data-design='hybrid'] .dining-actions {
-    margin-top: 6px;
+    margin-top: 2px;
   }
+}
+@media (max-height: 700px) and (max-width: 730px) {
+  [data-design='hybrid'][data-page='home']:has(.meal-note) .greeting {
+    display: none;
+  }
+  [data-design='hybrid'][data-page='home'] .meal-note {
+    font-size: 14px;
+    padding: 6px 10px;
+    margin-bottom: 7px;
+  }
+  [data-design='hybrid'][data-page='home'] .dining-head {
+    margin-bottom: 6px;
+  }
+  [data-design='hybrid'] .stay-times {
+    padding-bottom: 8px;
+  }
+  [data-design='hybrid'][data-page='home'] .meal-note b {
+    display: inline;
+    margin-right: 5px;
+  }
+  [data-design='hybrid'][data-page='home']:has(.meal-note) .meal-preview {
+    min-height: 60px;
+  }
+  [data-design='hybrid'][data-page='home']:has(.meal-note) .meal-caption > span {
+    display: none;
+  }
+}
+/* Swedish service search. The unfiltered view keeps the photo grid. */
+[data-design='hybrid'] .directory .search {
+  margin-bottom: 9px;
+  max-width: none;
+}
+[data-design='hybrid'] .directory input {
+  min-width: 0;
+  font-size: 16px;
+}
+[data-design='hybrid'] .directory input::-webkit-search-cancel-button {
+  display: none;
+}
+.suggestions,
+.search-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.suggestions {
+  margin: 0 0 14px;
+}
+.suggestions button,
+.search-summary button {
+  min-height: 44px;
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--accent);
+}
+.suggestions button {
+  background: var(--wash);
+  padding: 0 clamp(8px, 2.7vw, 15px);
+  border-radius: 24px;
+}
+.search-summary {
+  justify-content: space-between;
+  font-weight: 600;
+  color: var(--tone);
+  font-size: 15px;
+}
+.search-hint {
+  margin: 4px 0 12px;
+}
+.guide-results {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.guide-result {
+  border: 1px solid var(--line);
+  background: white;
+  border-radius: 16px;
+  display: grid;
+  align-items: center;
+  grid-template-columns: 58px minmax(0, 1fr) 20px;
+  padding: 10px;
+  gap: 12px;
+  box-shadow: var(--lift);
+}
+.directory .guide-result .photo {
+  grid-column: auto;
+  aspect-ratio: 1;
+}
+.guide-result .photo,
+.guide-result > svg:first-child {
+  width: 58px;
+  height: 58px;
+  border-radius: 11px;
+}
+.guide-result > svg:first-child {
+  color: var(--accent);
+  background: var(--wash);
+  padding: 16px;
+}
+.guide-result strong {
+  display: block;
+  font-size: 18px;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.guide-result small {
+  margin-top: 4px;
+  font-size: 15px;
+  color: var(--tone);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 @media (prefers-reduced-transparency: reduce) {
   [data-design='hybrid'] .stay-card,

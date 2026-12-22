@@ -399,7 +399,7 @@ export default function Admin() {
           <a href="/">
             <img src={standardLogo(lang)} width="147" alt="Kolmen kampuksen urheiluopisto" />
           </a>
-          <Lang {...{ lang, setLang }} />
+          <Lang staff {...{ lang, setLang }} />
         </div>
       </header>
       {session?.failed ? (

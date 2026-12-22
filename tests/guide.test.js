@@ -102,7 +102,10 @@ test('Arrival promotes the existing Google Maps directions row without replacing
     const doc = live[id]
     const arrival = doc.pages.find((p) => p.id === 'arrival')
     const rows = arrival.sections[0].items
-    assert.deepEqual(rows.map((r) => r.id), ['route', 'parking', 'map', 'bus'])
+    assert.deepEqual(
+      rows.map((r) => r.id),
+      ['route', 'parking', 'map', 'bus'],
+    )
     assert.equal(new URL(rows[0].target).searchParams.get('destination'), arrival.body.fi.split('\n')[0])
     assert.equal(rows[1].target, 'place:parking')
     const route = rows.shift()
@@ -335,6 +338,26 @@ test('Language control selects both guest designs on both campuses, including ma
     await btn(p.getByRole('dialog'), 'EN · English').tap()
     await p.locator('[data-design="paper"] dialog[open]').waitFor()
     await p.keyboard.press('Escape')
+  }
+  await p.close()
+})
+test('The server guest selector supports Swedish, without exposing sample member accounts', async () => {
+  const p = await session(320, 640)
+  for (const campus of ['pajulahti', 'kisakallio']) {
+    await p.goto('/' + campus + '?lang=fi')
+    await btn(p, 'SV · Svenska').tap()
+    await p.locator('html[lang="sv"] [data-design="hybrid"] .welcome').waitFor()
+    await p.getByText('Incheckning', { exact: true }).waitFor()
+    await checkWidth(p)
+    assert.equal(await p.locator('a[href*="oma-klubi"]').count(), 0)
+    await p.locator('.contents-link').tap()
+    await p.getByRole('searchbox').fill('frukost')
+    await p.locator('[data-result="food"]').tap()
+    await p.locator('.week-panel').waitFor()
+    await btn(p, 'Tillbaka').tap()
+    assert.equal(await p.getByRole('searchbox').inputValue(), 'frukost')
+    await btn(p, 'EN · English').tap()
+    await p.locator('html[lang="en"] [data-design="paper"]').waitFor()
   }
   await p.close()
 })

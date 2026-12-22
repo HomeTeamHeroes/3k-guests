@@ -20,7 +20,9 @@ import {
   standardLogo,
 } from './common'
 import { Guestbook, Stay, Stories, Dining } from './Guestbook'
-import { guestDate, onDate } from './guestDay'
+import { guestDate } from './guestDay'
+import { searchGuide } from './guideSearch'
+import { readPosition, positionGuide } from './readingPosition'
 import { swedishCampus } from './swedish'
 import './visitor.css'
 import './hybrid.css'
@@ -158,6 +160,7 @@ function Header() {
         {directory && (
           <Action
             target="page:services"
+            focusSearch
             className="contents-link"
             aria-label={u('guideMenu') || t(directory.title)}
           >
@@ -170,13 +173,13 @@ function Header() {
   )
 }
 function PageHeading({ item }) {
-  const { t, u, go, c, photo, openSelector } = useGuide()
+  const { t, u, back, c, photo, openSelector } = useGuide()
   const image = photo(item?.photo || c.hero)
   return (
     <div className="page-banner">
       {image && <Photo image={image} alt={item?.photo ? t(image.title) : ''} priority />}
       <div className="wrap">
-        <button className="circle" aria-label={u('back')} onClick={() => go('page:home')}>
+        <button className="circle" aria-label={u('back')} onClick={back}>
           <Icon name="ArrowLeft" />
         </button>
         <h1>{t(item?.title) || u('missing')}</h1>
@@ -188,38 +191,72 @@ function PageHeading({ item }) {
     </div>
   )
 }
+function SearchResults({ query, search, list }) {
+  const { t, u, photo } = useGuide()
+  const suggestions = ['Wi-Fi', 'Frukost', 'Parkering', 'Bastu']
+  function suggest(value) {
+    search(value)
+    document.querySelector('.directory input')?.focus({ preventScroll: true })
+  }
+  return (
+    <>
+      {query && (
+        <div className="search-summary">
+          <span role="status">
+            {list.length === 0 ? u('none') : list.length + (list.length === 1 ? ' träff' : ' träffar')}
+          </span>
+          <button onClick={() => suggest('')}>{u('clear')}</button>
+        </div>
+      )}
+      {query && !list.length && (
+        <p className="search-hint">Prova ett kortare sökord eller välj en av genvägarna.</p>
+      )}
+      {(!query || !list.length) && (
+        <div className="suggestions" aria-label="Vanliga sökningar" role="group">
+          {suggestions.map((q) => (
+            <button key={q} onClick={() => suggest(q)}>
+              {q}
+            </button>
+          ))}
+        </div>
+      )}
+      {query && (
+        <div className="guide-results">
+          {list.map((i) => {
+            const img = photo(i.photo)
+            const detail = i.answer || t(i.body)
+            return (
+              <Action key={i.id} target={i.target} className="guide-result" data-result={i.id}>
+                {img ? <Photo image={img} alt="" /> : <Icon name={i.icon || 'Info'} size={23} />}
+                <span>
+                  <strong>{t(i.title)}</strong>
+                  {detail && <small>{detail}</small>}
+                </span>
+                <Icon name="ChevronRight" size={18} />
+              </Action>
+            )
+          })}
+        </div>
+      )}
+    </>
+  )
+}
 function Section({ s, selectedCard }) {
   const { t, u, photo, c, date, lang } = useGuide()
-  const [query, search] = useState('')
   const isDir = s.layout === 'directory'
+  const [query, setQuery] = useState(() => (isDir ? history.state?.query || '' : ''))
+  function search(value) {
+    setQuery(value)
+    history.replaceState({ ...history.state, query: value }, '')
+  }
   if (s.layout === 'stay') return <Stay s={s} />
   if (['carousel', 'features'].includes(s.layout)) return <Stories s={s} selectedCard={selectedCard} />
   if (['today', 'schedule'].includes(s.layout)) return <Dining s={s} />
   // The Swedish schedule already presents the menu before the weekly hours.
   if (lang === 'sv' && s.id === 'links' && s.items.every((i) => i.id === 'menu')) return null
-  const term = query.trim().toLowerCase()
-  const matches = (i) => {
-    const words = [i.title.fi, i.title.en, i.body?.fi, i.body?.en]
-    if (lang === 'sv') words.push(i.title.sv, i.body?.sv)
-    return words.join(' ').toLowerCase().includes(term)
-  }
-  const list = isDir
-    ? s.items.flatMap((i) => {
-        if (!i.target.startsWith('topic:')) return matches(i) ? [i] : []
-        const group = c.pages.find((p) => p.id === 'home')?.sections.find((a) => a.id === i.target.slice(6))
-        if (!group) return []
-        if (!['carousel', 'features'].includes(group.layout)) return matches(i) ? [i] : []
-        const cards = onDate(group.items, date)
-        if (!cards.length) return []
-        if (matches(i)) return [i]
-        return cards.filter(matches).map((card) => ({
-          ...card,
-          id: i.id + '/' + card.id,
-          body: group.title,
-          target: i.target + '/' + card.id,
-        }))
-      })
-    : s.items
+  const term = query.trim()
+  const list = isDir ? searchGuide(c, s, term, date, t) : s.items
+  const hybridSearch = isDir && lang === 'sv'
   if (!demo && s.layout === 'map')
     return (
       <Suspense fallback={<Loading />}>
@@ -227,7 +264,7 @@ function Section({ s, selectedCard }) {
       </Suspense>
     )
   return (
-    <section className={'block ' + s.layout}>
+    <section id={'section-' + s.id} className={'block ' + s.layout}>
       {t(s.title) && (
         <div className="section-title">
           <h2>{t(s.title)}</h2>
@@ -246,31 +283,36 @@ function Section({ s, selectedCard }) {
           />
         </label>
       )}
-      {isDir && !list.length && <p role="status">{u('none')}</p>}
-      <div className="tiles">
-        {list.map((i) => {
-          const img = photo(i.photo)
-          const tile = ['photos', 'directory'].includes(s.layout)
-          return (
-            <Action key={i.id} className="tile" target={i.target}>
-              {img && <Photo image={img} alt={t(img.title)} />}
-              <span className="tile-name">
-                <Icon name={i.icon} size={s.layout === 'quick' ? 24 : 21} />
-                <span>
-                  <strong>{t(i.title)}</strong>
-                  {t(i.body) && <small>{t(i.body)}</small>}
+      {hybridSearch && <SearchResults query={term} search={search} list={list} />}
+      {isDir && !hybridSearch && !list.length && (
+        <p role="status">{lang === 'en' ? 'No results' : u('none')}</p>
+      )}
+      {!(hybridSearch && term) && (
+        <div className="tiles">
+          {list.map((i) => {
+            const img = photo(i.photo)
+            const tile = ['photos', 'directory'].includes(s.layout)
+            return (
+              <Action key={i.id} className="tile" target={i.target} data-result={isDir ? i.id : undefined}>
+                {img && <Photo image={img} alt={isDir ? '' : t(img.title)} />}
+                <span className="tile-name">
+                  <Icon name={i.icon} size={s.layout === 'quick' ? 24 : 21} />
+                  <span>
+                    <strong>{t(i.title)}</strong>
+                    {t(i.body) && <small>{t(i.body)}</small>}
+                  </span>
                 </span>
-              </span>
-              {i.target && s.layout !== 'quick' && (
-                <Icon
-                  name={i.target.startsWith('http') ? 'ArrowUpRight' : tile ? 'ArrowRight' : 'ChevronRight'}
-                  size={19}
-                />
-              )}
-            </Action>
-          )
-        })}
-      </div>
+                {i.target && s.layout !== 'quick' && (
+                  <Icon
+                    name={i.target.startsWith('http') ? 'ArrowUpRight' : tile ? 'ArrowRight' : 'ChevronRight'}
+                    size={19}
+                  />
+                )}
+              </Action>
+            )
+          })}
+        </div>
+      )}
     </section>
   )
 }
@@ -288,22 +330,35 @@ function Guest() {
     return () => clearInterval(interval)
   }, [])
   const scroller = useRef(null)
-  const hybrid = demo && lang === 'sv'
-  const club = hybrid && page === 'oma-klubi'
+  const hybrid = lang === 'sv'
+  const club = demo && hybrid && page === 'oma-klubi'
   const c = useMemo(() => {
     const campus = campuses.includes(id) ? data?.[id] : undefined
-    return hybrid && campus ? swedishCampus(campus, id, data.svPhotos) : campus
+    return demo && hybrid && campus ? swedishCampus(campus, id, data.svPhotos) : campus
   }, [hybrid, data, id])
   const t = (obj) => obj?.[lang] || obj?.fi || obj?.en || ''
   const u = (key) => t(data?.shared.ui[key])
   const photo = (id) => c?.media.find((m) => m.id === id)
-  function navigate(path, replace = false) {
+  const pending = useRef({ saved: history.state?.position })
+  function navigate(path, { replace = false, focusSearch = false, result } = {}) {
     const dest = new URL(path, location.origin)
     if (preview) dest.searchParams.set('lang', lang)
-    history[replace ? 'replaceState' : 'pushState']({}, '', dest)
-    if (!dest.hash && !dest.pathname.includes('/map')) window.scrollTo(0, 0)
+    if (dest.href === location.href && !switching && focusSearch) {
+      const field = document.querySelector('.directory input')
+      field?.scrollIntoView({ block: 'center' })
+      field?.focus({ preventScroll: true })
+      return
+    }
+    if (!replace) history.replaceState({ ...history.state, position: { ...readPosition(), result } }, '')
+    const parent = replace ? history.state?.parent : id
+    history[replace ? 'replaceState' : 'pushState']({ parent }, '', dest)
+    pending.current = { focusSearch }
     setRoute(current())
     switchCampus(false)
+  }
+  function back() {
+    if (history.state?.parent === id) history.back()
+    else go('page:home', { replace: true })
   }
   function href(target) {
     const [kind, key] = target.split(':')
@@ -312,7 +367,7 @@ function Guest() {
     if (!demo && kind === 'category') return campusPath(id, lang, '/map?category=' + key)
     return campusPath(id, lang, key === 'home' ? '' : '/' + key)
   }
-  const go = (target, replace) => navigate(href(target), replace)
+  const go = (target, options) => navigate(href(target), options)
   useEffect(() => {
     const guide = demo
       ? fetch(import.meta.env.BASE_URL + 'guide.json', { cache: 'no-cache' }).then((response) => {
@@ -322,14 +377,21 @@ function Guest() {
       : request('guide' + (preview ? '?preview=1' : ''))
     guide.then(setData).catch(() => setError(true))
     const last = !preview && localStorage.getItem('guide.campus')
-    if (!demo && location.pathname === '/' && campuses.includes(last)) navigate(campusPath(last, lang), true)
+    if (!demo && location.pathname === '/' && campuses.includes(last))
+      navigate(campusPath(last, lang), { replace: true })
+    const previousRestoration = history.scrollRestoration
+    history.scrollRestoration = 'manual'
     const pop = () => {
+      pending.current = { saved: history.state?.position }
       if (demo) setLang(getLang())
       setRoute(current())
       switchCampus(false)
     }
     addEventListener('popstate', pop)
-    return () => removeEventListener('popstate', pop)
+    return () => {
+      history.scrollRestoration = previousRestoration
+      removeEventListener('popstate', pop)
+    }
   }, [])
   useEffect(() => {
     document.documentElement.lang = lang
@@ -339,39 +401,40 @@ function Guest() {
     if (demo || location.search.includes('lang=')) {
       const url = new URL(location.href)
       url.searchParams.set('lang', lang)
-      history.replaceState({}, '', url)
+      history.replaceState(history.state, '', url)
     }
   }, [lang])
   useEffect(() => {
     if (!preview && campuses.includes(id)) localStorage.setItem('guide.campus', id)
-    if (demo && page === 'oma-klubi' && !hybrid && campuses.includes(id)) {
-      navigate(campusPath(id, lang) + '#club', true)
-      return
-    }
-    if (topic && !switching) return
-    window.scrollTo(0, 0)
-    scroller.current?.scrollTo(0, 0)
-    document.querySelector('#main')?.focus({ preventScroll: true })
-  }, [id, page, switching, topic, club])
-  const readingPosition = useRef(null)
+  }, [id])
   function changeLanguage(next) {
     if (next === lang) return
-    if (page === 'home' && (hybrid ? scroller.current?.scrollTop : window.scrollY) > 0) {
-      const reading = [...document.querySelectorAll('.book-slot')].find((slot) => {
-        const { top, bottom } = slot.getBoundingClientRect()
-        return bottom > 100 && top < window.innerHeight / 2
-      })
-      if (reading) readingPosition.current = { reading, y: reading.getBoundingClientRect().top }
-    }
+    pending.current = { saved: readPosition(), translating: true }
     setLang(next)
   }
   useLayoutEffect(() => {
-    if (!readingPosition.current) return
-    const { reading, y } = readingPosition.current
-    readingPosition.current = null
+    if (!data || !c || switching) return
+    if (demo && page === 'oma-klubi' && !hybrid) {
+      navigate(campusPath(id, lang) + '#club', { replace: true })
+      return
+    }
+    const { saved, translating, focusSearch } = pending.current
+    pending.current = {}
     const surface = hybrid ? scroller.current : window
-    if (reading.isConnected) surface.scrollBy(0, reading.getBoundingClientRect().top - y)
-  }, [lang])
+    const cancel = positionGuide(surface, saved, topic)
+    if (!translating) {
+      const result =
+        saved?.result &&
+        Array.from(document.querySelectorAll('[data-result]')).find(
+          (el) => el.dataset.result === saved.result,
+        )
+      const target = focusSearch
+        ? document.querySelector('.directory input')
+        : result || document.getElementById('topic-' + topic.split('/')[0])
+      ;(target || document.getElementById('main'))?.focus({ preventScroll: true })
+    }
+    return cancel
+  }, [route, lang, switching, data])
   const item = c?.pages.find((i) => i.id === page)
   useEffect(() => {
     if (data)
@@ -406,6 +469,7 @@ function Guest() {
     c,
     data,
     go,
+    back,
     href,
     photo,
     date,
@@ -436,6 +500,7 @@ function Guest() {
         <div
           data-design={context.design}
           data-campus={hybrid ? id : undefined}
+          data-page={page}
           data-glass={context.design !== 'paper' || undefined}
           className={'guide ' + (isMap ? 'map-page' : home ? 'home-page' : 'sub-page')}
         >

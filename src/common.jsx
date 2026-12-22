@@ -171,8 +171,8 @@ export function Icon({ name, size = 21, ...props }) {
   const El = icons[name] || MapPin
   return <El aria-hidden="true" size={size} strokeWidth={1.85} {...props} />
 }
-const languages = { fi: 'FI · Suomi', en: 'EN · English' }
-if (import.meta.env.MODE === 'demo') languages.sv = 'SV · Svenska'
+const staffLanguages = { fi: 'FI · Suomi', en: 'EN · English' }
+const languages = { ...staffLanguages, sv: 'SV · Svenska' }
 export const guestLanguage = (code) => (Object.hasOwn(languages, code) ? code : 'fi')
 export const designFor = (lang) => ({ fi: 'glass', en: 'paper', sv: 'hybrid' })[lang]
 export const standardLogo = (lang) =>
@@ -200,10 +200,10 @@ export function Photo({ image, priority = false, alt, children }) {
     </span>
   )
 }
-export function Lang({ lang, setLang, label = 'Kieli / Language' }) {
+export function Lang({ lang, setLang, label = 'Kieli / Language', staff = false }) {
   return (
     <div className="languages" role="group" aria-label={label}>
-      {Object.entries(languages).map(([code, name]) => (
+      {Object.entries(staff ? staffLanguages : languages).map(([code, name]) => (
         <button
           type="button"
           lang={code}
@@ -218,7 +218,7 @@ export function Lang({ lang, setLang, label = 'Kieli / Language' }) {
     </div>
   )
 }
-export function Action({ target, children, button = false, ...props }) {
+export function Action({ target, children, button = false, focusSearch = false, ...props }) {
   const { go, href } = useGuide()
   if (!target) return <div {...props}>{children}</div>
   const internal = /^(page|place|category|topic):/.test(target)
@@ -230,7 +230,7 @@ export function Action({ target, children, button = false, ...props }) {
       onClick={(e) => {
         if (internal && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
           e.preventDefault()
-          go(target)
+          go(target, { focusSearch, result: e.currentTarget.dataset.result })
         }
       }}
     >

@@ -360,7 +360,10 @@ export default function CampusMap() {
   const matches = c.places.filter(
     (p) =>
       (!filter || p.category === filter) &&
-      [p.title.fi, p.title.en, p.number].join(' ').toLowerCase().includes(query.trim().toLowerCase()),
+      [p.title.fi, p.title.en, p.title.sv, p.number]
+        .join(' ')
+        .toLowerCase()
+        .includes(query.trim().toLowerCase()),
   )
   function pick(id) {
     prior.current = id
@@ -368,7 +371,7 @@ export default function CampusMap() {
   }
   const close = () => {
     if (prior.current === poi) history.back()
-    else go('page:map', true)
+    else go('page:map', { replace: true })
   }
   const cats = c.categories
   return (

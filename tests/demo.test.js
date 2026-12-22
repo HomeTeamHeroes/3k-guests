@@ -219,6 +219,99 @@ test('Phone demos support direct links, switching, events, navigation and refres
   assert.deepEqual(errors, [])
 })
 
+test('Service searches, Back and direct entry work on both campuses in all languages', async (t) => {
+  const { page, site, errors } = await phone(t)
+  const field = page.getByRole('searchbox')
+  const result = (id) => page.locator('[data-result="' + id + '"]')
+  const back = page.locator('.page-banner .circle')
+  for (const id of campuses)
+    for (const lang of ['fi', 'en', 'sv']) {
+      const home = site + id + '/?lang=' + lang
+      const here = (p) => site + id + '/' + p + '/?lang=' + lang
+      await page.goto(home)
+      await page.locator('.contents-link').tap()
+      await field.waitFor()
+      assert.ok(await field.evaluate((e) => document.activeElement === e))
+      for (const word of ['wifi', 'Wi-Fi', 'wi fi', 'Wi‑Fi']) {
+        await field.fill(word)
+        await result('wifi').waitFor()
+      }
+      const breakfast = { fi: 'aamiainen', en: 'breakfast', sv: 'frukost' }[lang]
+      await field.fill(breakfast)
+      await result('food').waitFor()
+      if (lang === 'sv') assert.match(await result('food').innerText(), /Frukost · 07/)
+      await result('food').tap()
+      await page.waitForURL(here('dining'))
+      await back.tap()
+      await page.waitForURL(here('services'))
+      assert.equal(await field.inputValue(), breakfast)
+      await page.locator('[data-result="food"]:focus').waitFor()
+      await field.fill({ fi: 'jäsen', en: 'membership', sv: 'medlem' }[lang])
+      await result('club').waitFor()
+      if (lang === 'sv') assert.match(await result('club').getAttribute('href'), /oma-klubi/)
+      await field.fill('parkering')
+      const parking = result('tips/parking')
+      await parking.tap()
+      await page.waitForURL(home + '#tips/parking')
+      await page.goBack()
+      await page.waitForURL(here('services'))
+      assert.equal(await field.inputValue(), 'parkering')
+      await page.locator('[data-result="tips/parking"]:focus').waitFor()
+      if (lang === 'sv') {
+        await field.fill('zzzz')
+        await page.getByText('Inga träffar').waitFor()
+        await page.getByRole('button', { name: 'Rensa sökningen' }).tap()
+        assert.equal(await field.inputValue(), '')
+        await page.getByRole('button', { name: 'Bastu', exact: true }).tap()
+        assert.ok((await page.locator('.guide-result').count()) > 0)
+      }
+      await page.goto(here('arrival'))
+      await back.tap()
+      await page.waitForURL(home)
+    }
+  assert.deepEqual(errors, [])
+})
+
+test('Switching languages retains the selected event and resets the scroll on other pages', async (t) => {
+  const { page, site, errors } = await phone(t)
+  const switchTo = async (lang) => {
+    await page.locator('.languages button[lang="' + lang + '"]').tap()
+    await page.locator('html[lang="' + lang + '"]').waitFor()
+    await page.evaluate(() => document.fonts.ready)
+  }
+  for (const [id, width, height] of [
+    ['pajulahti', 390, 844],
+    ['kisakallio', 320, 640],
+  ]) {
+    await page.setViewportSize({ width, height })
+    const start = site + id + '/?lang=sv'
+    await page.goto(start)
+    await page.getByRole('link', { name: 'Evenemang', exact: true }).tap()
+    const active = id === 'pajulahti' ? 'aqua' : 'conference'
+    const dot = page.locator('#topic-events button[data-slide="' + active + '"]')
+    await dot.tap()
+    await page.locator('#topic-events button[data-slide="' + active + '"][aria-current]').waitFor()
+    for (const lang of ['en', 'fi', 'sv', 'fi']) {
+      await switchTo(lang)
+      const title = await page.locator('#topic-events h2').boundingBox()
+      assert.ok(title.y > 45 && title.y < 150, lang + ' events at ' + title.y)
+      assert.equal(await dot.getAttribute('aria-current'), 'true')
+      const box = await page.locator('#topic-events [data-card="' + active + '"]').boundingBox()
+      assert.ok(box.x >= 0 && box.x < 35, lang + ' selected slide at ' + box.x)
+    }
+    await page.locator('.contents-link').tap()
+    await page.locator('[data-result="food"]').tap()
+    await page.locator('.week-panel').waitFor()
+    await switchTo('sv')
+    const button = await page.getByRole('link', { name: 'Visa menyn', exact: true }).boundingBox()
+    const header = await page.locator('.guest-head').boundingBox()
+    const tabs = await page.locator('.tabs').boundingBox()
+    assert.ok(button.y >= header.height && button.y + button.height <= tabs.y, 'Menu at ' + button.y)
+    assert.equal(await page.locator('.guest-content').evaluate((el) => el.scrollTop), 0)
+  }
+  assert.deepEqual(errors, [])
+})
+
 test('Oma Klubi simulates membership within one tab, with separate campus benefits and no remote actions', async (t) => {
   const { page, site, errors } = await phone(t)
   const button = (name) => page.getByRole('button', { name })
@@ -232,18 +325,33 @@ test('Oma Klubi simulates membership within one tab, with separate campus benefi
     await page.getByText(id === 'pajulahti' ? 'Fatbike i 3 timmar' : 'Padel för två').waitFor()
     await page.locator('.club-pass-button').tap()
     await dialog.getByText('Elin Lind').waitFor()
+    const numberSize = async (el) =>
+      el.locator('.pass-info b').evaluate((b) => parseFloat(getComputedStyle(b).fontSize))
+    assert.ok((await numberSize(dialog)) > (await numberSize(page.locator('.club-pass-button'))))
     await page.keyboard.press('Escape')
+    await page.locator('.club-pass-button:focus').waitFor()
     await page.locator('.club-progress').tap()
     await dialog.getByText('720 €').waitFor()
     await button('Stäng').tap()
+    await page.locator('.club-progress:focus').waitFor()
     await page.locator('.club-booking').tap()
     await dialog.getByText(/fiktiv bokning/).waitFor()
     await button('Stäng').tap()
-    await button(/15 % på en måltid/).tap()
+    const firstOffer = page.locator('.club-list button').first()
+    const secondOffer = page.locator('.club-list button').last()
+    const before = await secondOffer.evaluate((e) => e.offsetTop)
+    await firstOffer.getByText('−15 %').waitFor()
+    await button(/Måltid för en/).tap()
+    await dialog.getByText('15 % på en måltid').waitFor()
     await button('Använd demokupong').tap()
+    await firstOffer.locator('.club-used').waitFor()
+    assert.ok(await firstOffer.evaluate((e) => e === document.activeElement))
+    assert.equal(await secondOffer.evaluate((e) => e.offsetTop), before)
+    await page.keyboard.press('Tab')
+    assert.ok(await secondOffer.evaluate((e) => e === document.activeElement))
     await page.reload()
     await page.getByText('Använd', { exact: true }).waitFor()
-    await button(/15 % på en måltid/).tap()
+    await button(/Måltid för en/).tap()
     await dialog.getByText('Redan använd i demon').waitFor()
     await button('Stäng').tap()
     await button('Logga ut').tap()

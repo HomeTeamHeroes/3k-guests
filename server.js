@@ -9,6 +9,7 @@ import sharp from 'sharp'
 import { seed } from './seed.js'
 import { upgradeArrivalDirections } from './guestbook.js'
 import { published, validate, ready, validEventLinks } from './model.js'
+import { addSwedish } from './scripts/localize.js'
 
 const root = dirname(fileURLToPath(import.meta.url))
 const data = resolve(process.env.DATA_DIR || join(root, 'data'))
@@ -132,6 +133,7 @@ app.get('/api/guide', (req, res) => {
       record.media = record.media.filter((m) => !m.src.startsWith('/images/'))
     result[id] = preview || !showStarterPhotos ? published(record) : record
   }
+  addSwedish(result)
   res.json(result)
 })
 app.get('/api/session', (req, res) =>

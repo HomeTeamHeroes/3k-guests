@@ -1,6 +1,6 @@
 # Kolmen kampuksen vierasopas
 
-A Finnish and English guest guide for Pajulahti and Kisakallio. The public guide and staff CMS run together as a Node.js application. React provides the screens, Express serves the site and API, and SQLite stores staff access, content and revisions. Use Node.js 24 or newer.
+A Finnish, English and Swedish guest guide for Pajulahti and Kisakallio. The public guide and staff CMS run together as a Node.js application. React provides the screens, Express serves the site and API, and SQLite stores staff access, content and revisions. Use Node.js 24 or newer.
 
 ## Read-only phone demo
 
@@ -13,7 +13,7 @@ A Finnish and English guest guide for Pajulahti and Kisakallio. The public guide
 
 Use the language buttons to compare designs on the same page. The Swedish demo uses lake blue for Pajulahti and forest green for Kisakallio. It combines a glass arrival panel, a separate bottom bar, event date badges and an expandable weekly schedule. The FI badge on Swedish event buttons indicates a Finnish destination. The [photo list](scripts/sv-photos.json) records the sources of the extra images used in Swedish.
 
-Swedish is specific to the read-only demo. Its [translation file](scripts/sv.json) uses the English sample text as keys. When you change the sample copy, add the corresponding translation before building. The build checks for missing text, formats times and retains shared names and contact details. The staff app still edits Finnish and English.
+The guest language selector includes FI, EN and SV on GitHub Pages, the Node server and draft previews. The [Swedish dictionary](scripts/sv.json) uses the English sample text as keys. The demo build checks for missing translations. The staff app still edits Finnish and English. New copy on the server falls back to English, then Finnish, until a Swedish translation is added to the dictionary.
 
 The public demo uses the repository’s sample content and bundled photos. Times and upcoming cards follow the Helsinki calendar. The Services shortcut replaces the map. The demo has no staff screens, map pages, API, database or uploads. External links, calls and email links still go to their real destinations. This is a design preview. Confirm schedules and photo reuse before using it as a production guest guide.
 
@@ -41,18 +41,18 @@ On first start the server creates `data/guide.sqlite`, `data/uploads/` and a pri
 
 ## Guestbook
 
-Each campus home page opens with a welcome photo, check-in and checkout, reception, Wi-Fi and dining. Guests can swipe through cards, use the arrows and dots or press the left and right arrow keys on a carousel. **Oppaan sisältö / Guide contents** searches the directory and its linked cards in both languages. A search result can open a specific card, such as [public swimming at Pajulahti](http://127.0.0.1:4173/pajulahti#activities/swim). Map links still open the interactive map directly.
+Each campus home page opens with a welcome photo, check-in and checkout, reception, Wi-Fi and dining. Guests can swipe through cards, use the arrows and dots or press the left and right arrow keys on a carousel. The header search finds services, cards, linked pages and meal times in all three languages. Use Back to return to the same search. Switching languages keeps the current reading position and selected card. A search result can open a specific card, such as [public swimming at Pajulahti](http://127.0.0.1:4173/pajulahti#activities/swim). Map links still open the interactive map directly.
 
 The four shortcuts for address, weather, contact and the campus website stay at the bottom on phones and larger screens. On **Saapuminen / Getting here**, the banner above parking opens Google Maps with the campus address as the destination. This external link also works in the Pages demo, which still omits the interactive campus maps. Weather, menus, tickets, timetables, surveys and reporting forms open external services. Some linked services are available only in Finnish.
 
-### Comparing the two designs
+### Comparing the three designs
 
-The existing language control selects both the copy and the visual design. FI uses option 2 with translucent controls. EN uses option 1 with a white header and an elevated stay card. The same mapping applies to both campuses, map details and the staff interface. The mapping lives in `designFor` in `src/common.jsx`. Both versions read the same editable campus records.
+The language control selects both the copy and the visual design. FI uses translucent controls. EN uses a white header and an elevated stay card. SV combines glass over photography with solid panels, campus colours and a separate bottom bar. The mapping lives in `designFor` in `src/common.jsx`. All three versions read the same editable campus records.
 
-| Campus | Finnish glass layout | English white layout |
-| --- | --- | --- |
-| Pajulahti | [Home](http://127.0.0.1:4173/pajulahti?lang=fi) · [Map](http://127.0.0.1:4173/pajulahti/map?lang=fi) | [Home](http://127.0.0.1:4173/pajulahti?lang=en) · [Map](http://127.0.0.1:4173/pajulahti/map?lang=en) |
-| Kisakallio | [Home](http://127.0.0.1:4173/kisakallio?lang=fi) · [Map](http://127.0.0.1:4173/kisakallio/map?lang=fi) | [Home](http://127.0.0.1:4173/kisakallio?lang=en) · [Map](http://127.0.0.1:4173/kisakallio/map?lang=en) |
+| Campus | Finnish glass layout | English white layout | Swedish hybrid layout |
+| --- | --- | --- | --- |
+| Pajulahti | [Home](http://127.0.0.1:4173/pajulahti?lang=fi) · [Map](http://127.0.0.1:4173/pajulahti/map?lang=fi) | [Home](http://127.0.0.1:4173/pajulahti?lang=en) · [Map](http://127.0.0.1:4173/pajulahti/map?lang=en) | [Home](http://127.0.0.1:4173/pajulahti?lang=sv) |
+| Kisakallio | [Home](http://127.0.0.1:4173/kisakallio?lang=fi) · [Map](http://127.0.0.1:4173/kisakallio/map?lang=fi) | [Home](http://127.0.0.1:4173/kisakallio?lang=en) · [Map](http://127.0.0.1:4173/kisakallio/map?lang=en) | [Home](http://127.0.0.1:4173/kisakallio?lang=sv) |
 
 ## Staff workflow
 
