@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useRef, useState } from 'react'
+import React, { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { Action, Photo, Icon, useGuide } from './common'
 import {
   dayHighlight,
@@ -11,6 +11,7 @@ import {
   weeklyHours,
 } from './guestDay'
 import { storyPhotos } from './storyPhotos'
+import { cardAnswer } from './guideSearch'
 import './guestbook.css'
 
 function Backdrop({ id, priority = false }) {
@@ -511,6 +512,19 @@ function eventDate(body, lang) {
   }
 }
 
+function FinnishDestination({ target }) {
+  const { lang } = useGuide()
+  if (lang === 'fi' || !target.includes('/fi/')) return null
+  return (
+    <>
+      <span className="link-language" aria-hidden="true">
+        FI
+      </span>
+      <span className="sr-only">{lang === 'en' ? 'in Finnish' : 'på finska'}</span>
+    </>
+  )
+}
+
 function Story({ item, image, event }) {
   const { t, u, design, lang, date: today } = useGuide()
   const daily = item.times?.length ? t(timeOnDay(item, today)) : ''
@@ -563,29 +577,111 @@ function Story({ item, image, event }) {
         <Action className="story-link" target={item.target}>
           {t(item.cta) || u('more')}
           {hybridEvent && <span className="sr-only"> · {t(item.title)}</span>}
-          {hybridEvent && lang !== 'fi' && item.target.includes('/fi/') && (
-            <>
-              <span className="link-language" aria-hidden="true">
-                FI
-              </span>
-              <span className="sr-only">{lang === 'en' ? 'in Finnish' : 'på finska'}</span>
-            </>
-          )}
+          {hybridEvent && <FinnishDestination target={item.target} />}
           <Icon size={16} name={item.target.startsWith('http') ? 'ArrowUpRight' : 'ArrowRight'} />
         </Action>
       )}
     </article>
   )
 }
+
+function StoryList({ section, items, images, close, select }) {
+  const { date, lang, t, u } = useGuide()
+  const dialog = useRef(null)
+  const events = section.id === 'events'
+  useLayoutEffect(() => {
+    const sheet = dialog.current
+    sheet.showModal()
+    // Back can change the home page topic without unmounting its carousels.
+    window.addEventListener('popstate', close)
+    return () => {
+      window.removeEventListener('popstate', close)
+      sheet.close()
+    }
+  }, [close])
+  return (
+    <dialog
+      className={events ? 'story-list event-list' : 'story-list'}
+      ref={dialog}
+      aria-label={t(section.title)}
+      onCancel={close}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) close()
+      }}
+    >
+      <header>
+        <h2>{t(section.title)}</h2>
+        <button type="button" className="circle" aria-label={u('close')} onClick={close}>
+          <Icon name="X" />
+        </button>
+      </header>
+      <ul>
+        {items.map((item, index) => {
+          const image = images.get(item.id)
+          const body = t(item.body)
+          const badge = events && eventDate(body, lang)
+          const detail = events ? body.slice(badge?.prefix.length || 0) : cardAnswer(item, date, t)
+          const external = events && item.target?.startsWith('http')
+          const content = (
+            <>
+              {badge ? (
+                <span className="event-date" aria-hidden="true">
+                  <strong>{badge.days}</strong>
+                  {badge.month} {badge.year}
+                </span>
+              ) : !events && image ? (
+                <Photo image={image} alt="" />
+              ) : (
+                <span className="list-icon">
+                  <Icon name={item.icon || 'CalendarDays'} />
+                </span>
+              )}
+              <span>
+                <b>{t(item.title)}</b>
+                {badge && <span className="sr-only">{badge.prefix}</span>}
+                {detail && <small>{detail}</small>}
+              </span>
+              <span className="list-direction">
+                {external && <FinnishDestination target={item.target} />}
+                <Icon name={external ? 'ArrowUpRight' : 'ChevronRight'} size={18} />
+              </span>
+            </>
+          )
+          return (
+            <li key={item.id}>
+              {external ? (
+                <Action target={item.target}>{content}</Action>
+              ) : (
+                <button type="button" onClick={() => select(index)}>
+                  {content}
+                </button>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+    </dialog>
+  )
+}
+
 export function Stories({ s, selectedCard }) {
   const { t, u, date, lang, scope, c, design } = useGuide()
   const items = onDate(s.items, date)
   const images = storyPhotos(scope, c, s, items)
   const rail = useRef(null)
+  const [listOpen, setListOpen] = useState(false)
+  const closeList = useCallback(() => setListOpen(false), [])
   const [index, setIndex] = useState(0)
   const current = useRef(0)
   const cardIndex = items.findIndex((i) => i.id === selectedCard)
   const slider = items.length > 1 && s.layout === 'carousel'
+  const hasList = slider && (s.id === 'activities' || s.id === 'events')
+  function selectCard(i) {
+    setListOpen(false)
+    move(i, 'instant')
+    rail.current.closest('.stories').scrollIntoView({ block: 'start' })
+    requestAnimationFrame(() => rail.current?.focus({ preventScroll: true }))
+  }
   function position(i) {
     const track = rail.current
     return track.children[i].offsetLeft - track.children[0].offsetLeft
@@ -631,13 +727,25 @@ export function Stories({ s, selectedCard }) {
   if (!items.length) return null
   return (
     <section className={'stories ' + s.layout + (slider ? ' sliding' : '')} aria-label={t(s.title)}>
-      <div className="stories-title">
+      <div className={'stories-title' + (hasList ? ' with-list' : '')}>
+        <h2>{t(s.title)}</h2>
+        {hasList && (
+          <button
+            type="button"
+            className="show-stories"
+            aria-haspopup="dialog"
+            onClick={() => setListOpen(true)}
+          >
+            <Icon name="List" size={18} />
+            {t({ fi: 'Näytä kaikki', en: 'Show all', sv: 'Visa alla' })}
+            <span className="sr-only"> · {t(s.title)}</span>
+          </button>
+        )}
         {slider && (
           <button aria-label={u('previousCard') + ' · ' + t(s.title)} onClick={() => move(index - 1)}>
             <Icon name="ChevronLeft" />
           </button>
         )}
-        <h2>{t(s.title)}</h2>
         {slider && design === 'hybrid' && (
           <span className="story-count" aria-live="polite" aria-atomic="true">
             {index + 1} / {items.length}
@@ -649,6 +757,9 @@ export function Stories({ s, selectedCard }) {
           </button>
         )}
       </div>
+      {hasList && listOpen && (
+        <StoryList section={s} items={items} images={images} close={closeList} select={selectCard} />
+      )}
       {t(s.body) && <p>{t(s.body)}</p>}
       {slider && (
         <div className="story-dots">

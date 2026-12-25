@@ -42,7 +42,7 @@ const keywords = {
 
 // Use the card itself, including staff edits and holiday overrides. Avoid breaking
 // a time like 15.30 or the date at the start of an event description.
-function cardAnswer(card, date, t) {
+export function cardAnswer(card, date, t) {
   const schedule = card.times?.length && t(timeOnDay(card, date))
   if (schedule) return t({ fi: 'Tänään', en: 'Today', sv: 'I dag' }) + ' · ' + schedule
   const body = t(card.body).trim()

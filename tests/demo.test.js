@@ -500,6 +500,92 @@ test('Service searches, Back and direct entry work on both campuses in all langu
   assert.deepEqual(errors, [])
 })
 
+test('Show all lists match the visible carousels, open activities and keep official event links', async (t) => {
+  const { page, site, errors } = await phone(t)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const dialog = page.getByRole('dialog')
+  const rows = dialog.getByRole('listitem')
+  for (const id of campuses) {
+    for (const [lang, label] of Object.entries({ fi: 'Näytä kaikki', en: 'Show all', sv: 'Visa alla' })) {
+      const home = site + id + '/?lang=' + lang
+      await page.setViewportSize(lang === 'sv' ? { width: 320, height: 568 } : { width: 390, height: 844 })
+      const capture = async (name) => {
+        if (!process.env.CAPTURE) return
+        mkdirSync('tmp', { recursive: true })
+        await page.screenshot({
+          path: 'tmp/' + id + '-' + lang + '-' + name + '.png',
+          animations: 'disabled',
+        })
+      }
+      for (const topic of ['activities', 'events']) {
+        await page.goto(home + '#' + topic)
+        const section = page.locator('#topic-' + topic)
+        const show = section.getByRole('button', { name: new RegExp('^' + label) })
+        await show.waitFor()
+        await page.evaluate(() => document.fonts.ready)
+        assert.equal(await page.locator('.show-stories').count(), 2)
+        await capture(topic + '-carousel')
+        await show.tap()
+        await dialog.waitFor()
+        assert.deepEqual(
+          await rows.locator('b').allTextContents(),
+          await section.locator('article h3').allTextContents(),
+        )
+        assert.ok(
+          await dialog.evaluate(
+            (el) => el.scrollWidth <= el.clientWidth && el.querySelector('ul').scrollWidth <= el.clientWidth,
+          ),
+        )
+        await capture(topic + '-list')
+        if (topic === 'activities') {
+          assert.match(
+            await rows
+              .locator('small')
+              .allTextContents()
+              .then((a) => a.join(' ')),
+            /07[.:]00|7\.00/,
+          )
+          await rows.last().getByRole('button').tap()
+          await dialog.waitFor({ state: 'hidden' })
+          const last = section.locator('.story-dots button').last()
+          await section.locator('.story-dots button:last-child[aria-current]').waitFor()
+          assert.ok((await section.locator('article').last().boundingBox()).x < 36)
+          await show.tap()
+          await dialog.getByRole('button', { name: guide.shared.ui.close[lang], exact: true }).tap()
+          assert.equal(await last.getAttribute('aria-current'), 'true')
+          await section.locator('.story-rail').press('ArrowRight')
+          await section.locator('.story-dots button:first-child[aria-current]').waitFor()
+        } else {
+          const urls = (locator) => locator.evaluateAll((links) => links.map((a) => a.href))
+          assert.deepEqual(await urls(dialog.locator('a')), await urls(section.locator('article a')))
+          assert.equal(await dialog.locator('.link-language').count(), lang === 'fi' ? 0 : await rows.count())
+          assert.equal(await dialog.locator('.event-date').count(), (await rows.count()) - 1)
+          await page.keyboard.press('Escape')
+          await dialog.waitFor({ state: 'hidden' })
+          assert.ok(await show.evaluate((el) => document.activeElement === el))
+        }
+      }
+    }
+  }
+  await page.goto(site + 'kisakallio/?lang=fi')
+  await page.locator('a[href$="#events"]').first().tap()
+  await page.locator('#topic-events .show-stories').tap()
+  await dialog.waitFor()
+  await page.goBack()
+  await dialog.waitFor({ state: 'hidden' })
+  await page.clock.setFixedTime(new Date('2027-01-03T09:00:00Z'))
+  await page.goto(site + 'pajulahti/?lang=fi#events')
+  await page.locator('#topic-events .show-stories').tap()
+  await dialog.waitFor()
+  assert.equal(await rows.count(), 4)
+  await page.keyboard.press('Escape')
+  await page.clock.setFixedTime(new Date('2027-04-04T09:00:00Z'))
+  await page.goto(site + 'kisakallio/?lang=en#events')
+  await page.locator('#topic-events article').waitFor()
+  assert.equal(await page.locator('#topic-events .show-stories').count(), 0)
+  assert.deepEqual(errors, [])
+})
+
 test('Switching languages retains the selected event and resets the scroll on other pages', async (t) => {
   const { page, site, errors } = await phone(t)
   const switchTo = async (lang) => {

@@ -189,6 +189,20 @@ test('QR link, search and language change preserve a selected place and prior ma
   await link(p, 'Open map').waitFor()
   await p.close()
 })
+test('Activity and event lists pass accessibility checks on both campuses', async () => {
+  const p = await session(390, 844)
+  await p.clock.setFixedTime(new Date('2026-12-21T09:00:00Z'))
+  for (const id of ['pajulahti', 'kisakallio']) {
+    await p.goto('/' + id + '?lang=fi')
+    for (const topic of ['activities', 'events']) {
+      await p.locator('#topic-' + topic + ' .show-stories').click()
+      await p.getByRole('dialog').waitFor()
+      await audit(p)
+      await p.keyboard.press('Escape')
+    }
+  }
+  await p.close()
+})
 test('Event cards link to individual event pages in Finnish and English', async () => {
   const p = await session(390, 844)
   await p.clock.setFixedTime(new Date('2026-12-21T09:00:00Z'))

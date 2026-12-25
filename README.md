@@ -58,6 +58,8 @@ Each campus home page opens with a welcome photo, check-in and checkout, recepti
 
 The bottom bar has four shortcuts in order — Getting here, Contact, Club and Website. Membership opens the campus membership section on the Node server and the Oma Klubi dashboard in the Pages demo. **Saapuminen / Getting here** and the **Arrival and parking** tile in Services open the same directions, parking and reception information. The banner opens Google Maps with the campus address as the destination. This external link also works in the Pages demo, which still omits the interactive campus maps. Menus, tickets, timetables, surveys and reporting forms open external services. Some linked services are available only in Finnish.
 
+When the activities or events carousel has more than one card, **Näytä kaikki / Show all / Visa alla** opens a list of the same cards. Choose an activity to jump to its card or an event to open its official page. Closing the list without choosing keeps the current card in view.
+
 ### Shared guest design
 
 The language selector changes the guest copy and local formatting. The guest theme is set in `src/common.jsx` and its shared colour palette in `src/hybrid.css`. The [design archive](design-archive/README.md) includes the previous Finnish glass design, English white design and the former green Kisakallio theme, with a mobile preview and instructions for reuse.
