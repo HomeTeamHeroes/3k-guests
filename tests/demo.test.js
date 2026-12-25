@@ -43,6 +43,51 @@ test('The demo artifact contains only read-only guest screens and public assets'
   }
 })
 
+test('Campus photos agree across entry points and preserve dining and booking images', () => {
+  for (const id of campuses) {
+    const campus = guide[id]
+    const pajulahti = id === 'pajulahti'
+    const page = (key) => campus.pages.find((p) => p.id === key)
+    const rows = (p, key) => page(p).sections.find((s) => s.id === key).items
+    const card = (section, key) => rows('home', section).find((i) => i.id === key)
+    const service = (key) => rows('services', 'all').find((i) => i.id === key)
+    const media = (key) => campus.media.find((m) => m.id === key)
+    for (const p of campus.pages) {
+      for (const s of p.sections) {
+        for (const item of s.items) {
+          if (item.photo || item.backdrop) assert.ok(media(item.photo || item.backdrop), item.id)
+        }
+      }
+    }
+    for (const [link, target] of [
+      ['wifi', 'wifi'],
+      ['arrive', 'arrival'],
+    ]) {
+      const contact = rows('help', 'guide').find((i) => i.id === link)
+      assert.equal(contact.photo, service(link).photo)
+      assert.equal(contact.photo, page(target).photo)
+    }
+    assert.equal(card('tips', 'wifi').photo, 'wifi')
+    assert.equal(card('club', 'join').photo, service('club').photo)
+    assert.notEqual(service('feedback').photo, service('club').photo)
+    const room = media(pajulahti ? '45' : '35')
+    const tile = media(service('rooms').photo)
+    assert.equal(tile.src, room.src)
+    assert.ok(tile.y > room.y)
+    assert.equal(room.y, 0.5)
+    const food = pajulahti ? 'meal' : 'buffet'
+    assert.equal(page('dining').photo, food)
+    assert.equal(service('food').photo, food)
+    for (const row of rows('home', 'today').filter((i) => i.times)) {
+      assert.equal(row.photo, !pajulahti && row.id === 'cafe' ? 'coffee' : food)
+    }
+    for (const key of [food, 'coffee', 'guests']) {
+      const { x, y, zoom } = media(key)
+      assert.deepEqual([x, y, zoom], [0.5, 0.5, 1])
+    }
+  }
+})
+
 async function phone(t) {
   const app = express()
   app.use(base, express.static('dist-demo'))
@@ -538,6 +583,12 @@ test('Show all lists match the visible carousels, open activities and keep offic
         )
         await capture(topic + '-list')
         if (topic === 'activities') {
+          const activities = guide[id].pages.find((p) => p.id === 'home').sections.find((s) => s.id === topic)
+          const gym = activities.items.find((i) => i.id === 'gym')
+          await section.locator('[data-card="gym"] .story-symbol svg').waitFor({ state: 'attached' })
+          const gymRow = rows.filter({ hasText: gym.title[lang] })
+          assert.equal(await gymRow.locator('.list-icon').count(), 1)
+          assert.equal(await gymRow.locator('img').count(), 0)
           assert.match(
             await rows
               .locator('small')

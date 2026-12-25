@@ -17,7 +17,7 @@ const defaults = {
 // Do not persist inferred choices, so removing the last photo restores text cards.
 export function storyPhotos(scope, campus, section, cards) {
   const media = new Map(campus.media.filter((m) => !m.hidden).map((m) => [m.id, m]))
-  const images = new Map(cards.map((card) => [card.id, media.get(card.photo)]))
+  const images = new Map(cards.map((card) => [card.id, media.get(card.photo || card.backdrop)]))
   if (section.layout !== 'carousel') return images
   const first = cards.find((card) => images.get(card.id))
   if (!first) return images

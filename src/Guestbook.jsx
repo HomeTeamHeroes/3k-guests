@@ -545,11 +545,16 @@ function Story({ item, image, event }) {
       {image ? (
         <Photo image={image} alt="">
           {badge}
+          {item.backdrop && (
+            <span className="story-symbol">
+              <Icon name={item.icon} size={44} strokeWidth={1.6} />
+            </span>
+          )}
         </Photo>
       ) : (
         badge
       )}
-      {!date && (
+      {!date && !(image && item.backdrop) && (
         <span className="story-icon">
           <Icon name={item.icon} size={25} />
         </span>
@@ -629,7 +634,7 @@ function StoryList({ section, items, images, close, select }) {
                   <strong>{badge.days}</strong>
                   {badge.month} {badge.year}
                 </span>
-              ) : !events && image ? (
+              ) : !events && image && !item.backdrop ? (
                 <Photo image={image} alt="" />
               ) : (
                 <span className="list-icon">
