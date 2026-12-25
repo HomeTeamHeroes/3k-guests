@@ -163,7 +163,7 @@ function Header() {
             target="page:services"
             focusSearch
             className="contents-link"
-            aria-label={u('guideMenu') || t(directory.title)}
+            aria-label={u('guideSearch') || u('guideMenu') || t(directory.title)}
           >
             <Icon name="Search" size={24} />
           </Action>

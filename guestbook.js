@@ -494,6 +494,18 @@ function rooms(p) {
 }
 
 const directionsTitle = () => t('Reittiohjeet Google Mapsissa', 'Directions in Google Maps')
+const arrivalTitle = () => t('Saapuminen', 'Getting here')
+const parkingTitle = () => t('Saapuminen ja pysäköinti', 'Arrival and parking')
+const parkingInfo = (p) =>
+  p
+    ? t(
+        'Pysäköinti on maksutonta. Seuraa P-opasteita päärakennuksen viereen ja tarkista paikkakohtaiset rajoitukset. Vastaanotto on päärakennuksessa.',
+        'Parking is free. Follow the P signs by the main building and check local restrictions. Reception is inside the main building.',
+      )
+    : t(
+        'Pysäköinti on maksutonta. Seuraa P-opasteita ja tarkista paikkakohtaiset rajoitukset. Vastaanotto on päärakennuksessa Ravintola Sportin vieressä.',
+        'Parking is free. Follow the P signs and check local restrictions. Reception is in the main building next to Restaurant Sport.',
+      )
 const membershipTab = () => nav('club', t('Klubi', 'Club'), 'Star', 'topic:club')
 
 // Upgrade the original bar on read, without rewriting stored drafts or history.
@@ -503,6 +515,26 @@ export function upgradeGuestbook(guide) {
   const campus = guide.name?.fi
   if (['Pajulahti', 'Kisakallio'].includes(campus)) {
     const home = guide.pages?.find((page) => page.id === 'home')
+    const tab = guide.menu?.find((i) => i.id === 'arrival' && i.target === 'page:arrival')
+    if (tab?.title.fi === 'Osoite' && tab.title.en === 'Address') tab.title = arrivalTitle()
+    const tile = guide.pages
+      ?.find((page) => page.id === 'services')
+      ?.sections.find((s) => s.layout === 'directory')
+      ?.items.find((i) => i.id === 'arrive' && i.target === 'page:arrival')
+    if (tile?.title.fi === 'Saapuminen' && tile.title.en === 'Getting here') tile.title = parkingTitle()
+    const arrival = guide.pages?.find((page) => page.id === 'arrival')
+    for (const section of [
+      home?.sections.find((s) => s.id === 'tips'),
+      arrival?.sections.find((s) => s.id === 'arrive'),
+    ]) {
+      const row = section?.items.find((i) => i.id === 'parking')
+      if (
+        row?.body?.fi ===
+          'Kampuksella pysäköinti on maksutonta. Seuraa P-opasteita ja tarkista paikkakohtaiset rajoitukset.' &&
+        row.body.en === 'Parking on campus is free. Follow the P signs and check local restrictions.'
+      )
+        row.body = parkingInfo(campus === 'Pajulahti')
+    }
     for (const factory of [activities, events]) {
       const defaults = factory(campus === 'Pajulahti')
       const section = home?.sections.find((s) => s.id === defaults.id)
@@ -722,10 +754,7 @@ export function guestbook(guide, id) {
     item(
       'parking',
       t('Maksuton pysäköinti', 'Free parking'),
-      t(
-        'Kampuksella pysäköinti on maksutonta. Seuraa P-opasteita ja tarkista paikkakohtaiset rajoitukset.',
-        'Parking on campus is free. Follow the P signs and check local restrictions.',
-      ),
+      parkingInfo(p),
       'ParkingCircle',
       p ? 22 : 21,
       'place:parking',
@@ -875,7 +904,7 @@ export function guestbook(guide, id) {
   const services = find('services')
   const cards = services.sections[0].items
   services.sections[0].items = [
-    ...cards,
+    ...cards.map((card) => (card.id === 'arrive' ? { ...card, title: parkingTitle() } : card)),
     ...home.sections
       .filter((s) => ['carousel', 'features'].includes(s.layout))
       .map((s) =>
@@ -943,7 +972,7 @@ export function guestbook(guide, id) {
     ),
   )
   guide.menu = [
-    nav('arrival', t('Osoite', 'Address'), 'MapPin', 'page:arrival'),
+    nav('arrival', arrivalTitle(), 'MapPin', 'page:arrival'),
     nav('help', t('Ota yhteyttä', 'Contact'), 'Phone', 'page:help'),
     membershipTab(),
     nav('website', t('Verkkosivu', 'Website'), 'Globe', site + '/kampukset/' + id),

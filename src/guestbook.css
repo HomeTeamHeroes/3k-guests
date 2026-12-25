@@ -539,7 +539,7 @@
 }
 .day-details:not([open]) .hide-day,
 .day-details[open] .show-day,
-.dining-panel:has(.day-details[open]) .day-next {
+.dining-panel:has(.day-details[open]) :is(.day-next, .day-highlight, .meal-preview) {
   display: none;
 }
 .day-details {
@@ -574,7 +574,8 @@
   border: 1px solid var(--line);
   overflow: clip;
 }
-.day-list a {
+.day-list a,
+.day-highlight {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
@@ -586,23 +587,33 @@
 .day-list a + a {
   border-top: 1px solid var(--line);
 }
-.day-list b,
-.day-list small {
+:is(.day-list, .day-highlight) :is(b, small) {
   display: block;
   line-height: 1.3;
   overflow-wrap: anywhere;
 }
-.day-list b {
+:is(.day-list, .day-highlight) b {
   color: var(--ink);
   font-weight: 600;
   font-size: 17px;
 }
-.day-list small {
+:is(.day-list, .day-highlight) small {
   font-size: 15px;
   color: var(--tone);
   font-weight: 500;
   margin-top: 3px;
   font-variant-numeric: tabular-nums;
+}
+.day-highlight {
+  margin-top: 7px;
+  padding: 10px 12px;
+  gap: 10px;
+  background: var(--wash);
+  border-radius: 15px;
+}
+.day-highlight small {
+  margin-top: 1px;
+  color: var(--deep);
 }
 .activity-time {
   font-weight: 600;

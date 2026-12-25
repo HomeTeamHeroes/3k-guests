@@ -1,6 +1,15 @@
 import React, { useLayoutEffect, useRef, useState } from 'react'
 import { Action, Photo, Icon, useGuide } from './common'
-import { dayPlan, guestLocale, onDate, timeOnDay, weekFrom } from './guestDay'
+import {
+  dayHighlight,
+  dayPlan,
+  guestLocale,
+  helsinkiClock,
+  onDate,
+  timeOnDay,
+  weekFrom,
+  weeklyHours,
+} from './guestDay'
 import { storyPhotos } from './storyPhotos'
 import './guestbook.css'
 
@@ -140,12 +149,7 @@ function Welcome({ page, stay }) {
 // Only promote a service whose closing time is known. Free text and closures
 // remain in the full schedule, as do staff-entered exceptions.
 const mealRange = /^(\d{1,2})[.:](\d{2})\s*[–-]\s*(\d{1,2})[.:](\d{2})$/
-function mealForNow(times, date, now, t) {
-  const clock = new Intl.DateTimeFormat('sv-SE', {
-    timeZone: 'Europe/Helsinki',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(now)
+function mealForNow(times, date, clock, t) {
   const available = []
   for (const row of times) {
     const range = t(timeOnDay(row, date)).match(mealRange)
@@ -245,9 +249,10 @@ function Notice({ item }) {
   )
 }
 
-function DayAgenda({ source, schedule, buttons, extra, defaultOpen }) {
-  const { c, date, t } = useGuide()
-  const { activities, events, reception } = dayPlan(c, date, t)
+function DayAgenda({ source, schedule, buttons, extra, defaultOpen, plan, clock }) {
+  const { date, t } = useGuide()
+  const { activities, events, reception } = plan
+  const highlight = dayHighlight(plan, date, clock, t)
   const [initiallyOpen] = useState(() => history.state?.position?.dayOpen ?? defaultOpen)
   const hasDay = Boolean(schedule || activities.length || events.length || reception)
   function revealDay(e) {
@@ -276,22 +281,33 @@ function DayAgenda({ source, schedule, buttons, extra, defaultOpen }) {
   ]
   return (
     <>
-      {extra && (
-        <Action className="day-next" target={extra.meal.target}>
-          <Icon name={extra.meal.icon} size={17} />
+      {highlight ? (
+        <Action className="day-highlight" target={'topic:' + highlight.topic + '/' + highlight.card.id}>
+          <Icon name={highlight.card.icon || 'CalendarDays'} size={21} />
           <span>
-            {extra.open
-              ? t(extra.meal.title)
-              : t(
-                  extra.later
-                    ? { fi: 'Myöhemmin', en: 'Later', sv: 'Senare' }
-                    : { fi: 'Seuraavaksi', en: 'Next', sv: 'Nästa' },
-                ) +
-                ' · ' +
-                t(extra.meal.title)}
+            <b>{t(highlight.card.title)}</b>
+            {highlight.detail && <small>{highlight.detail}</small>}
           </span>
-          <b>{t(timeOnDay(extra.meal, date))}</b>
+          <Icon name="ChevronRight" size={17} />
         </Action>
+      ) : (
+        extra && (
+          <Action className="day-next" target={extra.meal.target}>
+            <Icon name={extra.meal.icon} size={17} />
+            <span>
+              {extra.open
+                ? t(extra.meal.title)
+                : t(
+                    extra.later
+                      ? { fi: 'Myöhemmin', en: 'Later', sv: 'Senare' }
+                      : { fi: 'Seuraavaksi', en: 'Next', sv: 'Nästa' },
+                  ) +
+                  ' · ' +
+                  t(extra.meal.title)}
+            </span>
+            <b>{t(timeOnDay(extra.meal, date))}</b>
+          </Action>
+        )
       )}
       <div className="dining-actions">
         {hasDay && (
@@ -359,17 +375,18 @@ export function Dining({ s }) {
   const times = items.filter((i) => i.format !== 'button' && i.times?.length)
   const notices = items.filter((i) => !i.times?.length && i.format !== 'button')
   const hybrid = design === 'hybrid'
-  const day = new Intl.DateTimeFormat(guestLocale(lang), {
+  const dayFormat = new Intl.DateTimeFormat(guestLocale(lang), {
     weekday: 'short',
     day: 'numeric',
     month: lang === 'fi' ? 'numeric' : 'short',
     timeZone: 'UTC',
-  }).format(new Date(date + 'T12:00Z'))
+  })
+  const day = dayFormat.format(new Date(date + 'T12:00Z'))
   const buttons = items.filter((i) => i.format === 'button')
-  const week = weekFrom(date, lang)
-  const { meal, open, extra } = mealForNow(times, date, now, t)
+  const plan = dayPlan(c, date, t)
+  const clock = helsinkiClock(now)
+  const { meal, open, extra } = mealForNow(times, date, clock, t)
   const tomorrow = hybrid && !meal ? nextOpening(source, date, t) : undefined
-  const WeekPanel = hybrid ? 'details' : 'div'
   const schedule = (
     <div className="dining-list">
       {times.map((i) => (
@@ -412,6 +429,8 @@ export function Dining({ s }) {
           <>
             {times.length > 0 && <MealPreview meal={meal} source={source} tomorrow={tomorrow} open={open} />}
             <DayAgenda
+              plan={plan}
+              clock={clock}
               source={source}
               schedule={times.length ? schedule : null}
               buttons={buttons}
@@ -422,41 +441,56 @@ export function Dining({ s }) {
         )}
       </div>
       {expanded && hybrid && <Buttons items={buttons} />}
-      {expanded && (
-        <WeekPanel className="week-panel">
-          {hybrid ? (
-            <summary>
-              {u('week')}
-              <Icon name="ChevronDown" size={18} />
-            </summary>
-          ) : (
-            <h3>{u('week')}</h3>
-          )}
-          {times.map((i) => {
-            const groups = []
-            for (const d of week) {
-              const value = t(timeOnDay(i, d.date))
-              const last = groups.at(-1)
-              if (last?.value === value) last.last = d.label
-              else groups.push({ first: d.label, value })
-            }
-            return (
-              <div key={i.id}>
-                <b>{t(i.title)}</b>
-                <div>
-                  {groups.map((g) => (
-                    <span key={g.first}>
-                      {g.first}
-                      {g.last ? '–' + g.last : ''} <strong>{g.value}</strong>
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )
+      {expanded && <WeeklyDining times={times} dayFormat={dayFormat} />}
+      {expanded && plan.reception?.target?.startsWith('tel:') && (
+        <Action className="dining-help" target={plan.reception.target}>
+          <Icon name="Phone" size={18} />
+          {t({
+            fi: 'Kysy ruokailusta vastaanotosta',
+            en: 'Ask reception about meals',
+            sv: 'Fråga receptionen om måltider',
           })}
-        </WeekPanel>
+        </Action>
       )}
     </section>
+  )
+}
+
+function WeeklyDining({ times, dayFormat }) {
+  const { date, lang, t, u, design } = useGuide()
+  const week = weekFrom(date, lang)
+  const range = new Intl.DateTimeFormat(guestLocale(lang), {
+    day: 'numeric',
+    month: lang === 'fi' ? 'numeric' : 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).formatRange(new Date(week[0].date), new Date(week[6].date))
+  const hybrid = design === 'hybrid'
+  const Panel = hybrid ? 'details' : 'div'
+  const Heading = hybrid ? 'summary' : 'h3'
+  return (
+    <Panel className="week-panel">
+      <Heading>
+        <span>
+          {u('week')}
+          <small>{range}</small>
+        </span>
+        {hybrid && <Icon name="ChevronDown" size={18} />}
+      </Heading>
+      {times.map((row) => (
+        <div key={row.id}>
+          <b>{t(row.title)}</b>
+          <div>
+            {weeklyHours(row, week, t).map((g) => (
+              <span key={g.date} className={g.exception ? 'week-exception' : undefined}>
+                {g.exception ? <time dateTime={g.date}>{dayFormat.format(new Date(g.date))}</time> : g.first}
+                {g.last ? '–' + g.last : ''} <strong>{g.value}</strong>
+              </span>
+            ))}
+          </div>
+        </div>
+      ))}
+    </Panel>
   )
 }
 

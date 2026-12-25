@@ -8,6 +8,27 @@ function fold(text) {
     .replace(/[^\p{L}\p{N}]/gu, '')
 }
 
+// Match the whole folded query so short aliases like "sali" do not alter longer words.
+const aliases = new Map(
+  [
+    [
+      'pysäköinti',
+      'parkki',
+      'parkkipaikka',
+      'pysäköintialue',
+      'car park',
+      'parking lot',
+      'parkera',
+      'p-plats',
+      'parkeringsplats',
+    ],
+    ['aamiainen', 'aamupala', 'aamupalan', 'breakfast time', 'breakfast hours', 'frukosttid', 'frukosttider'],
+    ['vastaanotto', 'respa', 'front desk', 'reception', 'receptionen'],
+    ['wifi', 'netti', 'vierasverkko', 'guest network', 'wireless', 'gästnät', 'gästnätverk'],
+    ['gym', 'sali', 'punttisali', 'fitness room', 'fitness centre', 'gymmet', 'träningslokal'],
+  ].flatMap(([word, ...terms]) => terms.map((term) => [fold(term), fold(word)])),
+)
+
 const keywords = {
   'page:wifi': 'wifi wlan internet trådlöst nätverk langaton verkko',
   'page:arrival': 'directions address osoite adress parkering pysäköinti parking',
@@ -31,12 +52,15 @@ function cardAnswer(card, date, t) {
 
 export function searchGuide(campus, directory, query, date, t) {
   const home = campus.pages.find((p) => p.id === 'home')
-  const term = fold(query)
+  const typed = fold(query)
+  const term = aliases.get(typed) || typed
   const matches = (...fields) =>
     fields.some((field) =>
-      (typeof field === 'string' ? [field] : [field?.fi, field?.en, field?.sv]).some(
-        (value) => value && fold(value).includes(term),
-      ),
+      (typeof field === 'string' ? [field] : [field?.fi, field?.en, field?.sv]).some((value) => {
+        if (!value) return false
+        const text = fold(value)
+        return text.includes(term) || (term !== typed && text.includes(typed))
+      }),
     )
   const matchItem = (i) => matches(i.title, i.body, i.cta)
   const results = directory.items.flatMap((item) => {
@@ -90,6 +114,11 @@ export function searchGuide(campus, directory, query, date, t) {
         results.push({ ...p, id: 'page/' + p.id, target: 'page:' + p.id, icon: 'Info' })
       }
     }
+  }
+  // A page where reception is mentioned in passing should follow the contact page.
+  if (term === 'vastaanotto') {
+    const contact = results.findIndex((r) => r.target === 'page:help')
+    if (contact > 0) results.unshift(...results.splice(contact, 1))
   }
   return results
 }

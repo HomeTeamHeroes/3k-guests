@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs'
 import { once } from 'node:events'
 import express from 'express'
 import { chromium } from 'playwright'
@@ -280,9 +280,9 @@ test(`Phone demos support direct links, switching, events, navigation and refres
 test('Bottom bar keeps four readable links and opens the right membership view on both campuses', async (t) => {
   const { page, site, errors } = await phone(t)
   const labels = {
-    fi: ['Osoite', 'Ota yhteyttä', 'Klubi', 'Verkkosivu'],
-    en: ['Address', 'Contact', 'Club', 'Website'],
-    sv: ['Adress', 'Kontakt', 'Klubb', 'Webbplats'],
+    fi: ['Saapuminen', 'Ota yhteyttä', 'Klubi', 'Verkkosivu'],
+    en: ['Getting here', 'Contact', 'Club', 'Website'],
+    sv: ['Hitta hit', 'Kontakt', 'Klubb', 'Webbplats'],
   }
   const barFits = () =>
     page.locator('.tabs > div').evaluate(async (bar) => {
@@ -314,6 +314,11 @@ test('Bottom bar keeps four readable links and opens the right membership view o
         'https://www.kolmekampusta.fi/fi/kampukset/' + id,
       ])
       assert.ok(await barFits(), lang + ' bottom bar on services')
+      await tabs.first().tap()
+      await page.waitForURL(campus + 'arrival/' + suffix)
+      assert.ok(await barFits(), lang + ' bottom bar with arrival active')
+      await page.goBack()
+      await page.getByRole('searchbox').waitFor()
       await tabs.nth(2).tap()
       await page.locator('.club-pass').waitFor()
       assert.equal(await page.locator('.club-benefits-heading span').textContent(), guide[id].name[lang])
@@ -322,6 +327,57 @@ test('Bottom bar keeps four readable links and opens the right membership view o
       assert.ok(await barFits(), lang + ' bottom bar with membership active')
       await page.goBack()
       await page.getByRole('searchbox').waitFor()
+    }
+  }
+  assert.deepEqual(errors, [])
+})
+
+test('Compact home, arrival, Today and the dated week work in all guest languages', async (t) => {
+  const { page, site, errors } = await phone(t)
+  await page.clock.setFixedTime(new Date('2026-12-25T08:00:00Z'))
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  for (const id of campuses) {
+    for (const lang of ['fi', 'en', 'sv']) {
+      const home = site + id + '/?lang=' + lang
+      const save = async (name) => {
+        if (!process.env.CAPTURE) return
+        mkdirSync('tmp', { recursive: true })
+        await page.screenshot({ path: 'tmp/' + id + '-' + lang + '-' + name + '.png' })
+      }
+      await page.setViewportSize({ width: 320, height: 568 })
+      await page.goto(home)
+      const meal = page.locator('.meal-preview')
+      await meal.waitFor()
+      await page.evaluate(() => document.fonts.ready)
+      const box = await meal.boundingBox()
+      await save('compact')
+      assert.ok(box.y + box.height <= (await page.locator('.tabs').boundingBox()).y, id + ' ' + lang)
+      const highlight = page.locator('.day-highlight')
+      const target = id === 'pajulahti' ? '#events/christmas' : '#activities/gym'
+      assert.ok((await highlight.getAttribute('href')).endsWith(target))
+      await page.setViewportSize({ width: 390, height: 844 })
+      await save('today')
+      await highlight.tap()
+      await page.waitForURL(home + target)
+      await page.goBack()
+      await meal.tap()
+      await page.locator('.week-panel summary').click()
+      assert.match(await page.locator('.week-panel summary small').innerText(), /21.*27.*2026/)
+      if (id === 'pajulahti') {
+        assert.equal(await page.locator('.week-exception time[datetime="2026-12-23"]').count(), 2)
+      }
+      await page.locator('.dining-help[href^="tel:"]').waitFor()
+      await page.locator('.week-panel summary').evaluate((el) => el.scrollIntoView({ block: 'start' }))
+      await page.locator('.guest-head.scrolled').waitFor()
+      await save('week')
+      await page.locator('.contents-link').tap()
+      const tile = page.locator('.directory [data-result="arrive"]')
+      assert.match(await tile.innerText(), /pysäköinti|parking|parkera/i)
+      await page.setViewportSize({ width: 320, height: 568 })
+      await save('services')
+      await tile.tap()
+      await page.locator('.rows .tile').first().waitFor()
+      await save('arrival')
     }
   }
   assert.deepEqual(errors, [])

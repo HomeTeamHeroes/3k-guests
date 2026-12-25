@@ -267,7 +267,7 @@ test('Mobile guestbook shows stay details, dining, swipeable activities and camp
       .locator('.tabs a')
       .allTextContents()
       .then((a) => a.join('|')),
-    'Osoite|Ota yhteyttä|Klubi|Verkkosivu',
+    'Saapuminen|Ota yhteyttä|Klubi|Verkkosivu',
   )
   assert.match(await p.locator('.stay-rows a').first().getAttribute('href'), /^tel:/)
   await link(p, 'Ruokailu').tap()
@@ -277,11 +277,11 @@ test('Mobile guestbook shows stay details, dining, swipeable activities and camp
   await p.locator('.week-panel').getByText('No dinner').waitFor()
   await checkWidth(p)
   await p.goto('/pajulahti')
-  await link(p, 'Guide contents').tap()
+  await link(p, 'Search the guest guide').tap()
   await p.getByRole('searchbox').fill('public swimming')
   await p.locator('[href="/pajulahti#activities/swim"]').tap()
   await p.locator('#topic-activities [aria-current="true"][aria-label="Public swimming"]').waitFor()
-  await link(p, 'Guide contents').tap()
+  await link(p, 'Search the guest guide').tap()
   await p.locator('[href="/pajulahti#activities"]').tap()
   const section = p.locator('#topic-activities')
   const track = section.locator('.story-rail')

@@ -4,7 +4,7 @@ import { seed } from '../seed.js'
 import { upgradeGuestbook } from '../guestbook.js'
 import { validate, published } from '../model.js'
 import { addSwedish } from '../scripts/localize.js'
-import { dayPlan, timeOnDay } from '../src/guestDay.js'
+import { dayHighlight, dayPlan, timeOnDay, weekFrom, weeklyHours } from '../src/guestDay.js'
 import { searchGuide } from '../src/guideSearch.js'
 
 const en = (v) => v?.en || ''
@@ -13,6 +13,72 @@ function results(c, query, date, t = en) {
   const directory = c.pages.find((p) => p.id === 'services').sections.find((s) => s.layout === 'directory')
   return searchGuide(c, directory, query, date, t)
 }
+
+test('Common search terms lead to the relevant page or dated answer in all three languages', () => {
+  for (const id of ['pajulahti', 'kisakallio']) {
+    const c = published(seed(id))
+    addSwedish(c)
+    for (const [lang, parking, breakfast, reception, wifi, gym] of [
+      ['fi', 'parkki', 'aamupala', 'respa', 'netti', 'sali'],
+      ['en', 'car park', 'breakfast hours', 'front desk', 'guest network', 'fitness room'],
+      ['sv', 'P-plats', 'frukosttid', 'receptionen', 'gästnät', 'gymmet'],
+    ]) {
+      const find = (q) => results(c, q, '2026-12-23', (v) => v?.[lang] || '')
+      assert.equal(find(parking)[0].target, 'page:arrival')
+      assert.deepEqual(find(breakfast), find('aamiainen'))
+      assert.equal(find(breakfast)[0].target, 'page:dining')
+      assert.equal(find(reception)[0].target, 'page:help')
+      assert.equal(find(wifi)[0].target, 'page:wifi')
+      assert.ok(find(gym).some((i) => i.target === 'topic:activities/gym'))
+    }
+  }
+})
+
+test('Today highlights ongoing events, then current or upcoming sessions, keeping restrictions', () => {
+  const p = published(seed('pajulahti'))
+  const k = published(seed('kisakallio'))
+  const pick = (campus, date, clock) => dayHighlight(dayPlan(campus, date, en), date, clock, en)
+  assert.equal(pick(p, '2026-12-25', '12:00').card.id, 'christmas')
+  assert.equal(pick(k, '2026-12-25', '06:00').card.id, 'gym')
+  assert.equal(pick(k, '2026-12-26', '14:45').card.id, 'winter')
+  assert.equal(pick(k, '2026-12-26', '15:30').card.id, 'gym')
+  assert.equal(pick(k, '2026-12-25', '21:00'), undefined)
+  assert.equal(pick(p, '2026-12-31', '23:15').detail, '19:00–00:00 · overnight guests')
+})
+
+test('Weekly hours keep dated exceptions separate even when adjacent hours match', () => {
+  const week = weekFrom('2027-01-01', 'fi')
+  const row = { times: [{ en: '07:00' }], exceptions: { '2027-01-01': { en: '07:00' } } }
+  assert.deepEqual(
+    weeklyHours(row, week, en).map((g) => [g.date, g.exception]),
+    [
+      ['2026-12-28', false],
+      ['2027-01-01', true],
+      ['2027-01-02', false],
+    ],
+  )
+})
+
+test('Arrival upgrades change only the original labels and parking text', () => {
+  for (const id of ['pajulahti', 'kisakallio']) {
+    const c = seed(id)
+    const tab = c.menu[0]
+    const tile = c.pages.find((p) => p.id === 'services').sections[0].items.find((i) => i.id === 'arrive')
+    const parking = c.pages.find((p) => p.id === 'arrival').sections[0].items.find((i) => i.id === 'parking')
+    const expected = structuredClone(c)
+    tab.title = { fi: 'Osoite', en: 'Address' }
+    tile.title = { fi: 'Saapuminen', en: 'Getting here' }
+    parking.body = {
+      fi: 'Kampuksella pysäköinti on maksutonta. Seuraa P-opasteita ja tarkista paikkakohtaiset rajoitukset.',
+      en: 'Parking on campus is free. Follow the P signs and check local restrictions.',
+    }
+    assert.deepEqual(upgradeGuestbook(structuredClone(c)), expected)
+    tab.title.en = 'Route'
+    tile.title.fi = 'Ajo-ohje'
+    parking.body.en = 'Ask reception'
+    assert.deepEqual(upgradeGuestbook(structuredClone(c)), c)
+  }
+})
 
 test('Only ongoing events appear today, independently of advance promotion', () => {
   const c = published(validate('pajulahti', seed('pajulahti')))
