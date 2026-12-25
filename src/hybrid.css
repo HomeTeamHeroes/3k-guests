@@ -436,7 +436,35 @@
   color: var(--bright);
   flex-shrink: 0;
 }
+/* The campus website follows the service grid as a single external link. */
+[data-design='hybrid'] .directory .tile[data-result='web'][href^='http']:not(:has(.photo)) {
+  grid-column: 1 / -1;
+  align-items: center;
+  background: white;
+}
+[data-design='hybrid'] .directory .tile[data-result='web'][href^='http'] > svg {
+  display: block;
+}
+[data-design='hybrid'] .directory .tile[data-result='web'][href^='http']:not(:has(.photo)) .tile-name {
+  flex-direction: row;
+  align-items: center;
+  padding: 14px 16px;
+  gap: 12px;
+}
+[data-design='hybrid'] .directory .tile[data-result='web'][href^='http']:not(:has(.photo)) .tile-name svg {
+  width: 40px;
+  height: 40px;
+  padding: 9px;
+  background: var(--wash);
+  color: var(--accent);
+  border-radius: 50%;
+}
 @media (max-width: 380px) {
+  /* Let longer labels use the spare space beside Home and Club. */
+  [data-design='hybrid'] .tabs > div:has(> :nth-child(4):last-child) .tab:is(:first-child, :last-child) {
+    flex: 0 0 21%;
+    min-width: max-content;
+  }
   [data-design='hybrid'] .select-top img {
     max-width: 40%;
   }

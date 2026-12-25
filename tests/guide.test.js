@@ -96,10 +96,35 @@ test('Both documents validate, published targets resolve and hidden records stay
     assert.throws(() => validate(id, d))
   }
 })
-test('Existing default menus replace weather with membership and preserve staff edits', () => {
+test('Both generations of starter menus gain Home without duplicating links or replacing staff edits', () => {
   for (const id of ['pajulahti', 'kisakallio']) {
     const doc = seed(id)
-    const [arrival, help, club, website] = doc.menu
+    const [home, arrival, help, club] = doc.menu
+    const directory = doc.pages.find((p) => p.id === 'services').sections[0].items
+    const web = directory.pop()
+    const website = {
+      id: 'website',
+      title: { fi: 'Verkkosivu', en: 'Website' },
+      icon: 'Globe',
+      target: web.target,
+    }
+    arrival.icon = 'MapPin'
+    help.title.fi = 'Ota yhteyttä'
+    doc.menu = [arrival, help, club, website]
+    const migrated = upgradeGuestbook(structuredClone(doc))
+    assert.deepEqual(migrated, seed(id))
+    assert.deepEqual(upgradeGuestbook(migrated), seed(id))
+    for (const change of [
+      (c) => c.menu.reverse(),
+      (c) => (c.menu[3].target = 'page:services'),
+      (c) => (c.menu[3].hidden = true),
+      (c) => (c.menu[3].title.fi = 'Asiakaspalvelu'),
+      (c) => c.pages.find((p) => p.id === 'services').sections[0].items.push({ ...web, hidden: true }),
+    ]) {
+      const custom = structuredClone(doc)
+      change(custom)
+      assert.deepEqual(upgradeGuestbook(structuredClone(custom)), custom)
+    }
     const weather = {
       id: 'weather',
       title: { fi: 'Sää', en: 'Weather' },
@@ -114,9 +139,12 @@ test('Existing default menus replace weather with membership and preserve staff 
     assert.deepEqual(upgradeGuestbook(structuredClone(custom)), custom)
     upgradeGuestbook(doc)
     upgradeGuestbook(doc)
-    assert.deepEqual(doc.menu, [arrival, help, club, website])
-    assert.equal(doc.menu[1].title.fi, 'Vastaanotto')
-    assert.equal(doc.menu[3].title.fi, 'Verkkosivu')
+    assert.deepEqual(doc.menu, [home, arrival, help, club])
+    assert.equal(doc.menu[2].title.fi, 'Vastaanotto')
+    assert.deepEqual(
+      directory.filter((i) => i.target === website.target),
+      [web],
+    )
     doc.pages.find((p) => p.id === 'home').sections.find((s) => s.id === 'club').hidden = true
     assert.ok(!published(doc).menu.some((i) => i.target === 'topic:club'))
   }
@@ -281,7 +309,7 @@ test('Mobile guestbook shows stay details, dining, swipeable activities and camp
       .locator('.tabs a')
       .allTextContents()
       .then((a) => a.join('|')),
-    'Saapuminen|Ota yhteyttä|Klubi|Verkkosivu',
+    'Etusivu|Saapuminen|Yhteystiedot|Klubi',
   )
   assert.match(await p.locator('.stay-rows a').first().getAttribute('href'), /^tel:/)
   await link(p, 'Ruokailu').tap()
@@ -328,6 +356,14 @@ test('Mobile guestbook shows stay details, dining, swipeable activities and camp
     .getByText(/Et tarvitse salasanaa/)
     .waitFor()
   assert.equal(new URL(p.url()).pathname, '/kisakallio/wifi')
+  const currentTab = p.locator('.tabs [aria-current]')
+  await p.locator('.tabs a[href$="#club"]').tap()
+  await p.locator('.tabs [aria-current="location"]').waitFor()
+  assert.equal(await currentTab.innerText(), 'Klubi')
+  await p.locator('.tabs a').first().tap()
+  await p.locator('.tabs [aria-current="page"]').waitFor()
+  assert.equal(await currentTab.innerText(), 'Etusivu')
+  assert.equal(await p.locator('.guest-content').evaluate((el) => el.scrollTop), 0)
   await p.close()
 })
 test('Language control keeps the shared design on both campuses, including map and details', async () => {

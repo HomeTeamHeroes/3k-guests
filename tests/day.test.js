@@ -62,7 +62,7 @@ test('Weekly hours keep dated exceptions separate even when adjacent hours match
 test('Arrival upgrades change only the original labels and parking text', () => {
   for (const id of ['pajulahti', 'kisakallio']) {
     const c = seed(id)
-    const tab = c.menu[0]
+    const tab = c.menu.find((i) => i.id === 'arrival')
     const tile = c.pages.find((p) => p.id === 'services').sections[0].items.find((i) => i.id === 'arrive')
     const parking = c.pages.find((p) => p.id === 'arrival').sections[0].items.find((i) => i.id === 'parking')
     const expected = structuredClone(c)

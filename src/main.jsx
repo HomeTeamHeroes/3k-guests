@@ -144,6 +144,7 @@ function Selector({ data, choose, back }) {
 function Header() {
   const { t, u, lang, setLang, c, go, scroller } = useGuide()
   const directory = c.pages.find((p) => p.id === 'services')
+  const home = c.menu.find((i) => i.target === 'page:home')
   const [scrolled, setScrolled] = useState(false)
   useEffect(() => {
     const surface = hybrid ? scroller.current : window
@@ -155,7 +156,11 @@ function Header() {
   return (
     <header className={'guest-head' + (scrolled ? ' scrolled' : '')}>
       <div className="wrap guest-tools">
-        <button className="logo" onClick={() => go('page:home')}>
+        <button
+          className="logo"
+          aria-label={home ? t(home.title) + ' · ' + t(c.name) : undefined}
+          onClick={() => go('page:home')}
+        >
           <Brand />
         </button>
         {directory && (
@@ -251,7 +256,7 @@ function SearchResults({ query, search, list }) {
                   <strong>{t(i.title)}</strong>
                   {detail && <small>{detail}</small>}
                 </span>
-                <Icon name="ChevronRight" size={18} />
+                <Icon name={i.target?.startsWith('http') ? 'ArrowUpRight' : 'ChevronRight'} size={18} />
               </Action>
             )
           })}
@@ -382,7 +387,10 @@ function Guest() {
     if (!demo && kind === 'category') return campusPath(id, lang, '/map?category=' + key)
     return campusPath(id, lang, key === 'home' ? '' : '/' + key)
   }
-  const go = (target, options) => navigate(href(target), options)
+  // Repeated taps on the active tab take the guest to the top without
+  // stacking duplicate destinations ahead of the previous screen.
+  const go = (target, options) =>
+    navigate(href(target), { replace: !topic && target === 'page:' + page, ...options })
   useEffect(() => {
     const guide = demo
       ? fetch(import.meta.env.BASE_URL + 'guide.json', { cache: 'no-cache' }).then((response) => {
@@ -493,6 +501,8 @@ function Guest() {
   }
   const home = page === 'home',
     isMap = page === 'map'
+  const activeTopic = home && c?.menu.find((i) => i.target === 'topic:' + topic.split('/')[0])
+  const activeTab = activeTopic || c?.menu.find((i) => i.target === 'page:' + page)
   return (
     <Guide.Provider value={context}>
       <a className="skip" href="#main">
@@ -547,13 +557,7 @@ function Guest() {
                   key={i.id}
                   className="tab"
                   target={i.target}
-                  aria-current={
-                    i.target === 'page:' + page
-                      ? 'page'
-                      : home && i.target === 'topic:' + topic.split('/')[0]
-                        ? 'location'
-                        : undefined
-                  }
+                  aria-current={i === activeTab ? (activeTopic ? 'location' : 'page') : undefined}
                 >
                   <Icon name={i.icon} size={23} />
                   {t(i.title)}

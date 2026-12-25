@@ -325,9 +325,9 @@ test(`Phone demos support direct links, switching, events, navigation and refres
 test('Bottom bar keeps four readable links and opens the right membership view on both campuses', async (t) => {
   const { page, site, errors } = await phone(t)
   const labels = {
-    fi: ['Saapuminen', 'Ota yhteyttä', 'Klubi', 'Verkkosivu'],
-    en: ['Getting here', 'Contact', 'Club', 'Website'],
-    sv: ['Hitta hit', 'Kontakt', 'Klubb', 'Webbplats'],
+    fi: ['Etusivu', 'Saapuminen', 'Yhteystiedot', 'Klubi'],
+    en: ['Home', 'Getting here', 'Contact', 'Club'],
+    sv: ['Hem', 'Hitta hit', 'Kontakt', 'Klubb'],
   }
   const barFits = () =>
     page.locator('.tabs > div').evaluate(async (bar) => {
@@ -339,7 +339,11 @@ test('Bottom bar keeps four readable links and opens the right membership view o
           label.selectNodeContents(link.lastChild)
           const text = label.getBoundingClientRect()
           const bounds = link.getBoundingClientRect()
-          return label.getClientRects().length === 1 && text.left >= bounds.left && text.right <= bounds.right
+          return (
+            label.getClientRects().length === 1 &&
+            text.left >= bounds.left + 4 &&
+            text.right <= bounds.right - 4
+          )
         })
       )
     })
@@ -353,25 +357,48 @@ test('Bottom bar keeps four readable links and opens the right membership view o
       await tabs.first().waitFor()
       assert.deepEqual(await tabs.allTextContents(), names)
       assert.deepEqual(await tabs.evaluateAll((links) => links.map((link) => link.href)), [
+        campus + suffix,
         campus + 'arrival/' + suffix,
         campus + 'help/' + suffix,
         campus + 'oma-klubi/' + suffix,
-        'https://www.kolmekampusta.fi/fi/kampukset/' + id,
       ])
+      const website = 'https://www.kolmekampusta.fi/fi/kampukset/' + id
+      const external = page.locator('a[href="' + website + '"]')
+      assert.equal(await external.count(), 1)
+      assert.ok(await external.locator(':scope > svg').isVisible())
+      const websiteTitle = await external.innerText()
+      assert.match(websiteTitle, /verkkosivut|website|webbplats/i)
       assert.ok(await barFits(), lang + ' bottom bar on services')
-      await tabs.first().tap()
+      await tabs.nth(1).tap()
       await page.waitForURL(campus + 'arrival/' + suffix)
       assert.ok(await barFits(), lang + ' bottom bar with arrival active')
+      await tabs.nth(2).tap()
+      await page.waitForURL(campus + 'help/' + suffix)
+      assert.equal(await external.innerText(), websiteTitle)
+      assert.ok(await barFits(), lang + ' bottom bar with contact active')
+      await page.locator('.page-banner .circle').tap()
+      await page.waitForURL(campus + 'arrival/' + suffix)
       await page.goBack()
       await page.getByRole('searchbox').waitFor()
-      await tabs.nth(2).tap()
+      await tabs.last().tap()
       await page.locator('.club-pass').waitFor()
       assert.equal(await page.locator('.club-benefits-heading span').textContent(), guide[id].name[lang])
       assert.equal(page.url(), campus + 'oma-klubi/' + suffix)
-      assert.equal(await tabs.nth(2).getAttribute('aria-current'), 'page')
+      assert.equal(await tabs.last().getAttribute('aria-current'), 'page')
       assert.ok(await barFits(), lang + ' bottom bar with membership active')
+      await tabs.first().tap()
+      await page.waitForURL(campus + suffix)
+      assert.equal(await tabs.first().getAttribute('aria-current'), 'page')
+      assert.ok(await barFits(), lang + ' bottom bar with Home active')
+      const surface = page.locator('.guest-content')
+      for (const button of [tabs.first(), page.locator('.guest-head .logo')]) {
+        await surface.evaluate((el) => (el.scrollTop = 500))
+        await button.tap()
+        await page.locator('.guest-head:not(.scrolled)').waitFor()
+        assert.equal(await surface.evaluate((el) => el.scrollTop), 0)
+      }
       await page.goBack()
-      await page.getByRole('searchbox').waitFor()
+      await page.locator('.club-pass').waitFor()
     }
   }
   assert.deepEqual(errors, [])

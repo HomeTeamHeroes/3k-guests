@@ -507,6 +507,39 @@ const parkingInfo = (p) =>
         'Parking is free. Follow the P signs and check local restrictions. Reception is in the main building next to Restaurant Sport.',
       )
 const membershipTab = () => nav('club', t('Klubi', 'Club'), 'Star', 'topic:club')
+const homeTab = () => nav('home', t('Etusivu', 'Home'), 'House', 'page:home')
+const contactTitle = () => t('Yhteystiedot', 'Contact')
+
+// Only retire the original website shortcut when the same campus link
+// is available in Contact and can be shown in Services.
+function upgradeNavigation(guide) {
+  if (guide.menu?.map((row) => row.id).join(',') !== 'arrival,help,club,website') return
+  const [arrival, help, club, website] = guide.menu
+  const campus = guide.name?.fi?.toLowerCase()
+  if (
+    !['pajulahti', 'kisakallio'].includes(campus) ||
+    arrival.target !== 'page:arrival' ||
+    help.target !== 'page:help' ||
+    club.target !== 'topic:club' ||
+    website.hidden ||
+    website.target !== site + '/kampukset/' + campus ||
+    website.icon !== 'Globe' ||
+    website.title.fi !== 'Verkkosivu' ||
+    website.title.en !== 'Website'
+  )
+    return
+  const section = (page, id) =>
+    guide.pages.find((p) => p.id === page && !p.hidden)?.sections.find((s) => s.id === id && !s.hidden)
+  const directory = section('services', 'all')
+  const web = section('help', 'guide')?.items.find((i) => i.target === website.target && !i.hidden)
+  if (!web || directory?.layout !== 'directory') return
+  const existing = directory.items.find((i) => i.target === web.target)
+  if (existing?.hidden || (!existing && directory.items.some((i) => i.id === web.id))) return
+  if (!existing) directory.items.push(structuredClone(web))
+  if (help.title.fi === 'Ota yhteyttä' && help.title.en === 'Contact') help.title = contactTitle()
+  if (arrival.icon === 'MapPin') arrival.icon = 'Navigation'
+  guide.menu = [homeTab(), arrival, help, club]
+}
 
 // Upgrade the original bar on read, without rewriting stored drafts or history.
 export function upgradeGuestbook(guide) {
@@ -558,7 +591,13 @@ export function upgradeGuestbook(guide) {
       }
     }
   }
-  if (guide.menu?.map((row) => row.id).join(',') !== 'arrival,weather,help,website') return guide
+  upgradeWeatherTab(guide)
+  upgradeNavigation(guide)
+  return guide
+}
+
+function upgradeWeatherTab(guide) {
+  if (guide.menu?.map((row) => row.id).join(',') !== 'arrival,weather,help,website') return
   const [arrival, weather, help, website] = guide.menu
   if (
     weather.hidden ||
@@ -570,12 +609,11 @@ export function upgradeGuestbook(guide) {
       'https://www.ilmatieteenlaitos.fi/saa/lohja',
     ].includes(weather.target)
   )
-    return guide
+    return
   const sections = guide.pages.find((p) => p.id === 'home')?.sections
-  if (!sections?.some((s) => s.id === 'club')) return guide
+  if (!sections?.some((s) => s.id === 'club')) return
   if (website.title.fi === 'Verkkosivut') website.title.fi = 'Verkkosivu'
   guide.menu = [arrival, help, membershipTab(), website]
-  return guide
 }
 
 // Apply the new default to older saved guides in memory. Keep staff labels,
@@ -911,6 +949,11 @@ export function guestbook(guide, id) {
         item(s.id, s.title, t(), s.items[0].icon, s.items.find((i) => i.photo)?.photo || '', 'topic:' + s.id),
       ),
     item('map', t('Aluekartta', 'Campus map'), t(), 'Map', guide.hero, 'page:map'),
+    structuredClone(
+      find('help')
+        .sections.find((s) => s.id === 'guide')
+        .items.find((i) => i.id === 'web'),
+    ),
   ]
   home.sections.push(
     deck(
@@ -972,10 +1015,10 @@ export function guestbook(guide, id) {
     ),
   )
   guide.menu = [
-    nav('arrival', arrivalTitle(), 'MapPin', 'page:arrival'),
-    nav('help', t('Ota yhteyttä', 'Contact'), 'Phone', 'page:help'),
+    homeTab(),
+    nav('arrival', arrivalTitle(), 'Navigation', 'page:arrival'),
+    nav('help', contactTitle(), 'Phone', 'page:help'),
     membershipTab(),
-    nav('website', t('Verkkosivu', 'Website'), 'Globe', site + '/kampukset/' + id),
   ]
   return guide
 }
