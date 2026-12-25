@@ -34,6 +34,90 @@ test('Common search terms lead to the relevant page or dated answer in all three
   }
 })
 
+test('Search shows current stay times before notices and follows the published stay panel', () => {
+  for (const id of ['pajulahti', 'kisakallio']) {
+    const c = published(seed(id))
+    addSwedish(c)
+    for (const [lang, arrival, departure] of [
+      ['fi', 'sisäänkirjautumisaika', 'uloskirjautuminen'],
+      ['en', 'check in time', 'check-out'],
+      ['sv', 'incheckning', 'checka ut'],
+    ]) {
+      const t = (v) => v?.[lang] || ''
+      for (const day of ['2026-12-31', '2027-01-01']) {
+        const checkIn = results(c, arrival, day, t)
+        const checkOut = results(c, departure, day, t)
+        assert.equal(checkIn[0].target, 'topic:stay')
+        assert.equal(checkOut[0].target, 'topic:stay')
+        const hour = id === 'pajulahti' && day === '2026-12-31' ? '15' : '16'
+        assert.ok(checkIn[0].answer.endsWith(hour + (lang === 'en' ? ':00' : '.00')))
+        assert.ok(checkOut[0].answer.endsWith(lang === 'en' ? '12:00' : '12.00'))
+        assert.equal(
+          checkIn.some((r) => r.id === 'tips/change'),
+          hour === '15',
+        )
+        if (lang === 'sv' && hour === '15') assert.match(checkIn[1].answer, /kl\. 16/)
+      }
+    }
+    const checkout = home(c, 'stay').find((i) => i.id === 'out')
+    checkout.body.en = '11:45'
+    assert.equal(results(c, 'checkout', '2026-12-31')[0].answer, 'Today · 11:45')
+    checkout.until = '2026-12-30'
+    assert.deepEqual(results(c, 'checkout', '2026-12-31'), [])
+  }
+})
+
+test('Guest phrases find the right campus service first and show one Wi-Fi answer', () => {
+  for (const id of ['pajulahti', 'kisakallio']) {
+    const c = published(seed(id))
+    addSwedish(c)
+    for (const [lang, password, parking, hours, rent, benefits] of [
+      ['fi', 'wifi salasana', 'autopaikka', 'kuntosalin aukioloajat', 'vuokraa välineitä', 'jäsenedut'],
+      ['en', 'Wi-Fi password', 'car parking', 'gym hours', 'rent equipment', 'member benefits'],
+      ['sv', 'wifi-lösenord', 'parkering', 'gymtider', 'hyra utrustning', 'medlemsförmåner'],
+    ]) {
+      const find = (q) => results(c, q, '2026-12-25', (v) => v?.[lang] || '')
+      const network = id === 'pajulahti' ? 'VierasKolmeKampusta' : 'Kisakallio Guest'
+      for (const word of [password, 'wifi', network]) {
+        const rows = find(word)
+        assert.deepEqual(
+          rows.map((r) => r.target),
+          ['page:wifi'],
+        )
+        assert.ok(rows[0].answer.includes(network))
+        assert.match(
+          rows[0].answer,
+          id === 'pajulahti' ? /vastaanot|reception/i : /ei tarvitse|et tarvitse|no password|inget lösenord/i,
+        )
+      }
+      assert.equal(find(parking)[0].target, 'page:arrival')
+      assert.equal(find(hours)[0].target, 'topic:activities/gym')
+      assert.match(find(hours)[0].answer, /7[.:]00–21[.:]00/)
+      assert.equal(find(rent)[0].target, 'topic:activities/hire')
+      for (const query of [benefits, 'klubb', 'club', 'klubi'])
+        assert.equal(find(query)[0].target, 'topic:club')
+    }
+    assert.ok(!results(c, 'klubb', '2026-12-25').some((i) => i.id === 'activities/ice'))
+    c.pages.find((p) => p.id === 'wifi').body.en = 'New network · Ask staff'
+    assert.equal(results(c, 'wifi', '2026-12-25')[0].answer, 'New network · Ask staff')
+  }
+})
+
+test('Wi-Fi upgrades preserve staff edits and only update unchanged starter instructions', () => {
+  const c = seed('kisakallio')
+  const wifi = c.pages.find((p) => p.id === 'wifi')
+  const expected = wifi.body
+  wifi.body = {
+    fi: 'Valitse laitteesi Wi-Fi-asetuksista Kisakallio Guest. Et tarvitse salasanaa.',
+    en: 'Ask staff for connection instructions.',
+  }
+  upgradeGuestbook(c)
+  assert.equal(wifi.body.en, 'Ask staff for connection instructions.')
+  wifi.body.en = 'Select Kisakallio Guest in your Wi-Fi settings. No password is needed.'
+  upgradeGuestbook(c)
+  assert.deepEqual(wifi.body, expected)
+})
+
 test('Today highlights ongoing events, then current or upcoming sessions, keeping restrictions', () => {
   const p = published(seed('pajulahti'))
   const k = published(seed('kisakallio'))

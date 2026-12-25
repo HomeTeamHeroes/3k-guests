@@ -54,7 +54,11 @@ On first start the server creates `data/guide.sqlite`, `data/uploads/` and a pri
 
 ## Guestbook
 
-Each campus home page opens with a welcome photo, check-in and checkout, reception, Wi-Fi and dining. Guests can swipe through cards, use the arrows and dots or press the left and right arrow keys on a carousel. The header search finds services, cards, linked pages and meal times in all three languages. It recognizes everyday terms such as *parkki*, *aamupala*, *front desk* and *gästnät*. Use Back to return to the same search. Switching languages keeps the current reading position and selected card. A search result can open a specific card, such as [public swimming at Pajulahti](http://127.0.0.1:4173/pajulahti#activities/swim). Map links still open the interactive map directly.
+Each campus home page opens with a welcome photo, check-in and checkout, reception, Wi-Fi and dining. Guests can swipe through cards, use the arrows and dots or press the left and right arrow keys on a carousel.
+
+The header search finds services, cards, linked pages and meal times in all three languages. It recognizes everyday terms such as *parkki*, *gym hours* and *medlemsförmåner*. Check-in and checkout results show the same times as the home page for the current Helsinki date. Tap a time to open the stay panel. Wi-Fi searches lead to the campus Wi-Fi page, with the first line of its description as the answer. Put the network name and password instructions together on that line.
+
+Use Back to return to the same search. Switching languages keeps the current reading position and selected card. A search result can open a specific card, such as [public swimming at Pajulahti](http://127.0.0.1:4173/pajulahti#activities/swim). Map links still open the interactive map directly.
 
 The bottom bar has four shortcuts in order — **Home, Getting here, Contact and Club**. Tap Home or the logo to return to the top of the current campus guide in the selected language. The back arrow returns to the previous screen or goes home after direct entry. **Campus website** opens the official campus page from both Services and Contact. Club opens the campus membership section on the Node server and the Oma Klubi dashboard in the static demos.
 

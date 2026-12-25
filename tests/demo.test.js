@@ -532,6 +532,7 @@ test('Service searches, Back and direct entry work on both campuses in all langu
       for (const word of ['wifi', 'Wi-Fi', 'wi fi', 'Wi‑Fi']) {
         await field.fill(word)
         await result('wifi').waitFor()
+        assert.equal(await page.locator('.guide-result').count(), 1)
       }
       const breakfast = { fi: 'aamiainen', en: 'breakfast', sv: 'frukost' }[lang]
       await field.fill(breakfast)
@@ -569,6 +570,61 @@ test('Service searches, Back and direct entry work on both campuses in all langu
       await back.tap()
       await page.waitForURL(home)
     }
+  assert.deepEqual(errors, [])
+})
+
+test('Narrow phones show the full Wi-Fi answer and link stay searches to the visible times', async (t) => {
+  const { page, site, errors } = await phone(t)
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.clock.setFixedTime(new Date('2026-12-25T10:00:00Z'))
+  const field = page.getByRole('searchbox')
+  const first = page.locator('.guide-result').first()
+  for (const id of campuses) {
+    for (const [lang, checkout, password, club, hours] of [
+      ['fi', 'uloskirjautuminen', 'wifi salasana', 'jäsenedut', 'kuntosalin aukioloajat'],
+      ['en', 'check-out', 'wifi password', 'member benefits', 'gym hours'],
+      ['sv', 'utcheckning', 'wifi-lösenord', 'klubb', 'gymtider'],
+    ]) {
+      await page.goto(site + id + '/services/?lang=' + lang)
+      await field.fill(club)
+      assert.equal(await first.getAttribute('data-result'), 'club')
+      for (const [word, target] of [
+        [password, 'wifi'],
+        [hours, 'activities/gym'],
+      ]) {
+        await field.fill(word)
+        assert.equal(await first.getAttribute('data-result'), target)
+        assert.ok(
+          await first.locator('small').evaluate(async (el) => {
+            await document.fonts.ready
+            return el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1
+          }),
+        )
+      }
+      await field.fill({ fi: 'sisäänkirjautuminen', en: 'check-in', sv: 'incheckning' }[lang])
+      assert.equal(await first.getAttribute('data-result'), 'stay/in')
+      if (id === 'pajulahti') {
+        const change = page.locator('[data-result="tips/change"] small')
+        assert.ok(await change.evaluate((el) => el.scrollHeight <= el.clientHeight + 1))
+      }
+      await field.fill(checkout)
+      assert.equal(await first.getAttribute('data-result'), 'stay/out')
+      const time = lang === 'en' ? '12:00' : '12.00'
+      assert.ok((await first.innerText()).includes(time))
+      await first.tap()
+      await page.waitForURL(site + id + '/?lang=' + lang + '#stay')
+      const row = page.locator('.stay-times').getByText(time, { exact: true })
+      await row.waitFor()
+      const box = await row.boundingBox()
+      const header = await page.locator('.guest-head').boundingBox()
+      assert.ok((await page.locator('.campus-title').boundingBox()).y >= header.height - 1)
+      assert.ok(box.y >= header.height)
+      assert.ok(box.y + box.height <= (await page.locator('.tabs').boundingBox()).y)
+      await page.goBack()
+      await page.locator('[data-result="stay/out"]:focus').waitFor()
+      assert.equal(await field.inputValue(), checkout)
+    }
+  }
   assert.deepEqual(errors, [])
 })
 

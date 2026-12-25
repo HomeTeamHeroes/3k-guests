@@ -741,6 +741,17 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+/* Keep password instructions and timed access restrictions readable in full. */
+.guide-result:is(
+    [data-result='wifi'],
+    [data-result^='activities/'],
+    [data-result^='stay/'],
+    [data-result='tips/change']
+  )
+  small {
+  display: block;
+  overflow-wrap: anywhere;
+}
 @media (prefers-reduced-transparency: reduce) {
   [data-design='hybrid'] .tabs {
     background: white;

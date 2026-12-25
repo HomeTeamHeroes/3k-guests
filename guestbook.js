@@ -510,6 +510,29 @@ const membershipTab = () => nav('club', t('Klubi', 'Club'), 'Star', 'topic:club'
 const homeTab = () => nav('home', t('Etusivu', 'Home'), 'House', 'page:home')
 const contactTitle = () => t('Yhteystiedot', 'Contact')
 
+// Search previews use the first line of the published Wi-Fi instructions.
+const wifiInstructions = (p) =>
+  p
+    ? t(
+        'VierasKolmeKampusta · Pyydä salasana vastaanotosta.\nVerkko toimii vastaanotossa, aulassa, kokouskäytävällä, Silmu 1:ssä ja Rantapajussa. Kysy muiden rakennusten yhteysohjeet vastaanotosta.',
+        'VierasKolmeKampusta · Ask reception for the password.\nConnect at reception, in the lobby, in the conference corridor, in Silmu 1 and in Rantapaju. Ask reception how to connect in other buildings.',
+      )
+    : t('Kisakallio Guest · Et tarvitse salasanaa.', 'Kisakallio Guest · No password needed.')
+
+function upgradeWifi(guide, pajulahti) {
+  const page = guide.pages.find((p) => p.id === 'wifi')
+  const previous = pajulahti
+    ? t(
+        'Vastaanotossa, aulassa, kokouskäytävällä, Silmu 1:ssä ja Rantapajussa vierasverkko on VierasKolmeKampusta. Pyydä ajantasainen salasana ja muiden rakennusten yhteysohjeet vastaanotosta.',
+        'In reception, the lobby, conference corridor, Silmu 1 and Rantapaju, connect to VierasKolmeKampusta. Ask reception for the current password and instructions for other buildings.',
+      )
+    : t(
+        'Valitse laitteesi Wi-Fi-asetuksista Kisakallio Guest. Et tarvitse salasanaa.',
+        'Select Kisakallio Guest in your Wi-Fi settings. No password is needed.',
+      )
+  if (page?.body.fi === previous.fi && page.body.en === previous.en) page.body = wifiInstructions(pajulahti)
+}
+
 // Only retire the original website shortcut when the same campus link
 // is available in Contact and can be shown in Services.
 function upgradeNavigation(guide) {
@@ -547,6 +570,7 @@ export function upgradeGuestbook(guide) {
   // Only backfill unchanged starter cards. An empty schedule or start date is an intentional edit.
   const campus = guide.name?.fi
   if (['Pajulahti', 'Kisakallio'].includes(campus)) {
+    upgradeWifi(guide, campus === 'Pajulahti')
     const home = guide.pages?.find((page) => page.id === 'home')
     const tab = guide.menu?.find((i) => i.id === 'arrival' && i.target === 'page:arrival')
     if (tab?.title.fi === 'Osoite' && tab.title.en === 'Address') tab.title = arrivalTitle()
@@ -749,15 +773,7 @@ export function guestbook(guide, id) {
     { photo: p ? '45' : '35' },
   )
   const wifi = find('wifi')
-  wifi.body = p
-    ? t(
-        'Vastaanotossa, aulassa, kokouskäytävällä, Silmu 1:ssä ja Rantapajussa vierasverkko on VierasKolmeKampusta. Pyydä ajantasainen salasana ja muiden rakennusten yhteysohjeet vastaanotosta.',
-        'In reception, the lobby, conference corridor, Silmu 1 and Rantapaju, connect to VierasKolmeKampusta. Ask reception for the current password and instructions for other buildings.',
-      )
-    : t(
-        'Valitse laitteesi Wi-Fi-asetuksista Kisakallio Guest. Et tarvitse salasanaa.',
-        'Select Kisakallio Guest in your Wi-Fi settings. No password is needed.',
-      )
+  wifi.body = wifiInstructions(p)
   const tips = deck('tips', t('Hyvä tietää', 'Good to know'), [
     ...(p
       ? [

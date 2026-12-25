@@ -17,13 +17,14 @@ export function readPosition() {
 
 export function positionGuide(surface, saved, topic) {
   const [id, cardId] = topic.split('/')
-  const section = id && document.getElementById('topic-' + id)
+  const section = id ? document.getElementById('topic-' + id) : null
   const card =
     section &&
     cardId &&
     Array.from(section.querySelectorAll('.features [data-card]')).find((el) => el.dataset.card === cardId)
   const anchor = saved?.anchor && document.getElementById(saved.anchor)
-  const dest = card || section
+  // Keep the campus name above the check-in and checkout panel in view.
+  const dest = card || section?.closest('.welcome') || section
   let cancelled = false
   const place = () => {
     if (cancelled) return
