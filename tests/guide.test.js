@@ -96,10 +96,35 @@ test('Both documents validate, published targets resolve and hidden records stay
     assert.throws(() => validate(id, d))
   }
 })
-test('Existing default menus replace weather with membership and preserve staff edits', () => {
+test('Both generations of starter menus gain Home without duplicating links or replacing staff edits', () => {
   for (const id of ['pajulahti', 'kisakallio']) {
     const doc = seed(id)
-    const [arrival, help, club, website] = doc.menu
+    const [home, arrival, help, club] = doc.menu
+    const directory = doc.pages.find((p) => p.id === 'services').sections[0].items
+    const web = directory.pop()
+    const website = {
+      id: 'website',
+      title: { fi: 'Verkkosivu', en: 'Website' },
+      icon: 'Globe',
+      target: web.target,
+    }
+    arrival.icon = 'MapPin'
+    help.title.fi = 'Ota yhteyttä'
+    doc.menu = [arrival, help, club, website]
+    const migrated = upgradeGuestbook(structuredClone(doc))
+    assert.deepEqual(migrated, seed(id))
+    assert.deepEqual(upgradeGuestbook(migrated), seed(id))
+    for (const change of [
+      (c) => c.menu.reverse(),
+      (c) => (c.menu[3].target = 'page:services'),
+      (c) => (c.menu[3].hidden = true),
+      (c) => (c.menu[3].title.fi = 'Asiakaspalvelu'),
+      (c) => c.pages.find((p) => p.id === 'services').sections[0].items.push({ ...web, hidden: true }),
+    ]) {
+      const custom = structuredClone(doc)
+      change(custom)
+      assert.deepEqual(upgradeGuestbook(structuredClone(custom)), custom)
+    }
     const weather = {
       id: 'weather',
       title: { fi: 'Sää', en: 'Weather' },
@@ -114,9 +139,12 @@ test('Existing default menus replace weather with membership and preserve staff 
     assert.deepEqual(upgradeGuestbook(structuredClone(custom)), custom)
     upgradeGuestbook(doc)
     upgradeGuestbook(doc)
-    assert.deepEqual(doc.menu, [arrival, help, club, website])
-    assert.equal(doc.menu[1].title.fi, 'Vastaanotto')
-    assert.equal(doc.menu[3].title.fi, 'Verkkosivu')
+    assert.deepEqual(doc.menu, [home, arrival, help, club])
+    assert.equal(doc.menu[2].title.fi, 'Vastaanotto')
+    assert.deepEqual(
+      directory.filter((i) => i.target === website.target),
+      [web],
+    )
     doc.pages.find((p) => p.id === 'home').sections.find((s) => s.id === 'club').hidden = true
     assert.ok(!published(doc).menu.some((i) => i.target === 'topic:club'))
   }
@@ -189,6 +217,20 @@ test('QR link, search and language change preserve a selected place and prior ma
   await link(p, 'Open map').waitFor()
   await p.close()
 })
+test('Activity and event lists pass accessibility checks on both campuses', async () => {
+  const p = await session(390, 844)
+  await p.clock.setFixedTime(new Date('2026-12-21T09:00:00Z'))
+  for (const id of ['pajulahti', 'kisakallio']) {
+    await p.goto('/' + id + '?lang=fi')
+    for (const topic of ['activities', 'events']) {
+      await p.locator('#topic-' + topic + ' .show-stories').click()
+      await p.getByRole('dialog').waitFor()
+      await audit(p)
+      await p.keyboard.press('Escape')
+    }
+  }
+  await p.close()
+})
 test('Event cards link to individual event pages in Finnish and English', async () => {
   const p = await session(390, 844)
   await p.clock.setFixedTime(new Date('2026-12-21T09:00:00Z'))
@@ -204,12 +246,16 @@ test('Event cards link to individual event pages in Finnish and English', async 
         .evaluateAll((links) => links.map((a) => a.href))
       assert.equal(new Set(urls).size, id === 'pajulahti' ? 5 : 2)
       for (const url of urls)
-        assert.match(url, /^https:\/\/www\.kolmekampusta\.fi\/fi\/tapahtumat\/[a-z\d-]+$/)
+        assert.match(url, /^https:\/\/www\.kolmekampusta\.fi\/(?:fi\/tapahtumat|en\/events)\/[a-z\d-]+$/)
+      if (id === 'kisakallio' && lang === 'en')
+        assert.ok(
+          urls.includes('https://www.kolmekampusta.fi/en/events/motor-skills-acquisition-conference-2027'),
+        )
       if (id === 'pajulahti')
         assert.ok(urls.includes('https://www.kolmekampusta.fi/fi/tapahtumat/pajulahden-joulu'))
       assert.equal(
         await section.locator('[data-card="calendar"] a').getAttribute('href'),
-        'https://www.kolmekampusta.fi/fi/tulevat-tapahtumat',
+        'https://www.kolmekampusta.fi/' + (lang === 'fi' ? 'fi/tulevat-tapahtumat' : 'en/upcoming-events'),
       )
     }
   }
@@ -267,7 +313,7 @@ test('Mobile guestbook shows stay details, dining, swipeable activities and camp
       .locator('.tabs a')
       .allTextContents()
       .then((a) => a.join('|')),
-    'Osoite|Ota yhteyttä|Klubi|Verkkosivu',
+    'Etusivu|Saapuminen|Yhteystiedot|Klubi',
   )
   assert.match(await p.locator('.stay-rows a').first().getAttribute('href'), /^tel:/)
   await link(p, 'Ruokailu').tap()
@@ -277,11 +323,11 @@ test('Mobile guestbook shows stay details, dining, swipeable activities and camp
   await p.locator('.week-panel').getByText('No dinner').waitFor()
   await checkWidth(p)
   await p.goto('/pajulahti')
-  await link(p, 'Guide contents').tap()
+  await link(p, 'Search the guest guide').tap()
   await p.getByRole('searchbox').fill('public swimming')
   await p.locator('[href="/pajulahti#activities/swim"]').tap()
   await p.locator('#topic-activities [aria-current="true"][aria-label="Public swimming"]').waitFor()
-  await link(p, 'Guide contents').tap()
+  await link(p, 'Search the guest guide').tap()
   await p.locator('[href="/pajulahti#activities"]').tap()
   const section = p.locator('#topic-activities')
   const track = section.locator('.story-rail')
@@ -314,6 +360,14 @@ test('Mobile guestbook shows stay details, dining, swipeable activities and camp
     .getByText(/Et tarvitse salasanaa/)
     .waitFor()
   assert.equal(new URL(p.url()).pathname, '/kisakallio/wifi')
+  const currentTab = p.locator('.tabs [aria-current]')
+  await p.locator('.tabs a[href$="#club"]').tap()
+  await p.locator('.tabs [aria-current="location"]').waitFor()
+  assert.equal(await currentTab.innerText(), 'Klubi')
+  await p.locator('.tabs a').first().tap()
+  await p.locator('.tabs [aria-current="page"]').waitFor()
+  assert.equal(await currentTab.innerText(), 'Etusivu')
+  assert.equal(await p.locator('.guest-content').evaluate((el) => el.scrollTop), 0)
   await p.close()
 })
 test('Language control keeps the shared design on both campuses, including map and details', async () => {
@@ -396,6 +450,7 @@ test('Compact phones keep the daily meal above navigation and the landscape map 
     const row = await p.locator('.meal-preview').boundingBox()
     assert.ok(row.y + row.height <= (await p.locator('.tabs').boundingBox()).y)
     await checkWidth(p)
+    if (lang === 'en') await p.locator('.style-dismiss').tap()
     await link(p, lang === 'fi' ? 'Avaa kartta' : 'Open map').tap()
     await p.locator('.pin').first().waitFor()
     for (const [width, height] of [
@@ -409,20 +464,33 @@ test('Compact phones keep the daily meal above navigation and the landscape map 
       const list = await p.locator('.directory-list').boundingBox()
       const tabs = await p.locator('.tabs').boundingBox()
       assert.ok(map.x + map.width <= list.x && map.y + map.height <= tabs.y)
+      if (lang === 'en') {
+        const campus = await p.locator('.campus-switch').boundingBox()
+        const search = await p.locator('.contents-link').boundingBox()
+        assert.ok(campus.x + campus.width <= search.x)
+        await p.locator('.style-palette').tap()
+        const menu = await p.locator('.style-menu').boundingBox()
+        assert.ok(menu.x >= 0 && menu.x + menu.width <= width && menu.y + menu.height <= tabs.y)
+        assert.equal(await p.locator('.style-banner').count(), 0)
+        const controls = await p.locator('.map-controls').boundingBox()
+        assert.ok(controls.y + controls.height <= tabs.y)
+        await p.keyboard.press('Escape')
+        await p.locator('.style-menu').waitFor({ state: 'hidden' })
+      }
       await checkWidth(p)
     }
     await screen(p, 'landscape-map-' + lang)
   }
   await p.close()
 })
-test('Automatic slider photos respect visibility, dates, staff choices and text-only groups', () => {
+test('Classic slider photos respect visibility, dates, staff choices and text-only groups', () => {
   for (const scope of ['pajulahti', 'kisakallio']) {
     const campus = seed(scope)
     for (const day of ['2026-12-21', '2027-01-03']) {
       const home = campus.pages.find((page) => page.id === 'home')
       for (const section of home.sections.filter((s) => s.layout === 'carousel')) {
         const cards = onDate(section.items, day)
-        const images = storyPhotos(scope, campus, section, cards)
+        const images = storyPhotos(scope, campus, section, cards, 'classic')
         for (const card of cards) {
           const image = images.get(card.id)
           assert.equal(
@@ -439,7 +507,7 @@ test('Automatic slider photos respect visibility, dates, staff choices and text-
   const tips = doc.pages[0].sections.find((s) => s.id === 'tips')
   const notice = tips.items.find((i) => i.id === 'change')
   const named = tips.items.find((i) => i.photo)
-  const photos = (items) => storyPhotos('pajulahti', doc, tips, items).get(notice.id)
+  const photos = (items) => storyPhotos('pajulahti', doc, tips, items, 'classic').get(notice.id)
   assert.equal(photos([notice]), undefined)
   assert.equal(photos([{ ...notice, photo: '31' }, named]).id, '31')
   doc.media.find((m) => m.id === '45').hidden = true
@@ -447,17 +515,17 @@ test('Automatic slider photos respect visibility, dates, staff choices and text-
   doc.hero = ''
   assert.equal(photos([notice, named]).id, named.photo)
   assert.equal(
-    storyPhotos('pajulahti', doc, { ...tips, layout: 'features' }, [notice, named]).get(notice.id),
+    storyPhotos('pajulahti', doc, { ...tips, layout: 'features' }, [notice, named], 'classic').get(notice.id),
     undefined,
   )
   assert.ok(!notice.photo)
 })
 
-test('All illustrated sliders show a photo on every visible card in both languages', async () => {
+test('Glass sliders show a photo on every visible card in all guest languages', async () => {
   const page = await session(390, 844)
   await page.clock.setFixedTime(new Date('2026-12-21T09:00:00Z'))
   for (const id of ['pajulahti', 'kisakallio']) {
-    for (const lang of ['fi', 'en']) {
+    for (const lang of ['fi', 'en', 'sv']) {
       await page.goto('/' + id + '?lang=' + lang + '#tips')
       await page.locator('#topic-tips .story-rail').waitFor()
       await page.evaluate(() => document.fonts.ready)
@@ -465,7 +533,7 @@ test('All illustrated sliders show a photo on every visible card in both languag
         const cards = page.locator('#topic-' + group + ' .story')
         const count = await cards.count()
         assert.ok(count > 1)
-        assert.equal(await cards.locator('img').count(), group === 'nearby' ? 0 : count)
+        assert.equal(await cards.locator('img').count(), count)
       }
       if (id === 'pajulahti') {
         const card = page.locator('[data-card="change"]')
@@ -588,7 +656,7 @@ test('Visual admin edits, private media, draft preview, publish, separate guest,
   assert.deepEqual(await guide(), old)
   await eventPage.fill(christmas)
   await btn(p, 'Courses and events').click()
-  await btn(p, 'Activities and extra services').click()
+  await btn(p, 'Activities and services').click()
   await btn(p, 'Lakeside saunas').click()
   const activitySchedule = p.getByRole('combobox', { name: 'Today and search results', exact: true })
   assert.equal(await activitySchedule.inputValue(), '7')

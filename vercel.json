@@ -1,0 +1,13 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "buildCommand": "npm run build:vercel",
+  "outputDirectory": "dist-demo",
+  "trailingSlash": true,
+  "git": {
+    "deploymentEnabled": {
+      "**": false,
+      "review": true
+    }
+  }
+}

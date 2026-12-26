@@ -33,6 +33,8 @@
 /* Keep the bottom dock in its own row so controls never sit behind it. */
 .guide[data-design='hybrid'] {
   display: grid;
+  /* Long or additional staff tabs scroll inside the dock, never widen the page. */
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr) auto;
   height: 100dvh;
   padding: 0;
@@ -115,8 +117,7 @@
   --lift: 0 3px 12px #163b590c;
 }
 :where([data-design='hybrid']) p,
-[data-design='hybrid'] :is(.tile-name, .guide-result) small,
-[data-design='hybrid'] .week-panel > div > div {
+[data-design='hybrid'] :is(.tile-name, .guide-result) small {
   font-weight: 500;
 }
 .guide[data-design='hybrid'] .lead {
@@ -308,12 +309,55 @@
   min-height: 46px;
   padding-inline: 20px;
 }
+[data-design='hybrid'] .story-link:is(:lang(en), :lang(sv)) {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.story .gym-access {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 0 0 var(--story-link-gap, 12px);
+  font-size: 17px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.gym-access dt {
+  font-weight: 700;
+  color: var(--ink);
+}
+.gym-access dt + dd {
+  margin: 3px 0 0;
+  color: var(--tone);
+  font-weight: 500;
+  text-wrap: pretty;
+}
+.gym-access dd + dt {
+  border-top: 1px solid var(--line);
+  margin-top: 11px;
+  padding-top: 10px;
+}
+.gym-access .activity-time {
+  margin: 4px 0;
+}
 .link-language {
+  white-space: nowrap;
+  flex-shrink: 0;
   font-size: 12px;
   line-height: 1;
   border: 1px solid #ffffff80;
   border-radius: 5px;
   padding: 3px 5px;
+}
+:is(.tile-name, .guide-result, .dining-actions, .club-official) .link-language {
+  display: inline-block;
+  vertical-align: middle;
+  color: var(--accent);
+  background: var(--wash);
+  border-color: var(--line);
+  font-weight: 600;
+}
+:is(.tile-name, .guide-result) .link-language {
+  margin-inline-start: 6px;
 }
 [data-design='hybrid'] .book-dining > .book-buttons {
   margin-top: 15px;
@@ -333,20 +377,37 @@
   cursor: pointer;
   min-height: 56px;
   font: 600 21px/1.2 var(--head);
+  padding-block: 12px;
+  gap: 8px;
+}
+.week-panel summary small {
+  display: block;
+  margin-top: 3px;
+  font: 500 15px/1.3 Barlow, sans-serif;
+  color: var(--tone);
+}
+.dining-help {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--accent);
+  font-weight: 600;
+  min-height: 44px;
+  margin-top: 8px;
+  order: 3;
 }
 .week-panel summary::-webkit-details-marker {
   display: none;
 }
-.week-panel[open] summary svg {
+.week-panel[open] summary > svg {
   transform: rotate(180deg);
 }
 [data-design='hybrid'] .dining-list {
   padding-inline: 0;
   overflow: clip;
 }
-[data-design='hybrid'] .dining-line {
+[data-design='hybrid'] :is(.dining-line, .day-list a) {
   padding-inline: 18px;
-  flex-wrap: wrap;
   gap: 5px 8px;
   font-variant-numeric: tabular-nums;
 }
@@ -405,7 +466,48 @@
   color: var(--bright);
   flex-shrink: 0;
 }
+/* The campus website follows the service grid as a single external link. */
+[data-design='hybrid'] .directory .tile[data-result='web'][href^='http']:not(:has(.photo)) {
+  grid-column: 1 / -1;
+  align-items: center;
+  background: white;
+}
+[data-design='hybrid'] .directory .tile[data-result='web'][href^='http'] > svg {
+  display: block;
+}
+[data-design='hybrid'] .directory .tile[data-result='web'][href^='http']:not(:has(.photo)) .tile-name {
+  flex-direction: row;
+  align-items: center;
+  padding: 14px 16px;
+  gap: 12px;
+}
+[data-design='hybrid'] .directory .tile[data-result='web'][href^='http']:not(:has(.photo)) .tile-name svg {
+  width: 40px;
+  height: 40px;
+  padding: 9px;
+  background: var(--wash);
+  color: var(--accent);
+  border-radius: 50%;
+}
 @media (max-width: 380px) {
+  /* Retain the full Swedish labels on compact screens. */
+  [data-design='hybrid']:lang(sv) .story-link:has(.link-language) {
+    padding-inline: 12px;
+    gap: 7px;
+  }
+  [data-design='hybrid']:lang(sv) .directory .tile:has(.photo) .tile-name {
+    padding-inline: 6px;
+    gap: 4px;
+  }
+  [data-design='hybrid']:lang(sv) .directory .tile:has(.photo) .tile-name svg {
+    width: 16px;
+    height: 16px;
+  }
+  /* Let longer labels use the spare space beside Home and Club. */
+  [data-design='hybrid'] .tabs > div:has(> :nth-child(4):last-child) .tab:is(:first-child, :last-child) {
+    flex: 0 0 21%;
+    min-width: max-content;
+  }
   [data-design='hybrid'] .select-top img {
     max-width: 40%;
   }
@@ -515,7 +617,7 @@
   [data-design='hybrid'] .stay-rows > * {
     font-size: 13px;
   }
-  [data-design='hybrid'] .dining-line {
+  [data-design='hybrid'] :is(.dining-line, .day-list a) {
     padding-inline: 10px;
     font-size: 15px;
     column-gap: 5px;
@@ -564,6 +666,26 @@
   }
   [data-design='hybrid'][data-page='home']:has(.meal-note) .meal-caption > span {
     display: none;
+  }
+}
+/* Keep the time visible above the dock even at 320 × 568. */
+@media (max-width: 730px) and (max-height: 620px) {
+  [data-design='hybrid'] .welcome-inner {
+    gap: 8px;
+  }
+  [data-design='hybrid'] .greeting,
+  [data-design='hybrid'] .meal-caption > span {
+    display: none;
+  }
+  [data-design='hybrid'] .meal-preview {
+    min-height: 62px;
+  }
+  [data-design='hybrid'] .meal-preview .photo {
+    width: 62px;
+  }
+  [data-design='hybrid'] .meal-preview > strong {
+    font-variant-numeric: tabular-nums;
+    font-size: 17px;
   }
 }
 /* The unfiltered service directory keeps the photo grid. */
@@ -653,6 +775,9 @@
   line-height: 1.15;
   overflow-wrap: anywhere;
 }
+.guide-result strong:has(+ .link-language) {
+  display: inline;
+}
 .guide-result small {
   margin-top: 4px;
   font-size: 15px;
@@ -661,6 +786,18 @@
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+/* Keep password instructions and timed access restrictions readable in full. */
+.guide-result small:has(.hours-row),
+.guide-result:is(
+    [data-result='wifi'],
+    [data-result^='activities/'],
+    [data-result^='stay/'],
+    [data-result='tips/change']
+  )
+  small {
+  display: block;
+  overflow-wrap: anywhere;
 }
 @media (prefers-reduced-transparency: reduce) {
   [data-design='hybrid'] .tabs {

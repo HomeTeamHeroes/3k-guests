@@ -50,11 +50,7 @@ export function clubCopy(lang) {
       'Try Elin’s demo account. No email will be sent.',
       'Du kan prova med Elins demokonto. Inget mejl skickas.',
     ),
-    official: local(
-      'Lue lisää kanta-asiakkuudesta',
-      'About membership (in Finnish)',
-      'Läs om medlemskap på finska',
-    ),
+    official: local('Lue lisää kanta-asiakkuudesta', 'About membership', 'Läs om medlemskap'),
     yourCard: local('Oma jäsenkortti', 'Your member card', 'Ditt medlemskort'),
     example: (campus) =>
       local(

@@ -1,4 +1,5 @@
 import React, { createContext, useContext } from 'react'
+import { guestDestination } from './guestLinks'
 import {
   ArrowRight,
   ArrowLeft,
@@ -174,10 +175,12 @@ export function Icon({ name, size = 21, ...props }) {
 const staffLanguages = { fi: 'FI · Suomi', en: 'EN · English' }
 const languages = { ...staffLanguages, sv: 'SV · Svenska' }
 export const guestLanguage = (code) => (Object.hasOwn(languages, code) ? code : 'fi')
-// The guest theme is independent of campus and language.
+// Both guest styles share the hybrid layout, navigation and language controls.
 export const guestDesign = 'hybrid'
+// The interactive preview shares the read-only guide's published sample assets.
+export const assetBase = import.meta.env.MODE === 'phone' ? '/' : import.meta.env.BASE_URL
 export const standardLogo = (design = guestDesign) =>
-  import.meta.env.BASE_URL + (design === 'paper' ? 'images/logo-color.svg' : 'images/logo.svg')
+  assetBase + (design === 'paper' ? 'images/logo-color.svg' : 'images/logo.svg')
 export const Guide = createContext()
 export const useGuide = () => useContext(Guide)
 export function Photo({ image, priority = false, alt, children }) {
@@ -187,7 +190,7 @@ export function Photo({ image, priority = false, alt, children }) {
         <img
           alt={alt ?? image.title?.fi ?? ''}
           loading={priority ? 'eager' : 'lazy'}
-          src={image.src.startsWith('/images/') ? import.meta.env.BASE_URL + image.src.slice(1) : image.src}
+          src={image.src.startsWith('/images/') ? assetBase + image.src.slice(1) : image.src}
           style={{
             objectPosition: image.x * 100 + '% ' + image.y * 100 + '%',
             transformOrigin: image.x * 100 + '% ' + image.y * 100 + '%',
@@ -219,6 +222,25 @@ export function Lang({ lang, setLang, label = 'Kieli / Language', staff = false 
     </div>
   )
 }
+// Keep the link and its visible and spoken language cues in sync.
+export function guestLink(target, lang) {
+  const link = guestDestination(target, lang)
+  const code = link.hrefLang
+  if (!code || lang === code) return { link }
+  const language = code === 'en' ? 'på engelska' : lang === 'sv' ? 'på finska' : 'in Finnish'
+  return {
+    link,
+    language,
+    badge: (
+      <>
+        <span className="link-language" aria-hidden="true">
+          {code.toUpperCase()}
+        </span>
+        <span className="sr-only"> {language}</span>
+      </>
+    ),
+  }
+}
 export function Action({ target, children, button = false, focusSearch = false, ...props }) {
   const { go, href } = useGuide()
   if (!target) return <div {...props}>{children}</div>
@@ -240,6 +262,8 @@ export function Action({ target, children, button = false, focusSearch = false, 
   )
 }
 export async function request(url, body) {
+  if (import.meta.env.MODE === 'demo') throw new Error('Read-only guide')
+  if (import.meta.env.MODE === 'phone') return (await import('../scripts/phoneData')).request(url, body)
   const upload = body instanceof Blob
   const res = await fetch(
     '/api/' + url,
@@ -252,6 +276,6 @@ export async function request(url, body) {
         },
   )
   const val = await res.json()
-  if (!res.ok) throw new Error(val.error)
+  if (!res.ok) throw Object.assign(new Error(val.error), { row: val.row })
   return val
 }

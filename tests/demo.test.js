@@ -1,11 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs'
 import { once } from 'node:events'
 import express from 'express'
 import { chromium } from 'playwright'
 
-const base = '/3k-guests/'
+const base = process.env.DEMO_BASE_PATH || '/3k-guests/'
 const campuses = ['pajulahti', 'kisakallio']
 const guide = JSON.parse(readFileSync('dist-demo/guide.json', 'utf8'))
 test('Every bilingual demo field includes Swedish, including image descriptions and schedule exceptions', () => {
@@ -18,7 +18,7 @@ test('Every bilingual demo field includes Swedish, including image descriptions 
   }
   check(guide)
 })
-test('The Pages artifact contains only read-only guest screens and public assets', () => {
+test('The demo artifact contains only read-only guest screens and public assets', () => {
   const files = readdirSync('dist-demo', { recursive: true }).map((file) => file.replaceAll('\\', '/'))
   for (const file of files) {
     assert.doesNotMatch(
@@ -40,6 +40,51 @@ test('The Pages artifact contains only read-only guest screens and public assets
       assert.equal(content.match(/google\.com\/maps\//g)?.length || 0, page.id === 'arrival' ? 1 : 0)
     }
     for (const image of campus.media) assert.ok(files.includes(image.src.slice(1)), image.src)
+  }
+})
+
+test('Campus photos agree across entry points and preserve dining and booking images', () => {
+  for (const id of campuses) {
+    const campus = guide[id]
+    const pajulahti = id === 'pajulahti'
+    const page = (key) => campus.pages.find((p) => p.id === key)
+    const rows = (p, key) => page(p).sections.find((s) => s.id === key).items
+    const card = (section, key) => rows('home', section).find((i) => i.id === key)
+    const service = (key) => rows('services', 'all').find((i) => i.id === key)
+    const media = (key) => campus.media.find((m) => m.id === key)
+    for (const p of campus.pages) {
+      for (const s of p.sections) {
+        for (const item of s.items) {
+          if (item.photo || item.backdrop) assert.ok(media(item.photo || item.backdrop), item.id)
+        }
+      }
+    }
+    for (const [link, target] of [
+      ['wifi', 'wifi'],
+      ['arrive', 'arrival'],
+    ]) {
+      const contact = rows('help', 'guide').find((i) => i.id === link)
+      assert.equal(contact.photo, service(link).photo)
+      assert.equal(contact.photo, page(target).photo)
+    }
+    assert.equal(card('tips', 'wifi').photo, 'wifi')
+    assert.equal(card('club', 'join').photo, service('club').photo)
+    assert.notEqual(service('feedback').photo, service('club').photo)
+    const room = media(pajulahti ? '45' : '35')
+    const tile = media(service('rooms').photo)
+    assert.equal(tile.src, room.src)
+    assert.ok(tile.y > room.y)
+    assert.equal(room.y, 0.5)
+    const food = pajulahti ? 'meal' : 'buffet'
+    assert.equal(page('dining').photo, food)
+    assert.equal(service('food').photo, food)
+    for (const row of rows('home', 'today').filter((i) => i.times)) {
+      assert.equal(row.photo, !pajulahti && row.id === 'cafe' ? 'coffee' : food)
+    }
+    for (const key of [food, 'coffee', 'guests']) {
+      const { x, y, zoom } = media(key)
+      assert.deepEqual([x, y, zoom], [0.5, 0.5, 1])
+    }
   }
 })
 
@@ -80,7 +125,7 @@ async function phone(t) {
   return { page, site, errors }
 }
 
-test('Phone demos support direct links, switching, events, navigation and refresh under the Pages prefix', async (t) => {
+test(`Phone demos support direct links, switching, events, navigation and refresh under ${base}`, async (t) => {
   const { page, site, errors } = await phone(t)
   const weight = (selector) =>
     page
@@ -91,12 +136,14 @@ test('Phone demos support direct links, switching, events, navigation and refres
     for (const lang of ['fi', 'en', 'sv']) {
       const home = site + id + '/?lang=' + lang
       await page.goto(home)
-      await page.locator('.home-page[data-design="hybrid"] .welcome').waitFor()
+      await page.locator('.home-page[data-style="glass"] .welcome').waitFor()
+      const styles = page.getByRole('group', { name: { fi: 'Ulkoasu', en: 'Style', sv: 'Utseende' }[lang] })
+      assert.equal(await styles.getByRole('button', { pressed: true }).innerText(), 'Glass')
       const palette = await page.locator('.guide').evaluate((el) => {
         const style = getComputedStyle(el)
         return ['--accent', '--wash', '--bright', '--deep'].map((key) => style.getPropertyValue(key).trim())
       })
-      assert.deepEqual(palette, ['#00647b', '#e0f3f7', '#8ce2f7', '#064664'])
+      assert.deepEqual(palette, ['#00394d', '#e0f3f7', '#8ce2f7', '#052d42'])
       assert.equal(await page.locator('html').getAttribute('lang'), lang)
       const greeting = page.locator('.greeting')
       assert.equal(
@@ -115,7 +162,7 @@ test('Phone demos support direct links, switching, events, navigation and refres
           const style = getComputedStyle(el)
           return [style.fontWeight, style.color, style.fontSize]
         })
-      assert.deepEqual(bodyStyle, ['500', 'rgb(48, 73, 105)', '17px'])
+      assert.deepEqual(bodyStyle, ['450', 'rgb(255, 255, 255)', '16px'])
       const photoHeight = async (id) =>
         page
           .locator('#topic-' + id + ' .story > .photo')
@@ -135,19 +182,28 @@ test('Phone demos support direct links, switching, events, navigation and refres
       for (const selector of ['#topic-nearby [data-card="bus"]', '#topic-feedback [data-card="report"]']) {
         const story = page.locator(selector)
         const icon = await story.locator('.story-icon').boundingBox()
-        const title = await story.locator('h3').boundingBox()
-        assert.ok(icon.x + icon.width <= title.x, 'Icon precedes the title')
-        assert.ok(icon.y < title.y + title.height && title.y < icon.y + icon.height, 'Shared heading row')
+        const title = await story.locator('.glass-caption h3').boundingBox()
+        assert.ok(icon.y + icon.height <= title.y, 'Icon stays on the photo above the caption')
       }
       await page.locator('.stay-rows a[href*="/wifi/"]').waitFor()
       await page
         .locator('.shortcuts')
         .getByRole('link', { name: { fi: 'Tapahtumat', en: 'Events', sv: 'Evenemang' }[lang] })
         .tap()
-      assert.equal(
-        await page.locator('#topic-events .link-language').count(),
-        lang === 'fi' ? 0 : id === 'pajulahti' ? 6 : 3,
-      )
+      const finnishEvents = id === 'pajulahti' ? 5 : 1
+      const expectedBadges = lang === 'fi' ? [] : Array(finnishEvents).fill('FI')
+      if (lang === 'sv') expectedBadges.push(...(id === 'pajulahti' ? ['EN'] : ['EN', 'EN']))
+      assert.deepEqual(await page.locator('#topic-events .link-language').allTextContents(), expectedBadges)
+      const menuURL =
+        'https://www.kolmekampusta.fi/' +
+        (lang === 'fi' ? 'fi' : 'en') +
+        '/meista/tilat/ravintola-' +
+        (id === 'pajulahti' ? 'iso-kukkanen/pajulahden' : 'sport/kisakallion') +
+        '-ruokalista'
+      const dayMenu = page.locator('.dining-actions .book-buttons a')
+      assert.equal(await dayMenu.getAttribute('href'), menuURL)
+      assert.deepEqual(await dayMenu.locator('.link-language').allTextContents(), lang === 'sv' ? ['EN'] : [])
+      if (lang === 'sv') assert.match(await dayMenu.getAttribute('aria-description'), /på engelska/)
       const dates = page.locator('#topic-events .event-date')
       await dates.first().waitFor()
       assert.equal(await dates.count(), id === 'pajulahti' ? 5 : 2)
@@ -158,6 +214,10 @@ test('Phone demos support direct links, switching, events, navigation and refres
       assert.equal((await description.textContent()).match(/202[67]/g).length, 1)
       assert.match(await dates.first().innerText(), /202[67]/)
       assert.equal(await dates.first().locator('strong').innerText(), id === 'pajulahti' ? '23–28' : '22–24')
+      assert.equal(await weight('#topic-events .event-date strong'), '500')
+      await page.locator('#topic-events .show-stories').tap()
+      assert.equal(await weight('dialog[open] .event-date strong'), '500')
+      await page.keyboard.press('Escape')
       assert.equal(page.url(), home + '#events')
       await page.goBack()
       await page.waitForURL(home)
@@ -188,7 +248,11 @@ test('Phone demos support direct links, switching, events, navigation and refres
         url.searchParams.get('destination'),
         id === 'pajulahti' ? 'Pajulahdentie 167, 15560 Nastola' : 'Kaarina Karin tie 4, 08360 Lohja',
       )
-      assert.ok(await rows.last().getAttribute('href'))
+      const bus =
+        id === 'pajulahti'
+          ? 'https://www.lsl.fi/' + (lang === 'fi' ? '' : 'in-english/')
+          : 'https://www.matkahuolto.fi/' + (lang === 'fi' ? '' : lang)
+      assert.equal(await rows.last().getAttribute('href'), bus)
       assert.equal(await page.locator('a[href*="/map/"]').count(), 0)
       await page.goBack()
       await page.locator('.welcome').waitFor()
@@ -204,15 +268,22 @@ test('Phone demos support direct links, switching, events, navigation and refres
         exact: true,
       })
       const y = await menu.boundingBox()
+      assert.equal(await menu.getAttribute('href'), menuURL)
       assert.ok(y.y + y.height < (await page.locator('.tabs').boundingBox()).y)
       assert.equal(
         await page.locator('.meal-status').innerText(),
         { fi: 'Avoinna', en: 'Open now', sv: 'Öppet nu' }[lang],
       )
       const currentMeal = page.locator('.dining-line:has(.meal-status.is-open)')
-      assert.equal(
-        await currentMeal.evaluate((el) => getComputedStyle(el).backgroundColor),
-        'rgb(226, 247, 243)',
+      assert.deepEqual(
+        await currentMeal
+          .locator('.meal-status')
+          .evaluate((el) => [
+            getComputedStyle(el).backgroundColor,
+            getComputedStyle(el, '::before').backgroundColor,
+            getComputedStyle(el).fontWeight,
+          ]),
+        ['rgba(0, 0, 0, 0)', 'rgb(104, 239, 199)', '500'],
       )
       await page.getByText(guide.shared.ui.week[lang]).tap()
       await page
@@ -236,7 +307,7 @@ test('Phone demos support direct links, switching, events, navigation and refres
       await page.locator('.guide-result[data-result="tips/parking"]').waitFor()
       await search.fill('')
       await open(home + '#events')
-      const links = page.locator('#topic-events a[href*="/fi/tapahtumat/"]')
+      const links = page.locator('#topic-events a:is([href*="/fi/tapahtumat/"],[href*="/en/events/"])')
       await links.first().waitFor()
       assert.equal(await links.count(), id === 'pajulahti' ? 5 : 2)
       assert.equal(page.url(), home + '#events')
@@ -277,12 +348,253 @@ test('Phone demos support direct links, switching, events, navigation and refres
   assert.deepEqual(errors, [])
 })
 
+test('Glass defaults and explicit style choices survive navigation, language and campus changes', async (t) => {
+  const { page, site, errors } = await phone(t)
+  async function checkGlassText() {
+    const labels = await page
+      .locator('.dining-actions summary, .dining-actions a, .activity-time, .show-stories, .story-link, .tab')
+      .evaluateAll((nodes) =>
+        nodes.map((node) => {
+          const style = getComputedStyle(node)
+          return { label: node.className, color: style.color, shadow: style.textShadow }
+        }),
+      )
+    assert.ok(labels.some(({ label }) => label === 'activity-time'))
+    for (const { label, color, shadow } of labels) {
+      assert.equal(color, 'rgb(255, 255, 255)', label)
+      assert.equal(shadow, 'none', label)
+    }
+  }
+  await page.goto(site + '?lang=fi')
+  await page.locator('.selector[data-style="glass"] .campus-card').first().tap()
+  await page.locator('[data-style="glass"] #topic-nearby .glass-caption').first().waitFor()
+  await checkGlassText()
+  const choice = (name) => page.locator('.style-banner').getByRole('button', { name })
+  await choice('Classic').tap()
+  await page.waitForURL(site + 'pajulahti/?lang=fi&ui=classic')
+  assert.equal(await choice('Classic').getAttribute('aria-pressed'), 'true')
+  assert.equal(await page.locator('.glass-caption').count(), 0)
+  const story = page.locator('[data-card="bus"]')
+  const icon = await story.locator('.story-icon').boundingBox()
+  const title = await story.locator('h3').boundingBox()
+  assert.ok(
+    icon.x + icon.width <= title.x && icon.y < title.y + title.height && title.y < icon.y + icon.height,
+  )
+  await page.locator('.shortcuts a[href*="/services/"]').tap()
+  await page.locator('[data-style="classic"] .directory').waitFor()
+  assert.equal(await page.locator('.style-banner').count(), 0)
+  await page.locator('.languages [lang="sv"]').tap()
+  await page.locator('.campus-switch').tap()
+  await page.locator('.campus-card[href*="/kisakallio/"]').tap()
+  await page.waitForURL(site + 'kisakallio/?lang=sv&ui=classic')
+  await page.reload()
+  await page.locator('.home-page[data-style="classic"]').waitFor()
+  await choice('Glass').tap()
+  await page.waitForURL(site + 'kisakallio/?lang=sv&ui=glass')
+  await page.reload()
+  await page.locator('[data-style="glass"] #topic-feedback .glass-caption').first().waitFor()
+  await checkGlassText()
+  await page.goBack()
+  await page.locator('[data-style="classic"] .directory').waitFor()
+  await page.goto(site + 'kisakallio/?lang=sv')
+  await page.locator('[data-style="glass"] .welcome').waitFor()
+  assert.deepEqual(errors, [])
+})
+
+test('Style selection and banner visibility persist independently across visits and campuses', async (t) => {
+  const { page, site, errors } = await phone(t)
+  await page.setViewportSize({ width: 320, height: 568 })
+  const banner = page.locator('.style-banner')
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  const checkHidden = async (style) => {
+    await page.locator('[data-style="' + style + '"] .style-restore').waitFor()
+    assert.equal(await banner.count(), 0)
+  }
+  await page.goto(site + '?lang=sv')
+  await page.locator('.selector[data-style="glass"]').waitFor()
+  await page.evaluate(() => document.fonts.ready)
+  assert.equal((await banner.boundingBox()).height, 44)
+  await button('Classic').tap()
+  await button('Dölj utseendeväljaren').tap()
+  await checkHidden('classic')
+  await page.locator('.campus-card').first().tap()
+  await page.locator('.languages [lang="fi"]').tap()
+  await page.locator('.campus-title').tap()
+  await checkHidden('classic')
+  await page.locator('.campus-card').last().tap()
+  await page.waitForURL(site + 'kisakallio/?lang=fi&ui=classic')
+  await page.reload()
+  await checkHidden('classic')
+
+  // A shared preview can override the style for that link without changing the saved choice.
+  await page.goto(site + 'pajulahti/?lang=sv&ui=glass')
+  await checkHidden('glass')
+  await page.goto(site + 'kisakallio/services/?lang=en')
+  await page.locator('[data-style="classic"] .directory').waitFor()
+  await page.locator('.tabs a').first().tap()
+  await checkHidden('classic')
+  const content = page.locator('.guest-content')
+  await content.evaluate((el) => (el.scrollTop = el.scrollHeight))
+  await button('Change style').tap()
+  const selected = page.locator('.style-menu [aria-checked="true"]:focus')
+  assert.equal(await selected.innerText(), 'Classic')
+  await page.getByRole('menuitemradio', { name: 'Glass' }).tap()
+  await checkHidden('glass')
+  assert.ok(await content.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight <= 1))
+  await page.goto(site + '?lang=fi')
+  await checkHidden('glass')
+  await page.locator('.style-palette').tap()
+  await page.getByRole('menuitemradio', { name: 'Classic' }).tap()
+  await page.locator('.campus-card').first().tap()
+  await checkHidden('classic')
+  await page.goto(site + '?lang=sv')
+  await checkHidden('classic')
+  await button('Byt utseende').tap()
+  assert.equal(await selected.innerText(), 'Classic')
+  assert.equal(await banner.count(), 0)
+  assert.deepEqual(errors, [])
+})
+
+test('The palette opens a compact style menu without restoring the banner or moving the page', async (t) => {
+  const { page, site, errors } = await phone(t)
+  const palette = page.locator('.style-palette')
+  const close = page.locator('.style-dismiss')
+  const menu = page.getByRole('menu')
+  const checkPalette = async (label, style) => {
+    await palette.waitFor()
+    assert.equal(await palette.getAttribute('aria-label'), label)
+    assert.equal(await page.locator('.style-picker + .languages').count(), 1)
+    for (const width of [430, 390, 375, 360, 320]) {
+      await page.setViewportSize({ width, height: 640 })
+      const fits = await page.locator('.guest-tools, .select-top').evaluate((header) => {
+        const bounds = header.getBoundingClientRect()
+        const buttons = [...header.querySelectorAll('button, a, .select-top > img')]
+        let edge = bounds.left
+        return buttons.every((button) => {
+          const box = button.getBoundingClientRect()
+          const fits =
+            box.left >= edge &&
+            box.right <= bounds.right + 0.1 &&
+            box.top >= bounds.top &&
+            box.bottom <= bounds.bottom + 0.1 &&
+            (button.tagName === 'IMG' || (box.width >= 44 && box.height >= 44))
+          edge = box.right
+          return fits
+        })
+      })
+      assert.ok(fits, label + ' at ' + width + 'px')
+    }
+    await palette.tap()
+    assert.equal(await palette.getAttribute('aria-expanded'), 'true')
+    assert.equal(await menu.locator('[aria-checked="true"]:focus').innerText(), style)
+    assert.equal(await close.count(), 0)
+    const box = await menu.boundingBox()
+    assert.ok(box.x >= 0 && box.x + box.width <= 320 && box.y + box.height <= 640)
+    for (const choice of await menu.getByRole('menuitemradio').all()) {
+      assert.ok((await choice.boundingBox()).height >= 44)
+    }
+  }
+  await page.goto(site + '?lang=fi')
+  await close.waitFor()
+  assert.equal(await palette.count(), 0)
+  await close.tap()
+  await checkPalette('Näytä ulkoasun valinta', 'Glass')
+  await page.getByRole('menuitemradio', { name: 'Classic' }).tap()
+  assert.equal(await palette.getAttribute('aria-expanded'), 'false')
+  await page.locator('.campus-card').first().tap()
+  await page.locator('.languages [lang="sv"]').tap()
+  await page.locator('.guest-content').evaluate((el) => (el.scrollTop = 500))
+  await page.locator('.guest-head.scrolled').waitFor()
+  await checkPalette('Visa utseendeväljaren', 'Classic')
+  const scrollTop = () => page.locator('.guest-content').evaluate((el) => el.scrollTop)
+  assert.equal(await scrollTop(), 500)
+  await page.keyboard.press('Escape')
+  await page.locator('.style-palette:focus').waitFor()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('Enter')
+  await page.locator('.home-page[data-style="glass"]').waitFor()
+  await page.locator('.style-palette:focus').waitFor()
+  assert.equal(await scrollTop(), 500)
+  assert.equal(await page.locator('.style-banner, .style-menu').count(), 0)
+  await page.locator('.contents-link').tap()
+  await page.locator('.languages [lang="en"]').tap()
+  await checkPalette('Show style selector', 'Glass')
+  await page.getByRole('menuitemradio', { name: 'Classic' }).tap()
+  await page.locator('[data-style="classic"] .directory').waitFor()
+  await palette.tap()
+  await page.locator('.tabs a').nth(1).tap()
+  await page.locator('[data-page="arrival"]').waitFor()
+  assert.equal(await page.locator('.style-banner, .style-menu').count(), 0)
+  assert.equal(await palette.getAttribute('aria-expanded'), 'false')
+  assert.deepEqual(errors, [])
+})
+
+test('When browser storage is blocked, the guide still supports style selection and dismissal', async (t) => {
+  const { page, site, errors } = await phone(t)
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {
+      get() {
+        throw new DOMException('Storage unavailable', 'SecurityError')
+      },
+    })
+  })
+  await page.goto(site + 'pajulahti/?lang=en')
+  await page.locator('[data-style="glass"] .style-banner').waitFor()
+  await page.getByRole('button', { name: 'Classic', exact: true }).tap()
+  await page.getByRole('button', { name: 'Hide style selector' }).tap()
+  await page.locator('.campus-title').tap()
+  await page.locator('.campus-card').last().tap()
+  await page.locator('.home-page[data-style="classic"] .style-restore').waitFor()
+  assert.deepEqual(errors, [])
+})
+
+test('Compact Glass controls and meal labels fit without clipping in each language', async (t) => {
+  const { page, site, errors } = await phone(t)
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.clock.setFixedTime(new Date('2026-12-26T12:31:00Z'))
+  for (const id of campuses) {
+    for (const lang of ['fi', 'en', 'sv']) {
+      await page.goto(site + id + '/?lang=' + lang)
+      const status = page.locator('.meal-preview .meal-status')
+      await status.waitFor()
+      await page.evaluate(() => document.fonts.ready)
+      const label = await status.evaluate((node) => {
+        const style = getComputedStyle(node)
+        return [style.color, style.fontWeight, style.fontSize, style.textShadow, style.backgroundColor]
+      })
+      assert.deepEqual(label, ['rgb(255, 255, 255)', '500', '14px', 'none', 'rgba(0, 0, 0, 0)'])
+      const meal = await page.locator('.meal-preview').boundingBox()
+      assert.ok(meal.y + meal.height <= (await page.locator('.tabs').boundingBox()).y, id + ' ' + lang)
+      const small = await page
+        .locator(
+          '.style-banner button, .languages button, .shortcuts a, .tabs a, .dining-actions summary, .stories-title button',
+        )
+        .evaluateAll((buttons) =>
+          buttons.filter((el) => el.offsetHeight < 44 || el.offsetWidth < 44).map((el) => el.outerHTML),
+        )
+      assert.deepEqual(small, [])
+      await page.locator('.contents-link').tap()
+      await page.locator('.directory .tiles').waitFor()
+      const fits = await page.locator('.directory .tiles').evaluate(
+        (grid) =>
+          [...grid.children].every((tile) => {
+            const box = tile.getBoundingClientRect()
+            return box.width <= grid.clientWidth && box.left >= 0 && box.right <= innerWidth
+          }) && grid.scrollWidth <= grid.clientWidth,
+      )
+      assert.ok(fits, id + ' ' + lang + ' service grid')
+    }
+  }
+  assert.deepEqual(errors, [])
+})
+
 test('Bottom bar keeps four readable links and opens the right membership view on both campuses', async (t) => {
   const { page, site, errors } = await phone(t)
   const labels = {
-    fi: ['Osoite', 'Ota yhteyttä', 'Klubi', 'Verkkosivu'],
-    en: ['Address', 'Contact', 'Club', 'Website'],
-    sv: ['Adress', 'Kontakt', 'Klubb', 'Webbplats'],
+    fi: ['Etusivu', 'Saapuminen', 'Yhteystiedot', 'Klubi'],
+    en: ['Home', 'Getting here', 'Contact', 'Club'],
+    sv: ['Hem', 'Hitta hit', 'Kontakt', 'Klubb'],
   }
   const barFits = () =>
     page.locator('.tabs > div').evaluate(async (bar) => {
@@ -294,7 +606,11 @@ test('Bottom bar keeps four readable links and opens the right membership view o
           label.selectNodeContents(link.lastChild)
           const text = label.getBoundingClientRect()
           const bounds = link.getBoundingClientRect()
-          return label.getClientRects().length === 1 && text.left >= bounds.left && text.right <= bounds.right
+          return (
+            label.getClientRects().length === 1 &&
+            text.left >= bounds.left + 4 &&
+            text.right <= bounds.right - 4
+          )
         })
       )
     })
@@ -308,20 +624,401 @@ test('Bottom bar keeps four readable links and opens the right membership view o
       await tabs.first().waitFor()
       assert.deepEqual(await tabs.allTextContents(), names)
       assert.deepEqual(await tabs.evaluateAll((links) => links.map((link) => link.href)), [
+        campus + suffix,
         campus + 'arrival/' + suffix,
         campus + 'help/' + suffix,
         campus + 'oma-klubi/' + suffix,
-        'https://www.kolmekampusta.fi/fi/kampukset/' + id,
       ])
+      const website =
+        'https://www.kolmekampusta.fi/' + (lang === 'fi' ? 'fi/kampukset/' + id : 'en/' + id + '-campus')
+      const external = page.locator('a[href="' + website + '"]')
+      assert.equal(await external.count(), 1)
+      assert.deepEqual(
+        await external.locator('.link-language').allTextContents(),
+        lang === 'sv' ? ['EN'] : [],
+      )
+      assert.ok(await external.locator(':scope > svg').isVisible())
+      const websiteTitle = await external.innerText()
+      assert.match(websiteTitle, /verkkosivut|website|webbplats/i)
       assert.ok(await barFits(), lang + ' bottom bar on services')
+      await tabs.nth(1).tap()
+      await page.waitForURL(campus + 'arrival/' + suffix)
+      assert.ok(await barFits(), lang + ' bottom bar with arrival active')
       await tabs.nth(2).tap()
+      await page.waitForURL(campus + 'help/' + suffix)
+      assert.equal(await external.innerText(), websiteTitle)
+      assert.ok(await barFits(), lang + ' bottom bar with contact active')
+      await page.locator('.page-banner .circle').tap()
+      await page.waitForURL(campus + 'arrival/' + suffix)
+      await page.goBack()
+      await page.getByRole('searchbox').waitFor()
+      await tabs.last().tap()
       await page.locator('.club-pass').waitFor()
       assert.equal(await page.locator('.club-benefits-heading span').textContent(), guide[id].name[lang])
       assert.equal(page.url(), campus + 'oma-klubi/' + suffix)
-      assert.equal(await tabs.nth(2).getAttribute('aria-current'), 'page')
+      assert.equal(await tabs.last().getAttribute('aria-current'), 'page')
       assert.ok(await barFits(), lang + ' bottom bar with membership active')
+      await tabs.first().tap()
+      await page.waitForURL(campus + suffix)
+      assert.equal(await tabs.first().getAttribute('aria-current'), 'page')
+      assert.ok(await barFits(), lang + ' bottom bar with Home active')
+      const surface = page.locator('.guest-content')
+      for (const button of [tabs.first(), page.locator('.guest-head .logo')]) {
+        await surface.evaluate((el) => (el.scrollTop = 500))
+        await button.tap()
+        await page.locator('.guest-head:not(.scrolled)').waitFor()
+        assert.equal(await surface.evaluate((el) => el.scrollTop), 0)
+      }
       await page.goBack()
-      await page.getByRole('searchbox').waitFor()
+      await page.locator('.club-pass').waitFor()
+    }
+  }
+  assert.deepEqual(errors, [])
+})
+
+test('The weekly schedule aligns weekdays, exception dates and hours across meals in both styles', async (t) => {
+  const { page, site, errors } = await phone(t)
+  await page.clock.setFixedTime(new Date('2026-12-26T08:18:00Z'))
+  await page.goto(site + '?lang=fi')
+  await page.locator('.style-dismiss').tap()
+  for (const id of campuses) {
+    for (const lang of ['fi', 'en', 'sv']) {
+      await page.goto(site + id + '/dining/?lang=' + lang + '&ui=glass')
+      const panel = page.locator('.week-panel')
+      await panel.waitFor()
+      assert.equal(await panel.locator('summary .exception-label').count(), 0)
+      await page.locator('.week-panel summary').tap()
+      for (const style of ['glass', 'classic']) {
+        if (style === 'classic') {
+          await page.locator('.style-palette').tap()
+          await page.getByRole('menuitemradio', { name: 'Classic' }).tap()
+        }
+        await page.locator('[data-style="' + style + '"] .week-panel[open]').waitFor()
+        const current = panel.locator('.week-period[aria-current="date"]')
+        assert.deepEqual(
+          await current.locator('.week-flags').allTextContents(),
+          Array(4).fill(guide.shared.ui.today[lang]),
+        )
+        assert.equal(await current.locator('time[datetime="2026-12-26"]').count(), 4)
+        assert.deepEqual(
+          await current.locator('strong').allTextContents(),
+          await page.locator('.dining-list .dining-line > b').allTextContents(),
+        )
+        const exceptions = panel.locator('.week-exception .exception-label')
+        assert.deepEqual(
+          await exceptions.allTextContents(),
+          Array(id === 'pajulahti' ? 3 : 0).fill({ fi: 'Poikkeus', en: 'Exception', sv: 'Avvikelse' }[lang]),
+        )
+        await page.evaluate(() => document.fonts.ready)
+        for (const width of [320, 375, 390, 768]) {
+          await page.setViewportSize({ width, height: 844 })
+          const aligned = await page.locator('.week-panel').evaluate((panel) => {
+            const rows = [...panel.querySelectorAll('.week-period')]
+            const textRects = (element) => {
+              const range = new Range()
+              range.selectNodeContents(element)
+              return Array.from(range.getClientRects())
+            }
+            const days = rows.map((row) => textRects(row.querySelector('.hours-label')))
+            const hours = rows.map((row) => textRects(row.querySelector('strong')))
+            const uniform = (xs) => Math.max(...xs) - Math.min(...xs) <= 1
+            return (
+              rows.length > 1 &&
+              [...days, ...hours].every((rects) => rects.every((rect) => rect.top === rects[0].top)) &&
+              uniform(days.map(([box]) => box.left)) &&
+              uniform(hours.map((rects) => rects.at(-1).right)) &&
+              panel.scrollWidth <= panel.clientWidth
+            )
+          })
+          assert.ok(aligned, [id, lang, style, width].join(' '))
+        }
+      }
+    }
+  }
+  assert.deepEqual(errors, [])
+})
+
+test('Dining shows one collapsed warning and marks each meal affected today in Helsinki', async (t) => {
+  const { page, site, errors } = await phone(t)
+  await page.setViewportSize({ width: 320, height: 640 })
+  await page.clock.setFixedTime(new Date('2026-12-22T22:15:00Z'))
+  await page.goto(site + 'pajulahti/?lang=fi')
+  await page.locator('.style-dismiss').tap()
+  await page.goto(site + 'pajulahti/dining/?lang=fi')
+  const panel = page.locator('.week-panel')
+  const toggle = panel.locator('summary')
+  const alert = toggle.locator('.exception-label')
+  assert.equal(await alert.innerText(), 'Poikkeus tänään')
+  await toggle.press('Enter')
+  assert.equal(await alert.isVisible(), false)
+  const changed = panel.locator('.week-exception[aria-current="date"]')
+  assert.equal(await changed.locator('time[datetime="2026-12-23"]').count(), 2)
+  assert.deepEqual(await changed.locator('strong').allTextContents(), ['Ei aamiaista', 'Fannissa'])
+  assert.equal(await panel.locator('.week-exception:not([aria-current])').count(), 1)
+  await page.evaluate(() => document.fonts.ready)
+  for (const width of [320, 390, 430]) {
+    await page.setViewportSize({ width, height: 640 })
+    assert.ok(
+      await panel.locator('.week-period').evaluateAll((rows) =>
+        rows.every((row) => row.scrollWidth <= row.clientWidth + 1),
+      ),
+      'Meal times must fit next to dates at ' + width + 'px',
+    )
+  }
+  await page.locator('.languages [lang="en"]').tap()
+  assert.match(await changed.first().innerText(), /Today[\s\S]*Exception[\s\S]*No breakfast/)
+  await page.locator('.style-palette').tap()
+  await page.getByRole('menuitemradio', { name: 'Classic' }).tap()
+  await page.locator('[data-style="classic"] .week-panel[open]').waitFor()
+  await page.locator('.languages [lang="sv"]').tap()
+  assert.match(await changed.first().innerText(), /I dag[\s\S]*Avvikelse[\s\S]*Ingen frukost/)
+  await toggle.press('Space')
+  assert.equal(await alert.innerText(), 'Avvikelse i dag')
+  assert.ok(await alert.isVisible())
+  assert.deepEqual(errors, [])
+})
+
+test('Opening hours share left labels and right times in the agenda, cards, activity list and search', async (t) => {
+  const { page, site, errors } = await phone(t)
+  await page.clock.setFixedTime(new Date('2026-12-26T08:18:00Z'))
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const checkRows = async (selector, min) => {
+    const edges = await page.locator(selector).evaluateAll((rows) =>
+      rows.map((row) => {
+        const label = row.querySelector('.hours-label, .meal-label')
+        const value = row.querySelector('.hours-value') || row.querySelector('b')
+        const range = new Range()
+        range.selectNodeContents(value)
+        const box = range.getBoundingClientRect()
+        return {
+          left: label.getBoundingClientRect().left,
+          right: box.right,
+          fits:
+            row.scrollWidth <= row.clientWidth + 1 &&
+            box.height <= parseFloat(getComputedStyle(value).lineHeight) + 1,
+        }
+      }),
+    )
+    assert.ok(edges.length >= min, selector)
+    for (const { left, right, fits } of edges) {
+      assert.ok(
+        fits && Math.abs(left - edges[0].left) <= 1 && Math.abs(right - edges[0].right) <= 1,
+        [page.url(), selector, page.viewportSize().width, JSON.stringify(edges)].join(' '),
+      )
+    }
+  }
+  for (const id of campuses) {
+    const card = id === 'pajulahti' ? 'swim' : 'winter'
+    for (const lang of ['fi', 'en', 'sv']) {
+      for (const style of ['glass', 'classic']) {
+        const query = '?lang=' + lang + '&ui=' + style
+        await page.goto(site + id + '/' + query)
+        await page.locator('.day-details summary').tap()
+        await page.evaluate(() => document.fonts.ready)
+        const gym = page.locator('#topic-activities [data-card="gym"]')
+        assert.doesNotMatch(await gym.innerText(), /klo 7–21/)
+        if (id === 'pajulahti') {
+          assert.equal(await gym.locator('dd:first-of-type .hours-value').count(), 1)
+          assert.equal(await gym.locator('dd:last-of-type .hours-value').count(), 0)
+        }
+        const slide = page.locator('#topic-activities .story-dots [data-slide="' + card + '"]')
+        await slide.tap()
+        await page.locator('#topic-activities [data-slide="' + card + '"][aria-current]').waitFor()
+        const panel = page.locator('[data-card="' + card + '"] .activity-week')
+        const toggle = panel.locator('summary')
+        assert.equal(await panel.getAttribute('open'), null)
+        assert.equal(
+          await toggle.locator('b').innerText(),
+          { fi: 'Viikon aukioloajat', en: 'Weekly opening hours', sv: 'Veckans öppettider' }[lang],
+        )
+        assert.match(await toggle.locator('small').innerText(), /21.*27.*2026/)
+        await toggle.tap()
+        await panel.locator('li[aria-current="date"]').waitFor()
+        assert.deepEqual(
+          await panel.locator('time').evaluateAll((nodes) => nodes.map((n) => n.dateTime)),
+          Array.from({ length: 7 }, (_, i) => '2026-12-' + (21 + i)),
+        )
+        const today = panel.locator('li[aria-current="date"]')
+        assert.equal(await today.locator('time').getAttribute('datetime'), '2026-12-26')
+        assert.ok((await today.innerText()).includes(guide.shared.ui.today[lang]))
+        if (id === 'pajulahti') {
+          const exceptions = panel.locator('.is-exception')
+          assert.equal(await exceptions.count(), 2)
+          assert.deepEqual(
+            await exceptions.locator('time').evaluateAll((nodes) => nodes.map((n) => n.dateTime)),
+            ['2026-12-21', '2026-12-22'],
+          )
+          assert.equal(
+            await exceptions.first().locator('.exception-label').innerText(),
+            { fi: 'Poikkeus', en: 'Exception', sv: 'Avvikelse' }[lang],
+          )
+          assert.match(await exceptions.first().innerText(), /vuosihuollon|maintenance|underhåll/)
+        } else {
+          assert.equal(await panel.locator('.is-exception').count(), 0)
+          assert.match(await today.innerText(), /sauna lämmin|heated sauna|varm bastu/i)
+          assert.match(
+            await panel.locator('li').first().innerText(),
+            /pukuhuoneet|changing rooms|omklädningsrum/i,
+          )
+        }
+        for (const width of [320, 390, 768]) {
+          await page.setViewportSize({ width, height: 844 })
+          await checkRows('.day-agenda .dining-line, .day-list .hours-row', 7)
+          await checkRows('[data-card="' + card + '"] .hours-row:has(.hours-value)', 3)
+          assert.ok(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+        }
+        await toggle.tap()
+        await panel.locator('li').first().waitFor({ state: 'hidden' })
+        await page.setViewportSize({ width: 320, height: 640 })
+        await page.locator('#topic-activities .show-stories').tap()
+        await checkRows('.story-list .hours-row:has(.hours-value)', 3)
+        await page.goto(site + id + '/services/' + query)
+        await page.getByRole('searchbox').fill('gym hours')
+        const result = page.locator('[data-result="activities/gym"] .hours-row')
+        await result.waitFor()
+        assert.ok(await result.locator('.hours-note').isVisible())
+        assert.ok(
+          await result.evaluate((row) => {
+            const value = row.querySelector('.hours-value')
+            return Math.abs(value.getBoundingClientRect().right - row.getBoundingClientRect().right) <= 1
+          }),
+        )
+      }
+    }
+  }
+  assert.deepEqual(errors, [])
+})
+
+test('An activity exception can be today, including across New Year, language and style switches', async (t) => {
+  const { page, site, errors } = await phone(t)
+  await page.setViewportSize({ width: 320, height: 620 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  // It is already Thursday, 31 December in Helsinki.
+  await page.clock.setFixedTime(new Date('2026-12-30T22:30:00Z'))
+  await page.goto(site + 'pajulahti/?lang=fi')
+  await page.locator('.style-dismiss').tap()
+  const section = page.locator('#topic-activities')
+  const panel = section.locator('[data-card="saunas"] .activity-week')
+  const toggle = panel.locator('summary')
+  assert.equal(await toggle.locator('.exception-label').innerText(), 'Poikkeus tänään')
+  await toggle.press('Enter')
+  const current = panel.locator('li[aria-current="date"].is-exception')
+  assert.equal(await current.locator('time').getAttribute('datetime'), '2026-12-31')
+  assert.equal(await current.locator('.hours-value').innerText(), '19.00–00.00')
+  assert.equal(await panel.locator('time').first().getAttribute('datetime'), '2026-12-28')
+  assert.equal(await panel.locator('time').last().getAttribute('datetime'), '2027-01-03')
+  await page.locator('.languages [lang="en"]').tap()
+  assert.equal(await current.locator('.hours-value').innerText(), '19:00–00:00')
+  assert.match(await current.innerText(), /Today[\s\S]*Exception/)
+  await page.locator('.style-palette').tap()
+  await page.getByRole('menuitemradio', { name: 'Classic' }).tap()
+  await page.locator('[data-style="classic"] .activity-week[open]').waitFor()
+  await page.locator('.languages [lang="sv"]').tap()
+  assert.match(await current.innerText(), /I dag[\s\S]*Avvikelse/)
+  await toggle.press('Space')
+  assert.equal(await panel.getAttribute('open'), null)
+  assert.equal(await toggle.locator('.exception-label').innerText(), 'Avvikelse i dag')
+  await toggle.tap()
+  await section.locator('[data-slide="gym"]').tap()
+  await section.locator('[data-slide="gym"][aria-current]').waitFor()
+  assert.equal(await section.locator('.activity-week[open]').count(), 0)
+  const gym = section.locator('[data-card="gym"]')
+  await gym.locator('.activity-week summary').tap()
+  assert.equal(await gym.locator('dd:first-of-type .activity-days li').count(), 7)
+  assert.equal(await gym.locator('dd:last-of-type .activity-week').count(), 0)
+  assert.equal(
+    await section.locator('[data-card="lake"] .activity-week, [data-card="ice"] .activity-week').count(),
+    0,
+  )
+  assert.deepEqual(errors, [])
+})
+
+test('Compact home, arrival, Today and the dated week work in all guest languages', async (t) => {
+  const { page, site, errors } = await phone(t)
+  await page.clock.setFixedTime(new Date('2026-12-25T08:00:00Z'))
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  for (const id of campuses) {
+    for (const lang of ['fi', 'en', 'sv']) {
+      const home = site + id + '/?lang=' + lang
+      const save = async (name) => {
+        if (!process.env.CAPTURE) return
+        mkdirSync('tmp', { recursive: true })
+        await page.screenshot({ path: 'tmp/' + id + '-' + lang + '-' + name + '.png' })
+      }
+      await page.setViewportSize({ width: 320, height: 568 })
+      await page.goto(home)
+      const meal = page.locator('.meal-preview')
+      await meal.waitFor()
+      await page.evaluate(() => document.fonts.ready)
+      const box = await meal.boundingBox()
+      await save('compact')
+      assert.ok(box.y + box.height <= (await page.locator('.tabs').boundingBox()).y, id + ' ' + lang)
+      const highlight = page.locator('.day-highlight')
+      const target = id === 'pajulahti' ? '#events/christmas' : '#activities/gym'
+      assert.ok((await highlight.getAttribute('href')).endsWith(target))
+      await page.setViewportSize({ width: 390, height: 844 })
+      await save('today')
+      await highlight.tap()
+      await page.waitForURL(home + target)
+      await page.goBack()
+      await meal.tap()
+      await page.locator('.week-panel summary').click()
+      assert.match(await page.locator('.week-panel summary small').innerText(), /21.*27.*2026/)
+      if (id === 'pajulahti') {
+        assert.equal(await page.locator('.week-exception time[datetime="2026-12-23"]').count(), 2)
+      }
+      await page.locator('.dining-help[href^="tel:"]').waitFor()
+      await page.locator('.week-panel summary').evaluate((el) => el.scrollIntoView({ block: 'start' }))
+      await page.locator('.guest-head.scrolled').waitFor()
+      await save('week')
+      await page.locator('.contents-link').tap()
+      const tile = page.locator('.directory [data-result="arrive"]')
+      assert.match(await tile.innerText(), /pysäköinti|parking|parkera/i)
+      await page.setViewportSize({ width: 320, height: 568 })
+      await save('services')
+      await tile.tap()
+      await page.locator('.rows .tile').first().waitFor()
+      await save('arrival')
+    }
+  }
+  assert.deepEqual(errors, [])
+})
+
+test('English and Swedish gym cards keep the time and action with the right venue on compact phones', async (t) => {
+  const { page, site, errors } = await phone(t)
+  await page.setViewportSize({ width: 320, height: 568 })
+  const gym = page.locator('#topic-activities [data-card="gym"]')
+  for (const id of campuses) {
+    for (const lang of ['en', 'sv']) {
+      await page.goto(site + id + '/?lang=' + lang + '#activities/gym')
+      await gym.waitFor()
+      const time = lang === 'en' ? '07:00–21:00' : '07.00–21.00'
+      const action = gym.locator('.story-link')
+      assert.equal((await gym.innerText()).split(time).length, 2)
+      if (id === 'pajulahti') {
+        assert.deepEqual(
+          await gym.locator('dt').allTextContents(),
+          lang === 'en'
+            ? ['Combat Arena gym', 'Main building gym']
+            : ['Gymmet i Kamppailuareena', 'Gymmet i huvudbyggnaden'],
+        )
+        assert.ok((await gym.locator('dd').first().innerText()).includes(time))
+        assert.match(await gym.locator('dd').last().innerText(), /separate ticket|Separat biljett/)
+        assert.match(await action.getAttribute('href'), /en\/tuote\/main-building-gym-single-visit\//)
+        assert.deepEqual(
+          await action.locator('.link-language').allTextContents(),
+          lang === 'sv' ? ['EN'] : [],
+        )
+      } else {
+        assert.match(await gym.locator('.activity-time').innerText(), /group bookings|gruppbokningar/)
+        assert.match(await action.getAttribute('href'), /^tel:/)
+      }
+      assert.ok(
+        await gym.evaluate(async (el) => {
+          await document.fonts.ready
+          return el.scrollWidth <= el.clientWidth + 1
+        }),
+      )
     }
   }
   assert.deepEqual(errors, [])
@@ -343,7 +1040,7 @@ test('The daily overview and service search share campus hours and open the corr
       await toggle.waitFor()
       assert.equal(
         await toggle.innerText(),
-        { fi: 'Näytä koko päivä', en: 'Show full day', sv: 'Visa hela dagen' }[lang],
+        { fi: 'Näytä koko päivä', en: 'Today’s schedule', sv: 'Dagens schema' }[lang],
       )
       assert.equal(await details.locator('.day-list a:visible').count(), 0)
       if (p)
@@ -352,6 +1049,10 @@ test('The daily overview and service search share campus hours and open the corr
           /Ei päivällistä|No dinner|Ingen middag/,
         )
       await toggle.tap()
+      assert.equal(
+        await toggle.innerText(),
+        { fi: 'Näytä vähemmän', en: 'Hide schedule', sv: 'Dölj schemat' }[lang],
+      )
       const link = details.locator('a[href$="#activities/' + card + '"]')
       await link.waitFor()
       const text = await link.locator('small').innerText()
@@ -404,13 +1105,15 @@ test('Service searches, Back and direct entry work on both campuses in all langu
       for (const word of ['wifi', 'Wi-Fi', 'wi fi', 'Wi‑Fi']) {
         await field.fill(word)
         await result('wifi').waitFor()
+        assert.equal(await page.locator('.guide-result').count(), 1)
       }
       const breakfast = { fi: 'aamiainen', en: 'breakfast', sv: 'frukost' }[lang]
       await field.fill(breakfast)
       await result('food').waitFor()
+      assert.equal((await result('food').locator('.hours-label').innerText()).toLowerCase(), breakfast)
       assert.match(
-        await result('food').innerText(),
-        { fi: /Aamiainen · 7\./, en: /Breakfast · 07:/, sv: /Frukost · 07/ }[lang],
+        await result('food').locator('.hours-value').innerText(),
+        { fi: /^7\./, en: /^07:/, sv: /^07\./ }[lang],
       )
       await result('food').tap()
       await page.waitForURL(here('dining'))
@@ -441,6 +1144,160 @@ test('Service searches, Back and direct entry work on both campuses in all langu
       await back.tap()
       await page.waitForURL(home)
     }
+  assert.deepEqual(errors, [])
+})
+
+test('Narrow phones show the full Wi-Fi answer and link stay searches to the visible times', async (t) => {
+  const { page, site, errors } = await phone(t)
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.clock.setFixedTime(new Date('2026-12-25T10:00:00Z'))
+  const field = page.getByRole('searchbox')
+  const first = page.locator('.guide-result').first()
+  for (const id of campuses) {
+    for (const [lang, checkout, password, club, hours] of [
+      ['fi', 'uloskirjautuminen', 'wifi salasana', 'jäsenedut', 'kuntosalin aukioloajat'],
+      ['en', 'check-out', 'wifi password', 'member benefits', 'gym hours'],
+      ['sv', 'utcheckning', 'wifi-lösenord', 'klubb', 'gymtider'],
+    ]) {
+      await page.goto(site + id + '/services/?lang=' + lang)
+      await field.fill(club)
+      assert.equal(await first.getAttribute('data-result'), 'club')
+      for (const [word, target] of [
+        [password, 'wifi'],
+        [hours, 'activities/gym'],
+      ]) {
+        await field.fill(word)
+        assert.equal(await first.getAttribute('data-result'), target)
+        assert.ok(
+          await first.locator('small').evaluate(async (el) => {
+            await document.fonts.ready
+            return el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1
+          }),
+        )
+      }
+      await field.fill({ fi: 'sisäänkirjautuminen', en: 'check-in', sv: 'incheckning' }[lang])
+      assert.equal(await first.getAttribute('data-result'), 'stay/in')
+      if (id === 'pajulahti') {
+        const change = page.locator('[data-result="tips/change"] small')
+        assert.ok(await change.evaluate((el) => el.scrollHeight <= el.clientHeight + 1))
+      }
+      await field.fill(checkout)
+      assert.equal(await first.getAttribute('data-result'), 'stay/out')
+      const time = lang === 'en' ? '12:00' : '12.00'
+      assert.ok((await first.innerText()).includes(time))
+      await first.tap()
+      await page.waitForURL(site + id + '/?lang=' + lang + '#stay')
+      const row = page.locator('.stay-times').getByText(time, { exact: true })
+      await row.waitFor()
+      const box = await row.boundingBox()
+      const header = await page.locator('.guest-head').boundingBox()
+      assert.ok((await page.locator('.campus-title').boundingBox()).y >= header.height - 1)
+      assert.ok(box.y >= header.height)
+      assert.ok(box.y + box.height <= (await page.locator('.tabs').boundingBox()).y)
+      await page.goBack()
+      await page.locator('[data-result="stay/out"]:focus').waitFor()
+      assert.equal(await field.inputValue(), checkout)
+    }
+  }
+  assert.deepEqual(errors, [])
+})
+
+test('Show all lists match the visible carousels, open activities and keep official event links', async (t) => {
+  const { page, site, errors } = await phone(t)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const dialog = page.getByRole('dialog')
+  const rows = dialog.getByRole('listitem')
+  for (const id of campuses) {
+    for (const [lang, label] of Object.entries({ fi: 'Näytä kaikki', en: 'Show all', sv: 'Visa alla' })) {
+      const home = site + id + '/?lang=' + lang
+      await page.setViewportSize(lang === 'sv' ? { width: 320, height: 568 } : { width: 390, height: 844 })
+      const capture = async (name) => {
+        if (!process.env.CAPTURE) return
+        mkdirSync('tmp', { recursive: true })
+        await page.screenshot({
+          path: 'tmp/' + id + '-' + lang + '-' + name + '.png',
+          animations: 'disabled',
+        })
+      }
+      for (const topic of ['activities', 'events']) {
+        await page.goto(home + '#' + topic)
+        const section = page.locator('#topic-' + topic)
+        const show = section.getByRole('button', { name: new RegExp('^' + label) })
+        await show.waitFor()
+        await page.evaluate(() => document.fonts.ready)
+        assert.equal(await page.locator('.show-stories').count(), 2)
+        await capture(topic + '-carousel')
+        await show.tap()
+        await dialog.waitFor()
+        assert.deepEqual(
+          await rows.locator('b').allTextContents(),
+          await section.locator('article h3').allTextContents(),
+        )
+        assert.ok(
+          await dialog.evaluate(
+            (el) => el.scrollWidth <= el.clientWidth && el.querySelector('ul').scrollWidth <= el.clientWidth,
+          ),
+        )
+        await capture(topic + '-list')
+        if (topic === 'activities') {
+          const activities = guide[id].pages.find((p) => p.id === 'home').sections.find((s) => s.id === topic)
+          const gym = activities.items.find((i) => i.id === 'gym')
+          await section.locator('[data-card="gym"] .story-symbol svg').waitFor({ state: 'attached' })
+          const gymRow = rows.filter({ hasText: gym.title[lang] })
+          assert.equal(await gymRow.locator('.list-icon').count(), 1)
+          assert.equal(await gymRow.locator('img').count(), 0)
+          assert.match(
+            await rows
+              .locator('small')
+              .allTextContents()
+              .then((a) => a.join(' ')),
+            /07[.:]00|7\.00/,
+          )
+          await rows.last().getByRole('button').tap()
+          await dialog.waitFor({ state: 'hidden' })
+          const last = section.locator('.story-dots button').last()
+          await section.locator('.story-dots button:last-child[aria-current]').waitFor()
+          assert.ok((await section.locator('article').last().boundingBox()).x < 36)
+          await show.tap()
+          await dialog.getByRole('button', { name: guide.shared.ui.close[lang], exact: true }).tap()
+          assert.equal(await last.getAttribute('aria-current'), 'true')
+          await section.locator('.story-rail').press('ArrowRight')
+          await section.locator('.story-dots button:first-child[aria-current]').waitFor()
+        } else {
+          const urls = (locator) => locator.evaluateAll((links) => links.map((a) => a.href))
+          assert.deepEqual(await urls(dialog.locator('a')), await urls(section.locator('article a')))
+          assert.deepEqual(
+            await dialog.locator('.link-language').allTextContents(),
+            await section.locator('article .link-language').allTextContents(),
+          )
+          assert.deepEqual(
+            await rows.locator('small').allTextContents(),
+            await section.locator('article p').evaluateAll((ps) => ps.map((p) => p.lastChild.textContent)),
+          )
+          assert.equal(await dialog.locator('.event-date').count(), (await rows.count()) - 1)
+          await page.keyboard.press('Escape')
+          await dialog.waitFor({ state: 'hidden' })
+          assert.ok(await show.evaluate((el) => document.activeElement === el))
+        }
+      }
+    }
+  }
+  await page.goto(site + 'kisakallio/?lang=fi')
+  await page.locator('a[href$="#events"]').first().tap()
+  await page.locator('#topic-events .show-stories').tap()
+  await dialog.waitFor()
+  await page.goBack()
+  await dialog.waitFor({ state: 'hidden' })
+  await page.clock.setFixedTime(new Date('2027-01-03T09:00:00Z'))
+  await page.goto(site + 'pajulahti/?lang=fi#events')
+  await page.locator('#topic-events .show-stories').tap()
+  await dialog.waitFor()
+  assert.equal(await rows.count(), 4)
+  await page.keyboard.press('Escape')
+  await page.clock.setFixedTime(new Date('2027-04-04T09:00:00Z'))
+  await page.goto(site + 'kisakallio/?lang=en#events')
+  await page.locator('#topic-events article').waitFor()
+  assert.equal(await page.locator('#topic-events .show-stories').count(), 0)
   assert.deepEqual(errors, [])
 })
 

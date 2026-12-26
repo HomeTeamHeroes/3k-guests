@@ -115,14 +115,14 @@ const extraPhotos = Object.entries(photos).map(([id, { title, source, x = 0.5, y
 for (const id of campuses) guide[id] = demoCampus(guide[id], id, extraPhotos)
 await build({
   mode: 'demo',
-  base: '/3k-guests/',
+  base: process.env.DEMO_BASE_PATH || '/3k-guests/',
   build: { outDir, copyPublicDir: false },
 })
 await writeFile(join(outDir, 'guide.json'), JSON.stringify(guide))
 await mkdir(join(outDir, 'images'), { recursive: true })
 for (const file of files) await copyFile(join('public', file), join(outDir, file))
 
-// Pages serves directories directly. Every deep link must also work on a fresh load.
+// Both static hosts serve directories directly, including on a fresh load of a deep link.
 for (const route of routes) {
   await mkdir(join(outDir, route), { recursive: true })
   await copyFile(join(outDir, 'index.html'), join(outDir, route, 'index.html'))

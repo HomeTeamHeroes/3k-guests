@@ -1,0 +1,68 @@
+.tag-field,
+.guest-tags:has(.tag-field) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  width: 100%;
+}
+.tag-field > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tag-field button {
+  min-height: 40px;
+  padding: 7px 15px;
+  border-radius: 22px;
+  border: 1px solid #b9cddd;
+  color: #194664;
+  font-size: 15px;
+}
+.tag-field button[aria-pressed='true'] {
+  background: #105769;
+  color: #fff;
+  border-color: #105769;
+}
+.tag-field p,
+.coupon-admin-row small {
+  color: var(--tone);
+  font-weight: 500;
+  font-size: 15px;
+}
+.coupon-admin-row small {
+  display: block;
+  margin-top: 3px;
+}
+.coupon-admin-row [data-state] {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 18px;
+  background: var(--mist);
+  font-size: 14px;
+}
+.coupon-admin-row [data-state='active'] {
+  background: #d9f4ed;
+  color: #115549;
+}
+.coupon-admin-row [data-state='scheduled'] {
+  background: #e5edfc;
+  color: #234474;
+}
+.survey-admin input[type='datetime-local'] {
+  max-width: 100%;
+  min-width: 0;
+}
+.survey-admin .survey-note code {
+  font-size: 17px;
+  margin-right: 8px;
+  user-select: all;
+}
+.guest-tags {
+  min-width: 0;
+  max-width: 100%;
+}
+.guest-tags button {
+  max-width: 100%;
+}
