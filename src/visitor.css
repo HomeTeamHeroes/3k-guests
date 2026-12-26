@@ -689,9 +689,6 @@
   .map-page .guest-tools:has(.style-palette) {
     gap: 4px;
   }
-  .map-page:has(.style-banner) {
-    --banner-height: 44px;
-  }
   .map-page[data-design]::after {
     display: none;
   }
@@ -702,7 +699,7 @@
   }
   .map-page .guest-head {
     position: absolute;
-    top: var(--banner-height, 0px);
+    top: 0;
     right: var(--gutter);
     background: transparent;
     box-shadow: none;

@@ -433,31 +433,38 @@ test('Style selection and banner visibility persist independently across visits 
   await page.locator('[data-style="classic"] .directory').waitFor()
   await page.locator('.tabs a').first().tap()
   await checkHidden('classic')
+  const content = page.locator('.guest-content')
+  await content.evaluate((el) => (el.scrollTop = el.scrollHeight))
   await button('Change style').tap()
-  await page.locator('.style-banner [aria-pressed="true"]:focus').waitFor()
-  assert.equal(await button('Classic').getAttribute('aria-pressed'), 'true')
-  assert.equal(await page.locator('.guest-content').evaluate((el) => el.scrollTop), 0)
-  await page.goto(site + '?lang=fi')
-  await page.locator('.selector[data-style="classic"] .style-banner').waitFor()
-  await button('Glass').tap()
-  await page.locator('.campus-card').first().tap()
-  await button('Piilota ulkoasun valinta').tap()
-  await page.goto(site + '?lang=sv')
+  const selected = page.locator('.style-menu [aria-checked="true"]:focus')
+  assert.equal(await selected.innerText(), 'Classic')
+  await page.getByRole('menuitemradio', { name: 'Glass' }).tap()
   await checkHidden('glass')
+  assert.ok(await content.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight <= 1))
+  await page.goto(site + '?lang=fi')
+  await checkHidden('glass')
+  await page.locator('.style-palette').tap()
+  await page.getByRole('menuitemradio', { name: 'Classic' }).tap()
+  await page.locator('.campus-card').first().tap()
+  await checkHidden('classic')
+  await page.goto(site + '?lang=sv')
+  await checkHidden('classic')
   await button('Byt utseende').tap()
-  await page.locator('.selector[data-style="glass"] .style-banner').waitFor()
+  assert.equal(await selected.innerText(), 'Classic')
+  assert.equal(await banner.count(), 0)
   assert.deepEqual(errors, [])
 })
 
-test('The palette reopens the selector from compact guest headers without crowding other controls', async (t) => {
+test('The palette opens a compact style menu without restoring the banner or moving the page', async (t) => {
   const { page, site, errors } = await phone(t)
   const palette = page.locator('.style-palette')
   const close = page.locator('.style-dismiss')
-  const checkPalette = async (label) => {
+  const menu = page.getByRole('menu')
+  const checkPalette = async (label, style) => {
     await palette.waitFor()
     assert.equal(await palette.getAttribute('aria-label'), label)
-    assert.equal(await page.locator('.style-palette + .languages').count(), 1)
-    for (const width of [320, 360, 375, 390, 430]) {
+    assert.equal(await page.locator('.style-picker + .languages').count(), 1)
+    for (const width of [430, 390, 375, 360, 320]) {
       await page.setViewportSize({ width, height: 640 })
       const fits = await page.locator('.guest-tools, .select-top').evaluate((header) => {
         const bounds = header.getBoundingClientRect()
@@ -478,33 +485,48 @@ test('The palette reopens the selector from compact guest headers without crowdi
       assert.ok(fits, label + ' at ' + width + 'px')
     }
     await palette.tap()
-    await page.locator('.style-banner [aria-pressed="true"]:focus').waitFor()
-    assert.equal(await palette.count(), 0)
+    assert.equal(await palette.getAttribute('aria-expanded'), 'true')
+    assert.equal(await menu.locator('[aria-checked="true"]:focus').innerText(), style)
+    assert.equal(await close.count(), 0)
+    const box = await menu.boundingBox()
+    assert.ok(box.x >= 0 && box.x + box.width <= 320 && box.y + box.height <= 640)
+    for (const choice of await menu.getByRole('menuitemradio').all()) {
+      assert.ok((await choice.boundingBox()).height >= 44)
+    }
   }
   await page.goto(site + '?lang=fi')
   await close.waitFor()
   assert.equal(await palette.count(), 0)
   await close.tap()
-  await checkPalette('Näytä ulkoasun valinta')
-  await page.locator('.style-banner').getByText('Classic').tap()
-  await close.tap()
+  await checkPalette('Näytä ulkoasun valinta', 'Glass')
+  await page.getByRole('menuitemradio', { name: 'Classic' }).tap()
+  assert.equal(await palette.getAttribute('aria-expanded'), 'false')
   await page.locator('.campus-card').first().tap()
   await page.locator('.languages [lang="sv"]').tap()
   await page.locator('.guest-content').evaluate((el) => (el.scrollTop = 500))
   await page.locator('.guest-head.scrolled').waitFor()
-  await checkPalette('Visa utseendeväljaren')
-  assert.equal(await page.locator('.guest-content').evaluate((el) => el.scrollTop), 0)
-  await page.locator('.style-banner').getByText('Glass').tap()
-  await close.tap()
+  await checkPalette('Visa utseendeväljaren', 'Classic')
+  const scrollTop = () => page.locator('.guest-content').evaluate((el) => el.scrollTop)
+  assert.equal(await scrollTop(), 500)
+  await page.keyboard.press('Escape')
   await page.locator('.style-palette:focus').waitFor()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('Enter')
+  await page.locator('.home-page[data-style="glass"]').waitFor()
+  await page.locator('.style-palette:focus').waitFor()
+  assert.equal(await scrollTop(), 500)
+  assert.equal(await page.locator('.style-banner, .style-menu').count(), 0)
   await page.locator('.contents-link').tap()
   await page.locator('.languages [lang="en"]').tap()
-  await checkPalette('Show style selector')
-  await page.locator('.style-banner').getByText('Classic').tap()
+  await checkPalette('Show style selector', 'Glass')
+  await page.getByRole('menuitemradio', { name: 'Classic' }).tap()
   await page.locator('[data-style="classic"] .directory').waitFor()
+  await palette.tap()
   await page.locator('.tabs a').nth(1).tap()
   await page.locator('[data-page="arrival"]').waitFor()
-  assert.equal(await page.locator('.style-banner, .style-palette').count(), 0)
+  assert.equal(await page.locator('.style-banner, .style-menu').count(), 0)
+  assert.equal(await palette.getAttribute('aria-expanded'), 'false')
   assert.deepEqual(errors, [])
 })
 
@@ -649,6 +671,50 @@ test('Bottom bar keeps four readable links and opens the right membership view o
       }
       await page.goBack()
       await page.locator('.club-pass').waitFor()
+    }
+  }
+  assert.deepEqual(errors, [])
+})
+
+test('The weekly schedule aligns weekdays, exception dates and hours across meals in both styles', async (t) => {
+  const { page, site, errors } = await phone(t)
+  await page.clock.setFixedTime(new Date('2026-12-26T08:18:00Z'))
+  await page.goto(site + '?lang=fi')
+  await page.locator('.style-dismiss').tap()
+  for (const id of campuses) {
+    for (const lang of ['fi', 'en', 'sv']) {
+      await page.goto(site + id + '/dining/?lang=' + lang + '&ui=glass')
+      await page.locator('.week-panel summary').tap()
+      for (const style of ['glass', 'classic']) {
+        if (style === 'classic') {
+          await page.locator('.style-palette').tap()
+          await page.getByRole('menuitemradio', { name: 'Classic' }).tap()
+        }
+        await page.locator('[data-style="' + style + '"] .week-panel[open]').waitFor()
+        await page.evaluate(() => document.fonts.ready)
+        for (const width of [320, 375, 390, 768]) {
+          await page.setViewportSize({ width, height: 844 })
+          const aligned = await page.locator('.week-panel').evaluate((panel) => {
+            const rows = [...panel.querySelectorAll('.week-period')]
+            const textRects = (element) => {
+              const range = new Range()
+              range.selectNodeContents(element)
+              return Array.from(range.getClientRects())
+            }
+            const days = rows.map((row) => textRects(row.firstElementChild))
+            const hours = rows.map((row) => textRects(row.lastElementChild))
+            const uniform = (xs) => Math.max(...xs) - Math.min(...xs) <= 1
+            return (
+              rows.length > 1 &&
+              [...days, ...hours].every((rects) => rects.every((rect) => rect.top === rects[0].top)) &&
+              uniform(days.map(([box]) => box.left)) &&
+              uniform(hours.map((rects) => rects.at(-1).right)) &&
+              panel.scrollWidth <= panel.clientWidth
+            )
+          })
+          assert.ok(aligned, [id, lang, style, width].join(' '))
+        }
+      }
     }
   }
   assert.deepEqual(errors, [])

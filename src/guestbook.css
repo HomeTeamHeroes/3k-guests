@@ -457,8 +457,7 @@
   border: 1px solid var(--line);
   color: var(--ink);
 }
-.dining-line,
-.week-panel > div {
+.dining-line {
   min-height: 52px;
   display: flex;
   align-items: center;
@@ -469,33 +468,69 @@
   padding-block: 12px;
 }
 .dining-line + .dining-line,
-.week-panel > div + div {
+.week-meal + .week-meal {
   border-top: 1px solid var(--line);
 }
 .dining-line span {
   margin-right: auto;
 }
-.dining-line b,
-.week-panel > div > div {
+.dining-line b {
   text-align: right;
 }
 .week-panel {
+  container-type: inline-size;
   padding-top: 18px;
   margin-top: 24px;
 }
-.week-panel > div {
-  align-items: baseline;
-  flex-wrap: wrap;
-}
-.week-panel > div > div {
+.week-meal {
   display: grid;
-  margin-left: auto;
-  gap: 5px;
+  align-items: baseline;
+  row-gap: 5px;
+  padding-block: 12px;
+  min-height: 52px;
+  font-weight: 500;
+}
+.week-period {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: baseline;
   color: var(--tone);
 }
-.week-panel strong {
+.week-period strong {
   color: var(--ink);
-  margin-left: 5px;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+/* Size the day and time columns once for the entire week, including exceptions. */
+@supports (grid-template-columns: subgrid) {
+  .week-schedule {
+    display: grid;
+    grid-template-columns: minmax(5.5em, 1fr) max-content minmax(0, max-content);
+    column-gap: 16px;
+  }
+  .week-meal,
+  .week-period {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+  }
+  .week-meal > b {
+    grid-column: 1;
+    overflow-wrap: anywhere;
+  }
+  .week-period {
+    grid-column: 2 / -1;
+  }
+  @container (width < 20em) {
+    .week-schedule {
+      grid-template-columns: max-content minmax(0, 1fr);
+    }
+    .week-meal > b,
+    .week-period {
+      grid-column: 1 / -1;
+    }
+  }
 }
 [data-glass] .week-panel,
 [data-glass] .dining-list {

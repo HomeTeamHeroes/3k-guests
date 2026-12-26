@@ -36,6 +36,7 @@ const CampusMap = !demo && lazy(() => import('./Map'))
 const preview = !demo && location.pathname.startsWith('/preview')
 const base = demo ? import.meta.env.BASE_URL.slice(0, -1) : preview ? '/preview' : ''
 const campuses = ['pajulahti', 'kisakallio']
+const styles = { glass: 'Glass', classic: 'Classic' }
 // Staff previews shouldn't read or change the visitor's preferences.
 function readPreference(key) {
   if (preview) return null
@@ -60,7 +61,7 @@ function current() {
   const [id, page = 'home', poi] = path.split('/').filter(Boolean)
   const params = new URLSearchParams(location.search)
   const requested = params.get('ui')
-  const ui = requested === 'classic' || requested === 'glass' ? requested : null
+  const ui = Object.hasOwn(styles, requested) ? requested : null
   return {
     id,
     page,
@@ -108,7 +109,7 @@ function Brand() {
   )
 }
 function StyleBanner() {
-  const { t, style, changeStyle, bannerHidden, setStyleBannerHidden } = useGuide()
+  const { t, style, changeStyle, bannerHidden, dismissStyleBanner } = useGuide()
   if (bannerHidden) return null
   return (
     <div className="style-banner" role="group" aria-labelledby="style-label">
@@ -116,10 +117,10 @@ function StyleBanner() {
         <Icon name="Palette" size={18} />
         {t({ fi: 'Ulkoasu', en: 'Style', sv: 'Utseende' })}
       </span>
-      {['glass', 'classic'].map((value) => (
+      {Object.entries(styles).map(([value, name]) => (
         <button key={value} type="button" aria-pressed={style === value} onClick={() => changeStyle(value)}>
           <Icon name="Check" size={16} strokeWidth={2.25} />
-          {value === 'glass' ? 'Glass' : 'Classic'}
+          {name}
         </button>
       ))}
       <button
@@ -130,42 +131,104 @@ function StyleBanner() {
           en: 'Hide style selector',
           sv: 'Dölj utseendeväljaren',
         })}
-        onClick={() => setStyleBannerHidden(true)}
+        onClick={dismissStyleBanner}
       >
         <Icon name="X" size={20} />
       </button>
     </div>
   )
 }
-function StyleRestore() {
-  const { t, bannerHidden, setStyleBannerHidden } = useGuide()
+function StylePicker({ footer = false }) {
+  const { t, bannerHidden, style, changeStyle } = useGuide()
+  const [open, setOpen] = useState(false)
+  const trigger = useRef(null)
+  const menu = useRef(null)
+  const menuId = React.useId()
+  const label = footer
+    ? t({ fi: 'Vaihda ulkoasua', en: 'Change style', sv: 'Byt utseende' })
+    : t({ fi: 'Näytä ulkoasun valinta', en: 'Show style selector', sv: 'Visa utseendeväljaren' })
+
+  useLayoutEffect(() => {
+    if (!open) return
+    const picker = trigger.current.parentElement
+    menu.current.querySelector('[aria-checked="true"]').focus({ preventScroll: true })
+    const outside = (event) => {
+      if (!picker.contains(event.target)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', outside, true)
+    document.addEventListener('focusin', outside)
+    return () => {
+      document.removeEventListener('pointerdown', outside, true)
+      document.removeEventListener('focusin', outside)
+    }
+  }, [open])
+
+  function close() {
+    setOpen(false)
+    trigger.current.focus({ preventScroll: true })
+  }
+  function handleKey(event) {
+    const key = event.key
+    if (open && (key === 'Escape' || key === 'Tab')) {
+      if (key === 'Escape') event.preventDefault()
+      close()
+      return
+    }
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(key)) return
+    if (!open && (key === 'Home' || key === 'End')) return
+    event.preventDefault()
+    if (!open) return setOpen(true)
+    const options = Array.from(menu.current.children)
+    const index = options.indexOf(document.activeElement)
+    const next =
+      key === 'Home' ? 0 : key === 'End' ? options.length - 1 : index + (key === 'ArrowDown' ? 1 : -1)
+    options[(next + options.length) % options.length].focus({ preventScroll: true })
+  }
   if (!bannerHidden) return null
   return (
-    <button className="style-restore" type="button" onClick={() => setStyleBannerHidden(false)}>
-      <Icon name="Palette" size={18} />
-      {t({ fi: 'Vaihda ulkoasua', en: 'Change style', sv: 'Byt utseende' })}
-    </button>
+    <div className={footer ? 'style-picker footer-picker' : 'style-picker'} onKeyDown={handleKey}>
+      <button
+        ref={trigger}
+        type="button"
+        className={footer ? 'style-restore' : 'style-palette'}
+        aria-label={label}
+        title={footer ? undefined : label}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
+        onClick={() => setOpen(!open)}
+      >
+        <Icon name="Palette" size={footer ? 18 : 20} />
+        {footer && label}
+      </button>
+      {open && (
+        <div ref={menu} className="style-menu" id={menuId} role="menu" aria-label={label}>
+          {Object.entries(styles).map(([value, name]) => (
+            <button
+              key={value}
+              type="button"
+              role="menuitemradio"
+              aria-checked={style === value}
+              tabIndex={-1}
+              onClick={() => {
+                close()
+                changeStyle(value)
+              }}
+            >
+              {name}
+              {style === value && <Icon name="Check" size={18} strokeWidth={2.25} />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   )
 }
-function LanguageTools({ onShowStyle }) {
-  const { t, u, lang, setLang, bannerHidden, setStyleBannerHidden } = useGuide()
-  const label = t({ fi: 'Näytä ulkoasun valinta', en: 'Show style selector', sv: 'Visa utseendeväljaren' })
+function LanguageTools() {
+  const { u, lang, setLang } = useGuide()
   return (
     <>
-      {bannerHidden && (
-        <button
-          type="button"
-          className="style-palette"
-          aria-label={label}
-          title={label}
-          onClick={() => {
-            onShowStyle?.()
-            setStyleBannerHidden(false)
-          }}
-        >
-          <Icon name="Palette" size={20} />
-        </button>
-      )}
+      <StylePicker />
       <Lang {...{ lang, setLang }} label={u('language')} />
     </>
   )
@@ -227,15 +290,13 @@ function Selector({ data, choose, back }) {
             {u('back')}
           </button>
         )}
-        <StyleRestore />
+        <StylePicker footer />
       </main>
     </div>
   )
 }
-function Header({ homePage }) {
+function Header() {
   const { t, u, c, go, scroller } = useGuide()
-  // Secondary pages only show the banner when opened from their own palette.
-  const [showStyle, setShowStyle] = useState(homePage)
   const directory = c.pages.find((p) => p.id === 'services')
   const home = c.menu.find((i) => i.target === 'page:home')
   const [scrolled, setScrolled] = useState(false)
@@ -247,31 +308,28 @@ function Header({ homePage }) {
     return () => surface.removeEventListener('scroll', update)
   }, [scroller])
   return (
-    <>
-      {showStyle && <StyleBanner />}
-      <header className={'guest-head' + (scrolled ? ' scrolled' : '')}>
-        <div className="wrap guest-tools">
-          <button
-            className="logo"
-            aria-label={home ? t(home.title) + ' · ' + t(c.name) : undefined}
-            onClick={() => go('page:home')}
+    <header className={'guest-head' + (scrolled ? ' scrolled' : '')}>
+      <div className="wrap guest-tools">
+        <button
+          className="logo"
+          aria-label={home ? t(home.title) + ' · ' + t(c.name) : undefined}
+          onClick={() => go('page:home')}
+        >
+          <Brand />
+        </button>
+        {directory && (
+          <Action
+            target="page:services"
+            focusSearch
+            className="contents-link"
+            aria-label={u('guideSearch') || u('guideMenu') || t(directory.title)}
           >
-            <Brand />
-          </button>
-          {directory && (
-            <Action
-              target="page:services"
-              focusSearch
-              className="contents-link"
-              aria-label={u('guideSearch') || u('guideMenu') || t(directory.title)}
-            >
-              <Icon name="Search" size={24} />
-            </Action>
-          )}
-          <LanguageTools onShowStyle={() => setShowStyle(true)} />
-        </div>
-      </header>
-    </>
+            <Icon name="Search" size={24} />
+          </Action>
+        )}
+        <LanguageTools />
+      </div>
+    </header>
   )
 }
 function PageHeading({ item }) {
@@ -549,21 +607,26 @@ function Guest() {
     const url = new URL(location.href)
     url.searchParams.set('ui', next)
     history.replaceState(history.state, '', url)
-    pending.current = { saved: readPosition(), keepFocus: true }
+    // Keep the current offset even on deep links. At the end, keep the footer in view.
+    const { scrollTop, scrollHeight, clientHeight } = scroller.current || document.scrollingElement
+    pending.current = {
+      styleScroll: scrollTop,
+      atBottom: scrollTop > 0 && scrollHeight - clientHeight - scrollTop <= 1,
+    }
     setRoute(current())
   }
-  function setStyleBannerHidden(hidden) {
-    savePreference('styleBannerDismissed', String(hidden))
-    setBannerHidden(hidden)
-    // Both actions remove the focused button. Move focus to a visible control at the top.
-    requestAnimationFrame(() => {
-      const surface = scroller.current || window
-      surface.scrollTo(0, 0)
-      const target = hidden ? '.style-palette' : '.style-banner [aria-pressed="true"]'
-      document.querySelector(target)?.focus({ preventScroll: true })
-    })
+  function dismissStyleBanner() {
+    savePreference('styleBannerDismissed', 'true')
+    setBannerHidden(true)
+    requestAnimationFrame(() => document.querySelector('.style-palette')?.focus({ preventScroll: true }))
   }
   useLayoutEffect(() => {
+    if (pending.current.styleScroll !== undefined) {
+      const surface = scroller.current || document.scrollingElement
+      surface.scrollTop = pending.current.atBottom ? surface.scrollHeight : pending.current.styleScroll
+      pending.current = {}
+      return
+    }
     if (!data || !c || switching) return
     const { saved, keepFocus, focusSearch } = pending.current
     pending.current = {}
@@ -625,7 +688,7 @@ function Guest() {
     style,
     changeStyle,
     bannerHidden,
-    setStyleBannerHidden,
+    dismissStyleBanner,
     campusPath,
     poi,
     category,
@@ -661,12 +724,13 @@ function Guest() {
         >
           {style === 'glass' && <Topography />}
           <div className="guest-content" ref={scroller}>
-            <Header key={'header-' + id + '-' + page} homePage={home} />
+            {home && <StyleBanner />}
+            <Header key={'header-' + id + '-' + page} />
             <main id="main" tabIndex="-1" key={id + page}>
               {home && item ? (
                 <>
                   <Guestbook page={item} Section={Section} topic={topic} />
-                  <StyleRestore />
+                  <StylePicker footer />
                 </>
               ) : (
                 <>

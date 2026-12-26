@@ -469,10 +469,13 @@ test('Compact phones keep the daily meal above navigation and the landscape map 
         const search = await p.locator('.contents-link').boundingBox()
         assert.ok(campus.x + campus.width <= search.x)
         await p.locator('.style-palette').tap()
-        await p.locator('.style-banner').waitFor()
+        const menu = await p.locator('.style-menu').boundingBox()
+        assert.ok(menu.x >= 0 && menu.x + menu.width <= width && menu.y + menu.height <= tabs.y)
+        assert.equal(await p.locator('.style-banner').count(), 0)
         const controls = await p.locator('.map-controls').boundingBox()
         assert.ok(controls.y + controls.height <= tabs.y)
-        await p.locator('.style-dismiss').tap()
+        await p.keyboard.press('Escape')
+        await p.locator('.style-menu').waitFor({ state: 'hidden' })
       }
       await checkWidth(p)
     }

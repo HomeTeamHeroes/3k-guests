@@ -489,19 +489,26 @@ function WeeklyDining({ times, dayFormat }) {
         </span>
         {hybrid && <Icon name="ChevronDown" size={18} />}
       </Heading>
-      {times.map((row) => (
-        <div key={row.id}>
-          <b>{t(row.title)}</b>
-          <div>
+      <div className="week-schedule">
+        {times.map((row) => (
+          <div key={row.id} className="week-meal">
+            <b>{t(row.title)}</b>
             {weeklyHours(row, week, t).map((g) => (
-              <span key={g.date} className={g.exception ? 'week-exception' : undefined}>
-                {g.exception ? <time dateTime={g.date}>{dayFormat.format(new Date(g.date))}</time> : g.first}
-                {g.last ? '–' + g.last : ''} <strong>{g.value}</strong>
+              <span key={g.date} className={g.exception ? 'week-period week-exception' : 'week-period'}>
+                {g.exception ? (
+                  <time dateTime={g.date}>{dayFormat.format(new Date(g.date))}</time>
+                ) : (
+                  <span>
+                    {g.first}
+                    {g.last ? '–' + g.last : ''}
+                  </span>
+                )}
+                <strong>{g.value}</strong>
               </span>
             ))}
           </div>
-        </div>
-      ))}
+        ))}
+      </div>
     </Panel>
   )
 }
