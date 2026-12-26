@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0d2944" />
+    <title>Joulu Pajulahdessa · 3K Demo</title>
+    <link rel="icon" href="/mark.svg" />
+    <link rel="stylesheet" href="/demo/demo.css" />
+    <script type="module" src="/demo/demo.js"></script>
+  </head>
+  <body>
+    <header>
+      <div>
+        <a id="logo" href="/demo"
+          ><img src="/images/logo.svg" width="154" alt="Kolmen kampuksen urheiluopisto"
+        /></a>
+        <nav hidden>
+          <a data-view="home" data-fi="Demo">Demo</a>
+          <a data-view="guest" data-fi="Vieras">Guest</a>
+          <a data-view="survey" data-fi="Kysely">Survey</a>
+          <a data-view="admin" data-fi="Ylläpito">Admin</a>
+        </nav>
+        <span id="local" data-fi="Paikallinen demo · Ei sähköpostilähetyksiä"
+          >Local demo · Email disabled</span
+        >
+        <div id="languages"><a href="?lang=fi" lang="fi">FI</a><a href="?lang=en" lang="en">EN</a></div>
+      </div>
+    </header>
+    <main hidden>
+      <section class="hero">
+        <p>PAJULAHTI &nbsp; / &nbsp; JOULU26</p>
+        <h1>Joulu Pajulahdessa</h1>
+        <dl>
+          <div>
+            <dt data-fi="Osallistujia">Participants</dt>
+            <dd id="total"></dd>
+          </div>
+          <div>
+            <dt data-fi="Testikutsuja">Test invitations</dt>
+            <dd id="invites"></dd>
+          </div>
+          <div>
+            <dt data-fi="Vastauksia">Responses</dt>
+            <dd id="answers"></dd>
+          </div>
+          <div>
+            <dt data-fi="Vastausaste">Response rate</dt>
+            <dd id="rate"></dd>
+          </div>
+        </dl>
+      </section>
+      <div class="cards">
+        <section>
+          <span class="number">01</span>
+          <h2 data-fi="Vieraan ohjelma">Guest programme</h2>
+          <label for="guest" data-fi="Valitse osallistuja">Choose a participant</label>
+          <select id="guest"></select>
+          <p id="credentials"></p>
+          <a class="action" data-view="guest" data-fi="Avaa vierasopas">Open guest guide</a>
+          <a class="extra" data-view="login" data-fi="Kokeile kirjautumista itse">Try manual sign-in</a>
+        </section>
+        <section>
+          <span class="number">02</span>
+          <h2 data-fi="Asiakaskysely">Guest survey</h2>
+          <p id="recipient"></p>
+          <p data-fi="Anna arvosanat ja jätä kommentti. Jokainen kutsu toimii kerran.">
+            Rate the visit and leave a comment. Each invitation accepts one response.
+          </p>
+          <a class="action" data-view="survey" data-fi="Vastaa kyselyyn">Take the survey</a>
+        </section>
+        <section>
+          <span class="number">03</span>
+          <h2 data-fi="Ylläpito ja tulokset">Admin and results</h2>
+          <p data-fi="Tarkista vastaukset, muokkaa ohjelmaa ja ajasta kutsuja.">
+            Review responses, edit the programme and schedule invitations.
+          </p>
+          <p data-fi="Testikutsut jäävät Lähtevät-välilehdelle.">Test messages stay in the local outbox.</p>
+          <a class="action" data-view="admin" data-fi="Avaa tulokset">Open results</a>
+          <a class="extra" data-view="people" data-fi="Avaa vieraslista">Open guest list</a>
+        </section>
+      </div>
+      <footer>
+        <p data-fi="Käytä vain kuvitteellisia tietoja. Demo nollautuu, kun palvelin käynnistetään uudelleen.">
+          Use fictional data only. Restarting the server clears this demo.
+        </p>
+        <button id="reset" data-fi="Palauta esimerkkitiedot">Reset sample data</button>
+      </footer>
+    </main>
+    <div id="notice" role="status" hidden></div>
+    <div id="problem" role="alert" hidden></div>
+    <iframe hidden title="Joulu Pajulahdessa"></iframe>
+  </body>
+</html>

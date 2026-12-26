@@ -2,6 +2,23 @@
 
 A Finnish, English and Swedish guest guide for Pajulahti and Kisakallio. The public guide and staff CMS run together as a Node.js application. React provides the screens, Express serves the site and API, and SQLite stores staff access, content and revisions. Use Node.js 24 or newer.
 
+## Try Joulu Pajulahdessa with guests and staff
+
+On your phone, open the Vercel review in [Finnish](https://3k-guests-git-review-jussi-saarinens-projects.vercel.app/demo/?lang=fi) or [English](https://3k-guests-git-review-jussi-saarinens-projects.vercel.app/demo/?lang=en). Sign in to Vercel if prompted. The interactive preview pairs the sample guide with the **Guests and surveys** workspace for Pajulahti. It uses fictional records in this browser only. Test invitations become available in the outbox when you open or refresh the demo after their scheduled time. No email is sent. Reset the samples to start over or bring expired stays up to date.
+
+Run `npm run test:phone` to build and check this preview locally. The read-only guide at the root and GitHub Pages stay separate from the survey demo.
+
+### Local server demo
+
+After installing dependencies, run `npm run demo:surveys` and open [the interactive demo](http://127.0.0.1:4180/demo) in English or [the Finnish version](http://127.0.0.1:4180/demo?lang=fi). The launcher signs you into an isolated copy of the guest guide and admin panel. Use fictional data only.
+
+1. Pick Aino Aalto and select **Open guest guide** to see her programme. For **Try manual sign-in**, enter `aino@example.com` and `241224122412`. The 24 sample stays include today in Helsinki.
+2. Select **Survey** to complete one of five open invitations. Use **Admin** to check that the response count rose from 15 to 16 and the response rate from 75% to 80%. You can also edit programme content, inspect the outbox or export responses.
+3. Two invitations are scheduled for later. Two more participants have no invitation yet. Choose **New invitation** and **JOULU26** to try scheduling for them.
+4. Choose **Demo → Reset sample data** to restore the guests, programmes, invitations and feedback. Restarting the process also resets other guide edits.
+
+The local demo listens only on 127.0.0.1. It uses in-memory SQLite, separate session cookies and a temporary upload directory. Your regular database and SMTP settings are ignored. Anyone on this computer can use the demo shortcuts while it is running. Stop a terminal session with Ctrl+C. Set `SURVEY_DEMO_PORT` to choose another port.
+
 ## Read-only phone demo
 
 [Choose a campus](https://hometeamheroes.github.io/3k-guests/) or open a guestbook in your language.
@@ -100,6 +117,32 @@ The sample activity schedule uses the published [Pajulahti pool](https://www.kol
 - **Swipe cards** groups related information such as room amenities or activities. When any currently visible card has a photo, **Automatic** fills the remaining cards using a linked destination, a matching campus photo, the section or campus cover, or the first available photo in the slider. Choose a specific photo to override it. The original card records stay unchanged. Slides without any photos in the group remain text-only. **Feature cards** shows every card in the section at once. Set the icon, photo, bilingual title and text, link and button label for each card. To make a section searchable, add a card under **Services** and choose **Home section** as its link type.
 - Use **Show from** and **Show through** to limit the dates of a stay card, notice, event or offer. Both dates are inclusive and use Helsinki time. The display filters apply to published cards already sent to the browser. Keep confidential or unreleased material in a draft.
 - The local upgrade replaces only untouched starter documents at version 1 and retains the previous version in **History**. Existing edited campuses keep their content and can add the new sections using **Pages and cards**.
+
+## Participants and guest surveys
+
+On the Node server, choose a campus at [/admin](http://127.0.0.1:4173/admin) and open **Osallistujat ja kyselyt / Guests and surveys**. This workspace saves separately from guide drafts and publication history. The Vercel demo has no access to the server's data. When a participant opens the guide, the front-page hero shows the programme name and the photo of a matching event, falling back to the campus cover.
+
+1. In **Guests**, download the CSV header or paste a table with headers. Choose **Check list** and review the number of new and duplicate stays before importing. The following fictional row illustrates the format.
+
+   ```csv
+   name,email,checkIn,checkOut,eventCode
+   Aino Esimerkki,aino@example.com,2026-12-23,2026-12-26,JOULU26
+   ```
+
+   The importer accepts UTF-8 comma, semicolon or tab separated files with up to 5,000 stays per import. Finnish headers such as `nimi,sähköposti,saapuminen,lähtö,tapahtumakoodi` and dates such as `23.12.2026` work too. A blank or omitted event code works for survey-only stays. Invalid rows block the whole import. The same campus, normalized email, dates and event code count as one stay. Importing again skips matching stays. Remove incorrect stays before importing corrections.
+2. In **Programmes**, select an imported code or enter one, such as `JOULU26`. Name the event **Joulu Pajulahdessa** and enter the participant instructions in Finnish or English, with optional translations and an HTTPS link. Use a distinct code per event. Saving a visible programme makes it available immediately. Public event cards are edited separately.
+3. Use **Guests → Show code** to give the individual guest their private code at reception. On the campus home page, open **Oma kurssi tai leiri / My course or camp** and enter the listed email and personal code. The event code groups guests and does not grant access. Access requires a visible programme and a current stay, including arrival and departure days in Helsinki. The session lasts up to 24 hours. Guests can sign out on shared devices.
+4. In **New invitation**, select the event, optional check-out range and message language. Review the subject and body. The system fills the guest and event fields and appends a private survey link. Choose a fixed day or 0–90 days after each check-out, and a Helsinki time. **Preview invitation** shows the audience size, skipped stays, overdue count and one personalized sample. Confirm to queue that snapshot. Later imports need a new campaign. A stay can receive one uncancelled invitation per mode.
+5. **Local test** is the default. It sends no email. To try the whole flow with fictional data, choose a past fixed date and **Schedule test**, then **Outbox → Open invitation**. Use **Refresh** to see a queued invitation become ready. Each link accepts one response within 30 days. Cancelling a campaign cancels pending and failed invitations and revokes unanswered local links. It cannot recall sent email.
+6. **Results** separates local tests from email campaigns. Filter by campaign, event or check-out dates. The response rate uses released test links or SMTP-accepted messages. Overall satisfaction counts ratings of 4 or 5. Skipped category ratings are excluded. NPS uses the percentage scoring 9–10 minus the percentage scoring 0–6. Daily counts use Helsinki dates. The CSV export includes filtered answers and free text, without names, email addresses or tokens.
+
+Responses are linked to invitations. Keep the database, backups, access codes and exports private. Removing a stay deletes its name, email and personal code, ends access and cancels pending invitations. Existing answers, event code and departure date remain for reporting. Review free text for identifying details and set a retention policy before using real lists.
+
+### Optional mail delivery
+
+There is no Brevo integration. The Node process checks due items at startup and every 30 seconds, including overdue items after downtime. Keep one server running with persistent storage. With no SMTP configuration, only the local outbox is available. Local campaigns remain local even if SMTP is enabled later.
+
+To enable real delivery through your own SMTP relay, set `SURVEY_SMTP_HOST`, `SURVEY_FROM` (sender email), and `SURVEY_ORIGIN` (the public HTTPS origin of the Node app without a trailing slash). Set `SURVEY_SMTP_USER` and `SURVEY_SMTP_PASS` if required. Port 465 uses TLS by default. Set `SURVEY_SMTP_PORT` for another port with STARTTLS. Restart the server and explicitly choose **Email (SMTP)** for a new campaign. Only import recipients intended for the survey. Check the preview and immediate count before confirming. Failed or interrupted sends require a manual retry after checking relay acceptance. SMTP acceptance does not confirm inbox delivery.
 
 ## Hosting and backups
 

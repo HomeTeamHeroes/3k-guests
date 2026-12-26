@@ -101,7 +101,7 @@ export function Stay({ s, integrated }) {
   )
 }
 
-function Welcome({ page, stay }) {
+function Welcome({ page, stay, programme }) {
   const { c, t, u, date, design, openSelector } = useGuide()
   const glass = design !== 'paper'
   const info = stay && stayItems(stay, date, design === 'glass')
@@ -127,26 +127,46 @@ function Welcome({ page, stay }) {
     /^(Tervetuloa|Welcome to|Välkommen till) (Pajulahteen|Pajulahti|Kisakallioon|Kisakallio)$/i,
   )
   const heading = greeting ? t(c.name) : title
+  const event =
+    programme &&
+    page.sections
+      .find((s) => s.id === 'events')
+      ?.items.find((item) => Object.values(item.title).includes(programme.title))
   return (
     <>
-      <div className="welcome">
-        <Backdrop id={page.photo || c.hero} priority />
+      <div className="welcome" id={programme ? 'topic-programme' : undefined}>
+        <Backdrop id={event?.photo || page.photo || c.hero} priority />
         <div className="welcome-inner wrap">
           <div className="welcome-copy">
-            <h1 className="sr-only">{title}</h1>
-            {greeting && (
-              <span className="greeting" aria-hidden="true">
-                {greeting[1].toLowerCase() === 'tervetuloa' ? 'Tervetuloa!' : greeting[1]}
-              </span>
+            {programme ? (
+              <>
+                <button
+                  className="greeting programme-campus"
+                  onClick={openSelector}
+                  aria-label={u('switch') + ' · ' + t(c.name)}
+                >
+                  {t(c.name)} <Icon name="ChevronDown" size={18} />
+                </button>
+                <h1 className="campus-title programme-title">{programme.title}</h1>
+              </>
+            ) : (
+              <>
+                <h1 className="sr-only">{title}</h1>
+                {greeting && (
+                  <span className="greeting" aria-hidden="true">
+                    {greeting[1].toLowerCase() === 'tervetuloa' ? 'Tervetuloa!' : greeting[1]}
+                  </span>
+                )}
+                <button
+                  className="campus-title"
+                  onClick={openSelector}
+                  aria-label={u('switch') + ' · ' + t(c.name)}
+                >
+                  <span>{heading}</span>
+                  <Icon name="ChevronDown" size={24} strokeWidth={2.25} />
+                </button>
+              </>
             )}
-            <button
-              className="campus-title"
-              onClick={openSelector}
-              aria-label={u('switch') + ' · ' + t(c.name)}
-            >
-              <span>{heading}</span>
-              <Icon name="ChevronDown" size={24} strokeWidth={2.25} />
-            </button>
             {!glass && info && <Buttons items={info.buttons} />}
           </div>
           {stay && (
@@ -858,15 +878,16 @@ export function Stories({ s, selectedCard }) {
   )
 }
 
-export function Guestbook({ page, Section, topic }) {
+export function Guestbook({ page, Section, topic, programme, children }) {
   const { date, t } = useGuide()
   const stay = page.sections[0]?.layout === 'stay' ? page.sections[0] : null
   const [sectionId, cardId] = topic.split('/')
   const savedSlides = history.state?.position?.slides
   return (
     <>
-      <Welcome page={page} stay={stay} />
+      <Welcome page={page} stay={stay} programme={programme} />
       <div className="book-grid wrap">
+        {children}
         {page.sections.map((s) => {
           if (s === stay) return null
           if (['carousel', 'features'].includes(s.layout) && !onDate(s.items, date).length) return null

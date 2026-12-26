@@ -1,0 +1,212 @@
+.survey-admin {
+  padding-top: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.survey-admin .survey-context {
+  margin: 4px 0 16px;
+}
+.survey-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 14px;
+}
+.survey-nav button {
+  padding: 8px 13px;
+  border-bottom: 3px solid transparent;
+  color: var(--tone);
+}
+.survey-nav button[aria-current] {
+  border-color: #15697e;
+  color: #09546a;
+  background: #e4f2f6;
+  border-radius: 10px 10px 0 0;
+}
+.survey-nav button:hover {
+  color: var(--ink);
+  background: var(--mist);
+}
+.survey-admin > :is([role='status'], [role='alert']):not(:empty) {
+  margin: 12px 0;
+  font-weight: 600;
+}
+.survey-section,
+.survey-fields,
+.survey-metrics {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+}
+.survey-fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(204px, 100%), 1fr));
+  gap: 12px;
+}
+.survey-admin .editor-body {
+  gap: 16px;
+}
+.survey-admin .survey-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  text-align: left;
+}
+.survey-admin .survey-row[aria-pressed='true'] {
+  color: #116076;
+}
+.survey-admin .item-tools {
+  gap: 8px;
+}
+.survey-admin .survey-row p {
+  font-size: 15px;
+}
+.survey-admin .survey-state {
+  font-weight: 600;
+  color: #11596b;
+  background: #e7f6f7;
+  border-radius: 8px;
+  padding: 4px 8px;
+}
+.survey-admin .survey-note {
+  padding: 12px 16px;
+  background: #e7f4f7;
+  color: #175064;
+  border-radius: 12px;
+}
+.survey-admin .survey-letter {
+  display: grid;
+  gap: 12px;
+  border: 1px solid var(--line);
+  border-left: 4px solid #15697e;
+  padding: 20px;
+  border-radius: 12px;
+  margin: 12px 0;
+}
+.survey-letter a {
+  text-decoration: underline;
+  color: var(--blue);
+}
+.survey-admin code {
+  font-size: 14px;
+}
+.survey-metrics {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.survey-metrics > div {
+  background: var(--mist);
+  padding: 16px;
+  border-radius: 14px;
+}
+.survey-metrics > div:nth-child(n + 4) {
+  background: #e7f5f5;
+  color: #165265;
+}
+.survey-metrics span {
+  font-size: 15px;
+  font-weight: 600;
+}
+.survey-metrics b {
+  display: block;
+  font: 700 36px/1.1 var(--head);
+  margin-top: 5px;
+}
+.survey-chart {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 16px;
+}
+.survey-bars {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin-top: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.survey-bars > div {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(90px, auto) minmax(40px, 1fr) minmax(74px, auto);
+  gap: 12px;
+  font-size: 15px;
+}
+.survey-chart .survey-bars > div {
+  grid-template-columns: 12px minmax(48px, 1fr) minmax(74px, auto);
+}
+.survey-bars b {
+  font-weight: 500;
+  text-align: right;
+}
+.survey-bars > div > div {
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--mist);
+}
+.survey-bars > div > div > div {
+  background: #1b7785;
+  height: 12px;
+  border-radius: 6px;
+}
+.survey-table,
+.survey-days {
+  overflow: auto;
+  max-height: 380px;
+}
+.survey-table table {
+  border-collapse: collapse;
+  width: 100%;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.survey-table th,
+.survey-table td {
+  border-bottom: 1px solid var(--line);
+  padding: 10px;
+}
+.survey-table th:first-child {
+  text-align: left;
+}
+.survey-table thead th {
+  background: var(--mist);
+  font-weight: 600;
+}
+.survey-comment {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.survey-comment p {
+  margin-top: 6px;
+}
+@media (min-width: 1200px) {
+  .survey-metrics {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  .survey-nav button {
+    padding: 6px 9px;
+    font-size: 15px;
+  }
+  .survey-nav svg {
+    display: none;
+  }
+  .survey-admin h1 {
+    font-size: 28px;
+  }
+  .survey-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .survey-metrics > div {
+    padding: 12px;
+  }
+  .survey-chart {
+    padding: 10px;
+  }
+}

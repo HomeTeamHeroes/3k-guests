@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
-  "buildCommand": "DEMO_BASE_PATH=/ npm run build:demo",
+  "buildCommand": "npm run build:vercel",
   "outputDirectory": "dist-demo",
   "trailingSlash": true,
   "git": {

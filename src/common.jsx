@@ -177,8 +177,10 @@ const languages = { ...staffLanguages, sv: 'SV · Svenska' }
 export const guestLanguage = (code) => (Object.hasOwn(languages, code) ? code : 'fi')
 // Both guest styles share the hybrid layout, navigation and language controls.
 export const guestDesign = 'hybrid'
+// The interactive preview shares the read-only guide's published sample assets.
+export const assetBase = import.meta.env.MODE === 'phone' ? '/' : import.meta.env.BASE_URL
 export const standardLogo = (design = guestDesign) =>
-  import.meta.env.BASE_URL + (design === 'paper' ? 'images/logo-color.svg' : 'images/logo.svg')
+  assetBase + (design === 'paper' ? 'images/logo-color.svg' : 'images/logo.svg')
 export const Guide = createContext()
 export const useGuide = () => useContext(Guide)
 export function Photo({ image, priority = false, alt, children }) {
@@ -188,7 +190,7 @@ export function Photo({ image, priority = false, alt, children }) {
         <img
           alt={alt ?? image.title?.fi ?? ''}
           loading={priority ? 'eager' : 'lazy'}
-          src={image.src.startsWith('/images/') ? import.meta.env.BASE_URL + image.src.slice(1) : image.src}
+          src={image.src.startsWith('/images/') ? assetBase + image.src.slice(1) : image.src}
           style={{
             objectPosition: image.x * 100 + '% ' + image.y * 100 + '%',
             transformOrigin: image.x * 100 + '% ' + image.y * 100 + '%',
@@ -260,6 +262,7 @@ export function Action({ target, children, button = false, focusSearch = false, 
   )
 }
 export async function request(url, body) {
+  if (import.meta.env.MODE === 'phone') return (await import('../scripts/phoneData')).request(url, body)
   const upload = body instanceof Blob
   const res = await fetch(
     '/api/' + url,
@@ -272,6 +275,6 @@ export async function request(url, body) {
         },
   )
   const val = await res.json()
-  if (!res.ok) throw new Error(val.error)
+  if (!res.ok) throw Object.assign(new Error(val.error), { row: val.row })
   return val
 }

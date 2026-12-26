@@ -1,0 +1,83 @@
+.welcome-copy .greeting.programme-campus {
+  display: inline-flex;
+  min-height: 36px;
+  color: inherit;
+  text-shadow: inherit;
+}
+.welcome-copy .campus-title.programme-title {
+  font-size: clamp(36px, 11vw, 72px);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 850px) {
+  .welcome-copy .campus-title.programme-title {
+    font-size: clamp(40px, 5vw, 76px);
+  }
+}
+.my-programme {
+  padding: 6px clamp(15px, 3vw, 26px);
+  border-radius: var(--radius);
+  background: linear-gradient(120deg, #e1f5f8, #ecf3fa);
+  border: 1px solid #c9e2ee;
+  color: #0c3655;
+}
+.my-programme summary,
+.my-programme > div > :is(span, div) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  font-weight: 700;
+}
+.my-programme summary {
+  cursor: pointer;
+  list-style: none;
+}
+.my-programme summary::-webkit-details-marker {
+  display: none;
+}
+.my-programme summary svg:last-child {
+  margin-left: auto;
+}
+.my-programme details[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.my-programme > div > div {
+  flex-wrap: wrap;
+  gap: 12px 24px;
+}
+.my-programme form,
+.my-programme > div {
+  padding-block: 8px 14px;
+  display: grid;
+  gap: 14px;
+  align-items: end;
+}
+.my-programme label {
+  display: grid;
+  gap: 4px;
+  font-weight: 600;
+  min-width: 0;
+}
+.my-programme input {
+  min-height: 48px;
+  border-radius: 12px;
+  border: 1px solid #8296b2;
+  padding: 8px 12px;
+}
+.guide .my-programme p {
+  color: #14374e;
+  line-height: 1.55;
+}
+.guide .my-programme [role='alert'] {
+  color: #922341;
+  padding-bottom: 12px;
+}
+@media (min-width: 850px) {
+  .my-programme form {
+    grid-template-columns: 1fr 1fr auto;
+  }
+  .my-programme form p {
+    grid-column: 1/-1;
+  }
+}

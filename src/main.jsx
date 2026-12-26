@@ -20,8 +20,10 @@ import {
   guestDesign,
   guestLanguage,
   standardLogo,
+  assetBase,
 } from './common'
 import { Guestbook, Stay, Stories, Dining } from './Guestbook'
+import Programme from './Programme'
 import { HoursRow, OpeningHours } from './Hours'
 import { guestDate } from './guestDay'
 import { searchGuide } from './guideSearch'
@@ -29,13 +31,17 @@ import { readPosition, positionGuide } from './readingPosition'
 import './visitor.css'
 import './hybrid.css'
 import './glass.css'
-const demo = import.meta.env.MODE === 'demo'
+const phone = import.meta.env.MODE === 'phone'
+const demo = import.meta.env.MODE === 'demo' || phone
 const hybrid = guestDesign === 'hybrid'
 const OmaKlubi = demo && lazy(() => import('./OmaKlubi'))
-const Admin = !demo && lazy(() => import('./Admin'))
+const Admin = phone ? lazy(() => import('./PhoneAdmin')) : !demo && lazy(() => import('./Admin'))
+const Survey = (!demo || phone) && lazy(() => import('./Survey'))
 const CampusMap = !demo && lazy(() => import('./Map'))
 const preview = !demo && location.pathname.startsWith('/preview')
+const Home = (demo && !phone) || preview ? Guestbook : Programme
 const base = demo ? import.meta.env.BASE_URL.slice(0, -1) : preview ? '/preview' : ''
+const appPath = location.pathname.slice(phone ? base.length : 0).replace(/\/$/, '')
 const campuses = ['pajulahti', 'kisakallio']
 const styles = { glass: 'Glass', classic: 'Classic' }
 // Staff previews shouldn't read or change the visitor's preferences.
@@ -564,7 +570,7 @@ function Guest() {
     navigate(href(target), { replace: !topic && target === 'page:' + page, ...options })
   useEffect(() => {
     const guide = demo
-      ? fetch(import.meta.env.BASE_URL + 'guide.json', { cache: 'no-cache' }).then((response) => {
+      ? fetch(assetBase + 'guide.json', { cache: 'no-cache' }).then((response) => {
           if (!response.ok) throw new Error('Unable to load demo content')
           return response.json()
         })
@@ -735,7 +741,7 @@ function Guest() {
             <main id="main" tabIndex="-1" key={id + page}>
               {home && item ? (
                 <>
-                  <Guestbook page={item} Section={Section} topic={topic} />
+                  <Home page={item} Section={Section} topic={topic} />
                   <StylePicker footer />
                 </>
               ) : (
@@ -786,7 +792,11 @@ function Loading() {
   )
 }
 createRoot(document.getElementById('root')).render(
-  !demo && location.pathname.startsWith('/admin') ? (
+  Survey && appPath === '/survey' ? (
+    <Suspense fallback={<Loading />}>
+      <Survey />
+    </Suspense>
+  ) : Admin && appPath.startsWith('/admin') ? (
     <Suspense fallback={<Loading />}>
       <Admin />
     </Suspense>
