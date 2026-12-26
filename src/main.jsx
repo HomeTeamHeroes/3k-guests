@@ -27,6 +27,7 @@ import { searchGuide } from './guideSearch'
 import { readPosition, positionGuide } from './readingPosition'
 import './visitor.css'
 import './hybrid.css'
+import './glass-draft.css'
 const demo = import.meta.env.MODE === 'demo'
 const hybrid = guestDesign === 'hybrid'
 const OmaKlubi = demo && lazy(() => import('./OmaKlubi'))
@@ -35,7 +36,12 @@ const CampusMap = !demo && lazy(() => import('./Map'))
 const preview = !demo && location.pathname.startsWith('/preview')
 const base = demo ? import.meta.env.BASE_URL.slice(0, -1) : preview ? '/preview' : ''
 const campuses = ['pajulahti', 'kisakallio']
-const campusPath = (id, lang, suffix = '') => base + '/' + id + suffix + (demo ? '/?lang=' + lang : '')
+const glassDraft = new URLSearchParams(location.search).get('ui') === 'glass'
+function campusPath(id, lang, suffix = '') {
+  const path = base + '/' + id + suffix + (demo ? '/?lang=' + lang : '')
+  if (!glassDraft) return path
+  return path + (path.includes('?') ? '&' : '?') + 'ui=glass'
+}
 const getLang = () =>
   guestLanguage(
     new URLSearchParams(location.search).get('lang') || (!preview && localStorage.getItem('guide.language')),
@@ -90,7 +96,12 @@ function Brand() {
 function Selector({ data, choose, back }) {
   const { t, u, lang, setLang, design } = useGuide()
   return (
-    <div className="selector" data-design={design} data-glass={design !== 'paper' || undefined}>
+    <div
+      className="selector"
+      data-design={design}
+      data-glass={design !== 'paper' || undefined}
+      data-draft={glassDraft || undefined}
+    >
       <Topography />
       <header className="select-top">
         <Brand />
@@ -499,6 +510,7 @@ function Guest() {
     date,
     now,
     design: guestDesign,
+    glassDraft,
     poi,
     category,
     openSelector: () => switchCampus(true),
@@ -525,11 +537,13 @@ function Guest() {
       ) : (
         <div
           data-design={context.design}
+          data-draft={glassDraft || undefined}
           data-campus={id}
           data-page={page}
           data-glass={context.design !== 'paper' || undefined}
           className={'guide ' + (isMap ? 'map-page' : home ? 'home-page' : 'sub-page')}
         >
+          {glassDraft && <Topography />}
           <div className="guest-content" ref={scroller}>
             <Header />
             <main id="main" tabIndex="-1" key={id + page}>

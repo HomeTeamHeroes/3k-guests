@@ -68,6 +68,8 @@ When the activities or events carousel has more than one card, **Näytä kaikki 
 
 ### Shared guest design
 
+To try the glass draft locally, open [Pajulahti](http://127.0.0.1:4173/pajulahti?lang=fi&ui=glass) or [Kisakallio](http://127.0.0.1:4173/kisakallio?lang=fi&ui=glass) on the running Node server. The same `ui=glass` query parameter works on demo URLs. It follows internal navigation, campus switches and language changes. Remove it and reload to return to the default design.
+
 The language selector changes the guest copy and local formatting. The guest theme is set in `src/common.jsx` and its shared colour palette in `src/hybrid.css`. The [design archive](design-archive/README.md) includes the previous Finnish glass design, English white design and the former green Kisakallio theme, with a mobile preview and instructions for reuse.
 
 | Campus | Finnish | English | Swedish |

@@ -337,6 +337,24 @@ test(`Phone demos support direct links, switching, events, navigation and refres
   assert.deepEqual(errors, [])
 })
 
+test('Glass preview stays opt-in across navigation, language and campus changes', async (t) => {
+  const { page, site, errors } = await phone(t)
+  await page.goto(site + 'pajulahti/?lang=fi&ui=glass')
+  await page.locator('[data-draft] #topic-nearby .glass-caption').waitFor()
+  await page.locator('.shortcuts a[href*="/services/"]').tap()
+  await page.locator('.directory').waitFor()
+  await page.locator('.languages [lang="sv"]').tap()
+  await page.locator('.campus-switch').tap()
+  await page.locator('.campus-card[href*="/kisakallio/"]').tap()
+  await page.waitForURL(site + 'kisakallio/?lang=sv&ui=glass')
+  await page.reload()
+  await page.locator('[data-draft] #topic-feedback .glass-caption').first().waitFor()
+  await page.goto(site + 'kisakallio/?lang=sv')
+  await page.locator('.welcome').waitFor()
+  assert.equal(await page.locator('[data-draft], .glass-caption').count(), 0)
+  assert.deepEqual(errors, [])
+})
+
 test('Bottom bar keeps four readable links and opens the right membership view on both campuses', async (t) => {
   const { page, site, errors } = await phone(t)
   const labels = {

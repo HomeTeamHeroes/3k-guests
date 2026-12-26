@@ -374,7 +374,7 @@ function DayAgenda({ source, schedule, buttons, extra, defaultOpen, plan, clock 
 }
 
 export function Dining({ s }) {
-  const { date, now, lang, t, c, u, design } = useGuide()
+  const { date, now, lang, t, c, u, design, glassDraft } = useGuide()
   const expanded = s.layout === 'schedule'
   const source = expanded
     ? c.pages.find((p) => p.id === 'home')?.sections.find((i) => i.layout === 'today')
@@ -419,7 +419,10 @@ export function Dining({ s }) {
       <div className="dining-panel">
         <div className="dining-head">
           {expanded ? <h3>{u('today')}</h3> : <h2>{u('today')}</h2>}
-          <span>{day}</span>
+          <span>
+            {glassDraft && <Icon name="CalendarDays" size={18} />}
+            {day}
+          </span>
         </div>
         {notices.map((i) => (
           <Notice key={i.id} item={i} />
@@ -520,8 +523,13 @@ function eventDate(body, lang) {
   }
 }
 
+function GlassCaption({ children }) {
+  return <div className="glass-caption">{children}</div>
+}
+
 function Story({ item, image, event }) {
-  const { t, u, design, lang, scope, date: today } = useGuide()
+  const { t, u, design, lang, scope, date: today, glassDraft } = useGuide()
+  const Caption = glassDraft && image ? GlassCaption : React.Fragment
   const { link, badge: languageBadge } = guestLink(item.target, lang)
   const daily = item.times?.length ? t(timeOnDay(item, today)) : ''
   const hybridEvent = event && design === 'hybrid'
@@ -552,7 +560,11 @@ function Story({ item, image, event }) {
   return (
     <article
       data-card={item.id}
-      className={'story' + (image ? ' scenic' : item.icon === 'AlertCircle' ? ' notice' : '')}
+      className={
+        'story' +
+        (image ? ' scenic' : '') +
+        (item.icon === 'AlertCircle' && (!image || glassDraft) ? ' notice' : '')
+      }
     >
       {image ? (
         <Photo image={image} alt="">
@@ -571,41 +583,43 @@ function Story({ item, image, event }) {
           <Icon name={item.icon} size={25} />
         </span>
       )}
-      <h3>{t(item.title)}</h3>
-      {gyms ? (
-        <dl className="gym-access">
-          <dt>{gyms[1]}</dt>
-          <dd>
-            {time}
-            {gyms[2]}
-          </dd>
-          <dt>{gyms[3]}</dt>
-          <dd>{gyms[4]}</dd>
-        </dl>
-      ) : (
-        time
-      )}
-      {!gyms && body && (
-        <p>
-          {date ? (
-            <>
-              <span className="sr-only">{date.prefix}</span>
-              {body.slice(date.prefix.length)}
-            </>
-          ) : (
-            body
-          )}
-        </p>
-      )}
-      {item.target && (
-        <Action className="story-link" {...link}>
-          {t(item.cta) || u('more')}
-          {gyms && <span className="sr-only"> · {gyms[3]}</span>}
-          {hybridEvent && <span className="sr-only"> · {t(item.title)}</span>}
-          {languageBadge}
-          <Icon size={16} name={item.target.startsWith('http') ? 'ArrowUpRight' : 'ArrowRight'} />
-        </Action>
-      )}
+      <Caption>
+        <h3>{t(item.title)}</h3>
+        {gyms ? (
+          <dl className="gym-access">
+            <dt>{gyms[1]}</dt>
+            <dd>
+              {time}
+              {gyms[2]}
+            </dd>
+            <dt>{gyms[3]}</dt>
+            <dd>{gyms[4]}</dd>
+          </dl>
+        ) : (
+          time
+        )}
+        {!gyms && body && (
+          <p>
+            {date ? (
+              <>
+                <span className="sr-only">{date.prefix}</span>
+                {body.slice(date.prefix.length)}
+              </>
+            ) : (
+              body
+            )}
+          </p>
+        )}
+        {item.target && (
+          <Action className="story-link" {...link}>
+            {t(item.cta) || u('more')}
+            {gyms && <span className="sr-only"> · {gyms[3]}</span>}
+            {hybridEvent && <span className="sr-only"> · {t(item.title)}</span>}
+            {languageBadge}
+            <Icon size={16} name={item.target.startsWith('http') ? 'ArrowUpRight' : 'ArrowRight'} />
+          </Action>
+        )}
+      </Caption>
     </article>
   )
 }
@@ -691,9 +705,9 @@ function StoryList({ section, items, images, close, select }) {
 }
 
 export function Stories({ s, selectedCard }) {
-  const { t, u, date, lang, scope, c, design } = useGuide()
+  const { t, u, date, lang, scope, c, design, glassDraft } = useGuide()
   const items = onDate(s.items, date)
-  const images = storyPhotos(scope, c, s, items)
+  const images = storyPhotos(scope, c, s, items, glassDraft)
   const rail = useRef(null)
   const [listOpen, setListOpen] = useState(false)
   const closeList = useCallback(() => setListOpen(false), [])
