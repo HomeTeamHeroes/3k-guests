@@ -12,7 +12,11 @@ export function onDate(items, day) {
 }
 export function timeOnDay(row, day) {
   const index = (new Date(day + 'T12:00Z').getUTCDay() + 6) % 7
-  return row.exceptions?.[day] || row.times?.[index] || row.times?.[0]
+  const value = row.exceptions?.[day] || row.times?.[index] || row.times?.[0]
+  // Pad both ends for English display only, leaving the published rows intact.
+  if (!value?.en || !/^\d{1,2}:\d{2}\s*[–-]\s*\d{1,2}:\d{2}$/.test(value.en)) return value
+  const en = value.en.replace(/\b(\d):/g, '0$1:')
+  return en === value.en ? value : { ...value, en }
 }
 export function helsinkiClock(now) {
   return new Intl.DateTimeFormat('sv-SE', {

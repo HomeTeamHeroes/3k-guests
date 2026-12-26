@@ -130,6 +130,49 @@ test('Today highlights ongoing events, then current or upcoming sessions, keepin
   assert.equal(pick(p, '2026-12-31', '23:15').detail, '19:00–00:00 · overnight guests')
 })
 
+test('English range formatting is consistent across Today, search and weekly hours without editing schedules', () => {
+  for (const id of ['pajulahti', 'kisakallio']) {
+    const c = published(seed(id))
+    addSwedish(c)
+    const meal = home(c, 'today').find((row) => row.title.en === 'Breakfast')
+    const raw = structuredClone(meal)
+    const day = '2026-12-25'
+    const expected = id === 'pajulahti' ? '07:15–09:30' : '07:00–09:30'
+    const display = timeOnDay(meal, day)
+    assert.equal(display.en, expected)
+    const friday = raw.times[4] || raw.times[0]
+    assert.equal(display.fi, friday.fi)
+    assert.equal(display.sv, friday.sv)
+    assert.equal(results(c, 'breakfast', day)[0].answer, 'Breakfast · ' + expected)
+    assert.ok(weeklyHours(meal, weekFrom(day, 'en'), en).some((g) => g.value === expected))
+    assert.deepEqual(meal, raw)
+    const dated = { exceptions: { [day]: { en: '8:15–9:45' } } }
+    assert.equal(timeOnDay(dated, day).en, '08:15–09:45')
+    assert.equal(dated.exceptions[day].en, '8:15–9:45')
+  }
+})
+
+test('Activity copy updates old defaults while preserving custom descriptions, times and links', () => {
+  for (const id of ['pajulahti', 'kisakallio']) {
+    const c = seed(id)
+    const activities = c.pages.find((p) => p.id === 'home').sections.find((s) => s.id === 'activities')
+    const gym = activities.items.find((i) => i.id === 'gym')
+    const hire = activities.items.find((i) => i.id === 'hire')
+    activities.title.en = 'Activities and extra services'
+    gym.body.en = 'Contact the duty manager.'
+    gym.times[0].en = '08:00–12:30 · guests only'
+    hire.cta.en = id === 'pajulahti' ? 'Visit the shop' : 'View options'
+    const target = hire.target
+    upgradeGuestbook(c)
+    assert.equal(activities.title.en, 'Activities and services')
+    assert.equal(gym.body.en, 'Contact the duty manager.')
+    assert.equal(gym.times[0].en, '08:00–12:30 · guests only')
+    assert.equal(hire.cta.en, id === 'pajulahti' ? 'Browse equipment' : 'View rentals and courts')
+    assert.equal(hire.target, target)
+    assert.deepEqual(upgradeGuestbook(structuredClone(c)), c)
+  }
+})
+
 test('Weekly hours keep dated exceptions separate even when adjacent hours match', () => {
   const week = weekFrom('2027-01-01', 'fi')
   const row = { times: [{ en: '07:00' }], exceptions: { '2027-01-01': { en: '07:00' } } }

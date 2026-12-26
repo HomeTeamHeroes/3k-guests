@@ -164,7 +164,7 @@ function dailyActivities(p) {
   const noSession = t('Ei yleisövuoroa', 'No public session')
   return {
     winter: { times: [changing, noSession, changing, noSession, noSession, winter, winter] },
-    gym: { times: [t('7.00–21.00 · tarkista ryhmävaraukset', '07:00–21:00 · check group bookings')] },
+    gym: { times: [t('7.00–21.00 · tarkista ryhmävaraukset', '07:00–21:00 · Subject to group bookings')] },
     hire: { times: [t('10.00–18.00 · varmista saatavuus', '10:00–18:00 · confirm availability')] },
     sauna: { times: [t('Yksityisvuoro · varaa etukäteen', 'Private sauna · book in advance')] },
   }
@@ -173,7 +173,7 @@ function dailyActivities(p) {
 function activities(p) {
   const section = deck(
     'activities',
-    t('Aktiviteetit ja lisäpalvelut', 'Activities and extra services'),
+    t('Aktiviteetit ja lisäpalvelut', 'Activities and services'),
     p
       ? [
           item(
@@ -204,12 +204,12 @@ function activities(p) {
             t('Kuntosalit', 'Gyms'),
             t(
               'Pääset majoittujana Kamppailuareenan kuntosalille huonekortilla maksutta klo 7–21. Päärakennuksen salille tarvitset erillisen lipun.',
-              'Overnight guests can use the Combat Arena gym free with a room key from 07:00 to 21:00. The main building gym requires a separate ticket.',
+              'Combat Arena gym\nFree for overnight guests with a room key.\n\nMain building gym\nA separate ticket is required.',
             ),
             'Dumbbell',
             'v44',
             shop + 'tuote/paarakennuksen-kuntosalin-kertakortti/',
-            t('Päärakennuksen salilippu', 'Main gym ticket'),
+            t('Päärakennuksen salilippu', 'Gym ticket'),
           ),
           item(
             'swim',
@@ -228,12 +228,12 @@ function activities(p) {
             t('Välinevuokraus', 'Equipment rental'),
             t(
               'Kysy pyöriä, mailoja ja muita välineitä vastaanotosta tai varaa ne verkossa.',
-              'Ask at reception about bikes, rackets and other equipment, or book online.',
+              'Ask reception about bikes, rackets and other equipment.',
             ),
             'Bike',
             30,
             shop + '?campus=pajulahti',
-            t('Verkkokauppaan', 'Visit the shop'),
+            t('Verkkokauppaan', 'Browse equipment'),
           ),
           item(
             'ice',
@@ -325,7 +325,7 @@ function activities(p) {
             t('Kuntosali', 'Gym'),
             t(
               'Majoittujana treenaat maksutta klo 7–21. Ryhmävaraukset voivat rajoittaa käyttöä. Kysy päivän tilanne vastaanotosta.',
-              'Overnight guests can train free from 07:00 to 21:00, subject to group bookings. Ask reception about availability.',
+              'Overnight guests train free. Ask reception about availability before you go.',
             ),
             'Dumbbell',
             '',
@@ -334,15 +334,15 @@ function activities(p) {
           ),
           item(
             'hire',
-            t('Välineet ja kentät', 'Equipment and courts'),
+            t('Välineet ja kentät', 'Equipment rental and courts'),
             t(
               'Varaa pyörä, padelvuoro tai melontavälineet.',
-              'Hire a bike, book a padel court or rent paddling equipment.',
+              'Rent a bike or paddling equipment, or book a padel court.',
             ),
             'Bike',
             'v50',
             site + '/vapaa-aika/aktiviteetit/valine-ja-kenttavuokraus',
-            t('Katso vaihtoehdot', 'View options'),
+            t('Katso vaihtoehdot', 'View rentals and courts'),
           ),
           item(
             'trails',
@@ -468,7 +468,7 @@ function rooms(p) {
       ? [
           item(
             'extras',
-            t('Majoituksen lisäpalvelut', 'Extras for your stay'),
+            t('Majoituksen lisäpalvelut', 'Additional services'),
             t(
               'Tarkista vuoden 2027 lisäpalvelut ja hinnat ennen tilaamista.',
               'Check the 2027 list of extra services and prices before ordering.',
@@ -564,6 +564,60 @@ function upgradeNavigation(guide) {
   guide.menu = [homeTab(), arrival, help, club]
 }
 
+// Refresh individual starter translations on read. Leave staff wording, dates,
+// links and custom schedules alone, including deliberately empty schedules.
+function upgradeGuestCopy(guide, home, defaults, pajulahti) {
+  const card = (section, id) => section?.items.find((i) => i.id === id)
+  const section = (id) => home?.sections.find((s) => s.id === id)
+  const update = (current, old, next) => {
+    if (current?.en === old && current.fi === next.fi) current.en = next.en
+  }
+  const activity = section('activities')
+  const directory = guide.pages
+    .find((p) => p.id === 'services')
+    ?.sections.find((s) => s.layout === 'directory')
+  for (const title of [activity?.title, card(directory, 'activities')?.title])
+    update(title, 'Activities and extra services', defaults.title)
+  const gym = card(activity, 'gym')
+  const hire = card(activity, 'hire')
+  const newGym = card(defaults, 'gym')
+  const newHire = card(defaults, 'hire')
+  if (pajulahti) {
+    update(
+      card(section('stay'), 'wifi')?.body,
+      'Guest network details',
+      t('Verkko ja yhteysohjeet', 'How to connect'),
+    )
+    update(
+      card(section('rooms'), 'extras')?.title,
+      'Extras for your stay',
+      t('Majoituksen lisäpalvelut', 'Additional services'),
+    )
+    update(
+      gym?.body,
+      'Overnight guests can use the Combat Arena gym free with a room key from 07:00 to 21:00. The main building gym requires a separate ticket.',
+      newGym.body,
+    )
+    if (gym?.body?.en === newGym.body.en) update(gym.cta, 'Main gym ticket', newGym.cta)
+    update(
+      hire?.body,
+      'Ask at reception about bikes, rackets and other equipment, or book online.',
+      newHire.body,
+    )
+    update(hire?.cta, 'Visit the shop', newHire.cta)
+  } else {
+    update(
+      gym?.body,
+      'Overnight guests can train free from 07:00 to 21:00, subject to group bookings. Ask reception about availability.',
+      newGym.body,
+    )
+    if (gym?.times?.length === 1) update(gym.times[0], '07:00–21:00 · check group bookings', newGym.times[0])
+    update(hire?.title, 'Equipment and courts', newHire.title)
+    update(hire?.body, 'Hire a bike, book a padel court or rent paddling equipment.', newHire.body)
+    update(hire?.cta, 'View options', newHire.cta)
+  }
+}
+
 // Upgrade the original bar on read, without rewriting stored drafts or history.
 export function upgradeGuestbook(guide) {
   upgradeArrivalDirections(guide)
@@ -594,6 +648,7 @@ export function upgradeGuestbook(guide) {
     }
     for (const factory of [activities, events]) {
       const defaults = factory(campus === 'Pajulahti')
+      if (factory === activities) upgradeGuestCopy(guide, home, defaults, campus === 'Pajulahti')
       const section = home?.sections.find((s) => s.id === defaults.id)
       for (const row of section?.items || []) {
         const starter = defaults.items.find((i) => i.id === row.id)
@@ -761,7 +816,7 @@ export function guestbook(guide, id) {
       item(
         'wifi',
         t('Wi-Fi'),
-        p ? t('Verkko ja yhteysohjeet', 'Guest network details') : t('Kisakallio Guest'),
+        p ? t('Verkko ja yhteysohjeet', 'How to connect') : t('Kisakallio Guest'),
         'Wifi',
         '',
         'page:wifi',

@@ -310,7 +310,39 @@
   min-height: 46px;
   padding-inline: 20px;
 }
+[data-design='hybrid'] .story-link:is(:lang(en), :lang(sv)) {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.story .gym-access {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 0 0 var(--story-link-gap, 12px);
+  font-size: 17px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.gym-access dt {
+  font-weight: 700;
+  color: var(--ink);
+}
+.gym-access dt + dd {
+  margin: 3px 0 0;
+  color: var(--tone);
+  font-weight: 500;
+  text-wrap: pretty;
+}
+.gym-access dd + dt {
+  border-top: 1px solid var(--line);
+  margin-top: 11px;
+  padding-top: 10px;
+}
+.gym-access .activity-time {
+  margin: 4px 0;
+}
 .link-language {
+  white-space: nowrap;
+  flex-shrink: 0;
   font-size: 12px;
   line-height: 1;
   border: 1px solid #ffffff80;
@@ -460,6 +492,19 @@
   border-radius: 50%;
 }
 @media (max-width: 380px) {
+  /* Retain the full Swedish labels on compact screens. */
+  [data-design='hybrid']:lang(sv) .story-link:has(.link-language) {
+    padding-inline: 12px;
+    gap: 7px;
+  }
+  [data-design='hybrid']:lang(sv) .directory .tile:has(.photo) .tile-name {
+    padding-inline: 6px;
+    gap: 4px;
+  }
+  [data-design='hybrid']:lang(sv) .directory .tile:has(.photo) .tile-name svg {
+    width: 16px;
+    height: 16px;
+  }
   /* Let longer labels use the spare space beside Home and Club. */
   [data-design='hybrid'] .tabs > div:has(> :nth-child(4):last-child) .tab:is(:first-child, :last-child) {
     flex: 0 0 21%;

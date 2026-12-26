@@ -455,6 +455,42 @@ test('Compact home, arrival, Today and the dated week work in all guest language
   assert.deepEqual(errors, [])
 })
 
+test('English and Swedish gym cards keep the time and action with the right venue on compact phones', async (t) => {
+  const { page, site, errors } = await phone(t)
+  await page.setViewportSize({ width: 320, height: 568 })
+  const gym = page.locator('#topic-activities [data-card="gym"]')
+  for (const id of campuses) {
+    for (const lang of ['en', 'sv']) {
+      await page.goto(site + id + '/?lang=' + lang + '#activities/gym')
+      await gym.waitFor()
+      const time = lang === 'en' ? '07:00–21:00' : '07.00–21.00'
+      const action = gym.locator('.story-link')
+      assert.equal((await gym.innerText()).split(time).length, 2)
+      if (id === 'pajulahti') {
+        assert.deepEqual(
+          await gym.locator('dt').allTextContents(),
+          lang === 'en'
+            ? ['Combat Arena gym', 'Main building gym']
+            : ['Gymmet i Kamppailuareena', 'Gymmet i huvudbyggnaden'],
+        )
+        assert.ok((await gym.locator('dd').first().innerText()).includes(time))
+        assert.match(await gym.locator('dd').last().innerText(), /separate ticket|Separat biljett/)
+        assert.match(await action.getAttribute('href'), /paarakennuksen-kuntosalin/)
+      } else {
+        assert.match(await gym.locator('.activity-time').innerText(), /group bookings|gruppbokningar/)
+        assert.match(await action.getAttribute('href'), /^tel:/)
+      }
+      assert.ok(
+        await gym.evaluate(async (el) => {
+          await document.fonts.ready
+          return el.scrollWidth <= el.clientWidth + 1
+        }),
+      )
+    }
+  }
+  assert.deepEqual(errors, [])
+})
+
 test('The daily overview and service search share campus hours and open the correct activity', async (t) => {
   const { page, site, errors } = await phone(t)
   await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -471,7 +507,7 @@ test('The daily overview and service search share campus hours and open the corr
       await toggle.waitFor()
       assert.equal(
         await toggle.innerText(),
-        { fi: 'Näytä koko päivä', en: 'Show full day', sv: 'Visa hela dagen' }[lang],
+        { fi: 'Näytä koko päivä', en: 'Today’s schedule', sv: 'Dagens schema' }[lang],
       )
       assert.equal(await details.locator('.day-list a:visible').count(), 0)
       if (p)
@@ -480,6 +516,10 @@ test('The daily overview and service search share campus hours and open the corr
           /Ei päivällistä|No dinner|Ingen middag/,
         )
       await toggle.tap()
+      assert.equal(
+        await toggle.innerText(),
+        { fi: 'Näytä vähemmän', en: 'Hide schedule', sv: 'Dölj schemat' }[lang],
+      )
       const link = details.locator('a[href$="#activities/' + card + '"]')
       await link.waitFor()
       const text = await link.locator('small').innerText()

@@ -638,7 +638,7 @@ test('Visual admin edits, private media, draft preview, publish, separate guest,
   assert.deepEqual(await guide(), old)
   await eventPage.fill(christmas)
   await btn(p, 'Courses and events').click()
-  await btn(p, 'Activities and extra services').click()
+  await btn(p, 'Activities and services').click()
   await btn(p, 'Lakeside saunas').click()
   const activitySchedule = p.getByRole('combobox', { name: 'Today and search results', exact: true })
   assert.equal(await activitySchedule.inputValue(), '7')

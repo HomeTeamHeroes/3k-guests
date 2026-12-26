@@ -276,7 +276,11 @@ function DayAgenda({ source, schedule, buttons, extra, defaultOpen, plan, clock 
     },
     {
       id: 'activities',
-      title: { fi: 'Aktiviteetit ja palvelut', en: 'Activities and services', sv: 'Aktiviteter och service' },
+      title: {
+        fi: 'Aktiviteetit ja palvelut',
+        en: 'Activities and services',
+        sv: 'Aktiviteter och tjänster',
+      },
       rows: activities,
     },
   ]
@@ -315,10 +319,10 @@ function DayAgenda({ source, schedule, buttons, extra, defaultOpen, plan, clock 
           <details className="day-details" open={initiallyOpen}>
             <summary onClick={revealDay}>
               <span className="show-day">
-                {t({ fi: 'Näytä koko päivä', en: 'Show full day', sv: 'Visa hela dagen' })}
+                {t({ fi: 'Näytä koko päivä', en: 'Today’s schedule', sv: 'Dagens schema' })}
               </span>
               <span className="hide-day">
-                {t({ fi: 'Näytä vähemmän', en: 'Show less', sv: 'Visa mindre' })}
+                {t({ fi: 'Näytä vähemmän', en: 'Hide schedule', sv: 'Dölj schemat' })}
               </span>
               <Icon name="ChevronDown" size={16} />
             </summary>
@@ -526,10 +530,26 @@ function FinnishDestination({ target }) {
 }
 
 function Story({ item, image, event }) {
-  const { t, u, design, lang, date: today } = useGuide()
+  const { t, u, design, lang, scope, date: today } = useGuide()
   const daily = item.times?.length ? t(timeOnDay(item, today)) : ''
   const hybridEvent = event && design === 'hybrid'
   const body = t(item.body)
+  // Two venue paragraphs, each with a heading and an access note. Ordinary
+  // staff-authored prose still renders as a single description.
+  const gyms =
+    scope === 'pajulahti' &&
+    item.id === 'gym' &&
+    lang !== 'fi' &&
+    body.match(/^([^\n]+)\n([^\n]+)\n\n([^\n]+)\n([^\n]+)$/)
+  const hours = gyms
+    ? daily.replace(/ · (?:Combat Arena, room key required|Kamppailuareena, ta med rumsnyckeln)$/, '')
+    : daily
+  const time = hours && (
+    <span className="activity-time">
+      <Icon name="Clock" size={16} />
+      {u('today')} · {hours}
+    </span>
+  )
   const date = hybridEvent && eventDate(body, lang)
   const badge = date && (
     <span className="story-icon event-date" aria-hidden="true">
@@ -560,13 +580,20 @@ function Story({ item, image, event }) {
         </span>
       )}
       <h3>{t(item.title)}</h3>
-      {daily && (
-        <span className="activity-time">
-          <Icon name="Clock" size={16} />
-          {u('today')} · {daily}
-        </span>
+      {gyms ? (
+        <dl className="gym-access">
+          <dt>{gyms[1]}</dt>
+          <dd>
+            {time}
+            {gyms[2]}
+          </dd>
+          <dt>{gyms[3]}</dt>
+          <dd>{gyms[4]}</dd>
+        </dl>
+      ) : (
+        time
       )}
-      {body && (
+      {!gyms && body && (
         <p>
           {date ? (
             <>
@@ -581,6 +608,7 @@ function Story({ item, image, event }) {
       {item.target && (
         <Action className="story-link" target={item.target}>
           {t(item.cta) || u('more')}
+          {gyms && <span className="sr-only"> · {gyms[3]}</span>}
           {hybridEvent && <span className="sr-only"> · {t(item.title)}</span>}
           {hybridEvent && <FinnishDestination target={item.target} />}
           <Icon size={16} name={item.target.startsWith('http') ? 'ArrowUpRight' : 'ArrowRight'} />
