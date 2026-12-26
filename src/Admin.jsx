@@ -13,6 +13,7 @@ import {
   Codes,
 } from './Editors'
 import './admin.css'
+import SurveyAdmin from './SurveyAdmin'
 
 function Login({ setup, onSuccess, a }) {
   const [password, setPassword] = useState(''),
@@ -127,7 +128,7 @@ function Preview({ scope, a, close, lang }) {
 }
 function Studio({ a, lang, expired }) {
   const [scope, setScope] = useState('pajulahti'),
-    [section, setSection] = useState('pages')
+    [section, setSection] = useState(location.pathname.startsWith('/admin/surveys') ? 'surveys' : 'pages')
   const [state, setState] = useState(null),
     [dirty, mark] = useState(false),
     [busy, lock] = useState(false)
@@ -246,6 +247,7 @@ function Studio({ a, lang, expired }) {
           ['categories', 'Layers', a('Karttamerkit', 'Map legend'), Categories],
           ['media', 'Image', a('Kuvat', 'Media'), Media],
           ['codes', 'Grid2X2', a('QR-koodit', 'QR codes'), Codes],
+          ['surveys', 'Mail', a('Osallistujat ja kyselyt', 'Guests and surveys')],
         ]),
     ['history', 'History', a('Versiohistoria', 'History')],
   ]
@@ -301,74 +303,84 @@ function Studio({ a, lang, expired }) {
           </button>
         </aside>
         <main>
-          <div className="publish-bar">
-            <div className="between">
-              <h1>{scopeList.find((i) => i[0] === scope)[1]}</h1>
-              <div className="tools">
-                <button
-                  className="secondary"
-                  disabled={!doc || busy}
-                  onClick={async () => {
-                    if (!dirty || (await send('save'))) showPreview(true)
-                  }}
-                >
-                  <Icon name="Eye" size={18} />
-                  {a('Esikatsele', 'Preview')}
-                </button>
-                <button className="secondary" disabled={!doc || busy} onClick={() => send('save')}>
-                  <Icon name="Save" size={18} />
-                  {a('Tallenna luonnos', 'Save draft')}
-                </button>
-                <button className="primary" disabled={!doc || busy} onClick={() => send('publish')}>
-                  <Icon name="Upload" size={18} />
-                  {a('Julkaise', 'Publish')}
-                </button>
+          {section === 'surveys' ? (
+            <SurveyAdmin
+              key={scope}
+              {...{ a, lang, scope, expired }}
+              campus={scopeList.find((i) => i[0] === scope)[1]}
+            />
+          ) : (
+            <>
+              <div className="publish-bar">
+                <div className="between">
+                  <h1>{scopeList.find((i) => i[0] === scope)[1]}</h1>
+                  <div className="tools">
+                    <button
+                      className="secondary"
+                      disabled={!doc || busy}
+                      onClick={async () => {
+                        if (!dirty || (await send('save'))) showPreview(true)
+                      }}
+                    >
+                      <Icon name="Eye" size={18} />
+                      {a('Esikatsele', 'Preview')}
+                    </button>
+                    <button className="secondary" disabled={!doc || busy} onClick={() => send('save')}>
+                      <Icon name="Save" size={18} />
+                      {a('Tallenna luonnos', 'Save draft')}
+                    </button>
+                    <button className="primary" disabled={!doc || busy} onClick={() => send('publish')}>
+                      <Icon name="Upload" size={18} />
+                      {a('Julkaise', 'Publish')}
+                    </button>
+                  </div>
+                </div>
+                <div className="status" role="status">
+                  {busy ? (
+                    '…'
+                  ) : error ? (
+                    <span role="alert">{error}</span>
+                  ) : dirty ? (
+                    a('Tallentamattomia muutoksia', 'Unsaved changes')
+                  ) : (
+                    status || a('Luonnos', 'Draft')
+                  )}
+                  {!!missing && (
+                    <span className="warn">
+                      {a('Puuttuvia käännöksiä', 'Missing translations')} · {missing}
+                    </span>
+                  )}
+                </div>
               </div>
-            </div>
-            <div className="status" role="status">
-              {busy ? (
-                '…'
-              ) : error ? (
-                <span role="alert">{error}</span>
-              ) : dirty ? (
-                a('Tallentamattomia muutoksia', 'Unsaved changes')
-              ) : (
-                status || a('Luonnos', 'Draft')
+              {shared && (
+                <p className="notice">
+                  {a('Nämä muutokset koskevat molempia kampuksia.', 'Changes here affect both campuses.')}
+                </p>
               )}
-              {!!missing && (
-                <span className="warn">
-                  {a('Puuttuvia käännöksiä', 'Missing translations')} · {missing}
-                </span>
+              {doc && (
+                <div inert={busy} className="editor-body" key={scope + section}>
+                  {Panel ? (
+                    <Panel />
+                  ) : (
+                    <>
+                      <h2>{current[2]}</h2>
+                      {state.history.map(({ rev, created }, i) => (
+                        <div className="between revision" key={rev}>
+                          <span>
+                            #{rev} · {new Date(created).toLocaleString(lang === 'fi' ? 'fi-FI' : 'en-GB')}
+                            {!i && <b> · {a('Julkinen', 'Live')}</b>}
+                          </span>
+                          <button className="secondary" onClick={() => send('restore', rev)}>
+                            <Icon name="RotateCcw" size={17} />
+                            {a('Palauta luonnokseksi', 'Restore to draft')}
+                          </button>
+                        </div>
+                      ))}
+                    </>
+                  )}
+                </div>
               )}
-            </div>
-          </div>
-          {shared && (
-            <p className="notice">
-              {a('Nämä muutokset koskevat molempia kampuksia.', 'Changes here affect both campuses.')}
-            </p>
-          )}
-          {doc && (
-            <div inert={busy} className="editor-body" key={scope + section}>
-              {Panel ? (
-                <Panel />
-              ) : (
-                <>
-                  <h2>{current[2]}</h2>
-                  {state.history.map(({ rev, created }, i) => (
-                    <div className="between revision" key={rev}>
-                      <span>
-                        #{rev} · {new Date(created).toLocaleString(lang === 'fi' ? 'fi-FI' : 'en-GB')}
-                        {!i && <b> · {a('Julkinen', 'Live')}</b>}
-                      </span>
-                      <button className="secondary" onClick={() => send('restore', rev)}>
-                        <Icon name="RotateCcw" size={17} />
-                        {a('Palauta luonnokseksi', 'Restore to draft')}
-                      </button>
-                    </div>
-                  ))}
-                </>
-              )}
-            </div>
+            </>
           )}
         </main>
       </div>

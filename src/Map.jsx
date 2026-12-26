@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Icon, Lang, Photo, Action, useGuide } from './common'
+import { OpeningHours } from './Hours'
 import './map.css'
 
 const clamp = (v, min = 0, max = 1) => Math.max(min, Math.min(max, v))
@@ -306,7 +307,8 @@ function Detail({ point, close }) {
           <h2 id="poi-name">{t(point.title)}</h2>
           {lang === 'en' && point.title.fi !== point.title.en && <small lang="fi">{point.title.fi}</small>}
           {t(point.body) && <p>{t(point.body)}</p>}
-          {['hours', 'access', 'directions'].map(
+          {t(point.hours) && <OpeningHours title={u('hours')} value={t(point.hours)} />}
+          {['access', 'directions'].map(
             (k) =>
               t(point[k]) && (
                 <p key={k}>

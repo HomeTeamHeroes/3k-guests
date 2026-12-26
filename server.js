@@ -1,7 +1,8 @@
 import express from 'express'
 import { DatabaseSync } from 'node:sqlite'
 import { randomBytes, randomUUID, scryptSync, timingSafeEqual, createHash } from 'node:crypto'
-import { mkdirSync, writeFileSync, existsSync, unlinkSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync, existsSync, unlinkSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { resolve, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'node:http'
@@ -10,12 +11,16 @@ import { seed } from './seed.js'
 import { upgradeGuestbook } from './guestbook.js'
 import { published, validate, ready, validEventLinks } from './model.js'
 import { addSwedish } from './scripts/localize.js'
+import { installSurveys } from './surveys.js'
 
 const root = dirname(fileURLToPath(import.meta.url))
-const data = resolve(process.env.DATA_DIR || join(root, 'data'))
+const demo = process.argv.includes('--survey-demo')
+const data = demo
+  ? mkdtempSync(join(tmpdir(), '3k-survey-demo-'))
+  : resolve(process.env.DATA_DIR || join(root, 'data'))
 const up = join(data, 'uploads')
 mkdirSync(up, { recursive: true })
-const db = new DatabaseSync(join(data, 'guide.sqlite'))
+const db = new DatabaseSync(demo ? ':memory:' : join(data, 'guide.sqlite'))
 db.exec(`PRAGMA journal_mode=WAL;
  CREATE TABLE IF NOT EXISTS auth (id INTEGER PRIMARY KEY, hash TEXT, salt TEXT, setup TEXT);
  CREATE TABLE IF NOT EXISTS sessions (key TEXT PRIMARY KEY, expires INTEGER);
@@ -68,8 +73,17 @@ transaction(() => {
 const secret = () => randomBytes(32).toString('hex')
 const digest = (s) => createHash('sha256').update(s).digest('hex')
 const tokenFile = join(data, 'admin-setup.txt')
-const reset = process.argv.includes('--admin')
-if (reset || !get('SELECT id FROM auth')) {
+const reset = !demo && process.argv.includes('--admin')
+function setPassword(password) {
+  const salt = secret()
+  sql(
+    'INSERT OR REPLACE INTO auth(id,hash,salt) VALUES(1,?,?)',
+    scryptSync(password, salt, 64).toString('hex'),
+    salt,
+  )
+}
+if (demo) setPassword(secret())
+else if (reset || !get('SELECT id FROM auth')) {
   const token = secret()
   writeFileSync(tokenFile, token + '\n', { mode: 0o600 })
   transaction(() => {
@@ -83,8 +97,15 @@ if (reset) process.exit(0)
 
 const app = express(),
   server = createServer(app)
-const dev = process.argv.includes('--dev')
-const host = process.env.HOST || '127.0.0.1'
+const dev = !demo && process.argv.includes('--dev')
+const host = demo ? '127.0.0.1' : process.env.HOST || '127.0.0.1'
+if (demo) {
+  app.use((req, res, next) => {
+    if (req.hostname !== host || req.headers['x-forwarded-host']) return res.sendStatus(403)
+    res.set('Cache-Control', 'no-store')
+    next()
+  })
+}
 // Starter photography is available for local review. External hosting needs explicit clearance.
 const localOnly = ['127.0.0.1', 'localhost', '::1'].includes(host)
 const allowPhotos = (req) =>
@@ -108,7 +129,10 @@ app.use((req, res, next) => {
   next()
 })
 const fail = (res, status, error) => res.status(status).json({ error })
-const keyOf = (req) => digest(req.headers.cookie?.match(/(?:^|; *)guide=([a-f0-9]{64})/)?.[1] || '')
+// Cookies on loopback share a host even when servers listen on different ports.
+const staffCookie = demo ? 'demo_guide' : 'guide'
+const staffPattern = new RegExp('(?:^|; *)' + staffCookie + '=([a-f0-9]{64})')
+const keyOf = (req) => digest(req.headers.cookie?.match(staffPattern)?.[1] || '')
 const logged = (req) => !!get('SELECT 1 FROM sessions WHERE key=? AND expires>?', keyOf(req), Date.now())
 app.use('/api', (req, res, next) => {
   res.set('Cache-Control', 'no-store')
@@ -153,33 +177,37 @@ app.post('/api/login', (req, res) => {
   if (user.setup) {
     if (typeof code !== 'string' || digest(code.trim()) !== user.setup) return fail(res, 401, 'incorrect')
     if (password.length < 12) return fail(res, 400, 'password')
-    const salt = secret()
-    sql(
-      'UPDATE auth SET hash=?,salt=?,setup=NULL WHERE id=1',
-      scryptSync(password, salt, 64).toString('hex'),
-      salt,
-    )
+    setPassword(password)
     if (existsSync(tokenFile)) unlinkSync(tokenFile)
   } else if (!timingSafeEqual(scryptSync(password, user.salt, 64), Buffer.from(user.hash, 'hex')))
     return fail(res, 401, 'incorrect')
   attempts.delete(ip)
+  startSession(req, res)
+})
+function startSession(req, res) {
+  const now = Date.now()
   const session = secret(),
     duration = 8 * 3600 * 1000
   sql('DELETE FROM sessions WHERE expires<? OR key=?', now, keyOf(req))
   sql('INSERT INTO sessions VALUES (?,?)', digest(session), now + duration)
   res
-    .cookie('guide', session, {
+    .cookie(staffCookie, session, {
       httpOnly: true,
       sameSite: 'strict',
-      secure: process.env.SECURE_COOKIE === '1',
+      secure: !demo && process.env.SECURE_COOKIE === '1',
       maxAge: duration,
     })
     .json({ ok: true })
-})
+}
+const queue = installSurveys({ app, db, server, logged, fail, transaction, demo })
+if (demo) {
+  const { installDemo } = await import('./scripts/survey-demo.js')
+  await installDemo({ app, db, queue, transaction, startSession })
+}
 app.use('/api', (req, res, next) => (logged(req) ? next() : fail(res, 401, 'login')))
 app.post('/api/logout', (req, res) => {
   sql('DELETE FROM sessions WHERE key=?', keyOf(req))
-  res.clearCookie('guide').json({ ok: true })
+  res.clearCookie(staffCookie).json({ ok: true })
 })
 app.post(
   '/api/upload',
@@ -255,7 +283,7 @@ if (dev) {
   app.use(v.middlewares)
 } else {
   app.use(express.static(join(root, 'dist'), { index: false }))
-  app.get(/^(?:\/|\/(?:admin|preview|pajulahti|kisakallio)(?:\/.*)?)$/, (req, res) =>
+  app.get(/^(?:\/|\/survey|\/(?:admin|preview|pajulahti|kisakallio)(?:\/.*)?)$/, (req, res) =>
     res.sendFile(join(root, 'dist', 'index.html')),
   )
 }
@@ -267,7 +295,7 @@ app.use((err, req, res, next) => {
   console.error(err.message)
   fail(res, 400, 'request')
 })
-server.listen(Number(process.env.PORT || 4173), host, () =>
-  console.log('Guest guide http://' + host + ':' + server.address().port),
+server.listen(Number(demo ? process.env.SURVEY_DEMO_PORT || 4180 : process.env.PORT || 4173), host, () =>
+  console.log('Guest guide http://' + host + ':' + server.address().port + (demo ? '/demo' : '')),
 )
 export { server, db }

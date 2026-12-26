@@ -1,4 +1,6 @@
 // Content for the guest directory. Keep place data for wayfinding, separate from the stay guide.
+import { activityDescriptions, finnishGyms } from './src/activityDescriptions.js'
+
 const t = (fi = '', en = fi) => ({ fi, en })
 const site = 'https://www.kolmekampusta.fi/fi'
 const shop = 'https://kauppa.kolmekampusta.fi/'
@@ -54,7 +56,10 @@ function events(p) {
         event(
           'volleyball',
           t('Lentopalloleiri koululaisille', 'School holiday volleyball camp'),
-          ['28.–30.12.2026 · 3.–6. luokat', '28–30 Dec 2026 · Grades 3–6'],
+          [
+            '28.–30.12.2026 · 3.–6. luokat',
+            '28–30 Dec 2026 · Setting and attacking drills for pupils in grades 3–6.',
+          ],
           '2026-12-28',
           '2026-12-30',
           'v66',
@@ -63,7 +68,10 @@ function events(p) {
         event(
           'swimming',
           t('Jani Sievisen uintileiri', 'Swimming camp with Jani Sievinen'),
-          ['9.–10.1.2027 · Aikuisille', '9–10 Jan 2027 · Adults'],
+          [
+            '9.–10.1.2027 · Aikuisille',
+            '9–10 Jan 2027 · Individual coaching for adult swimmers of all levels.',
+          ],
           '2027-01-09',
           '2027-01-10',
           63,
@@ -72,7 +80,10 @@ function events(p) {
         event(
           'aqua',
           t('AquaFiilis'),
-          ['18.–22.1.2027 · Pajulahti', '18–22 Jan 2027 · Pajulahti'],
+          [
+            '18.–22.1.2027 · Pajulahti',
+            '18–22 Jan 2027 · Water workouts and sauna evenings for guests aged 60+.',
+          ],
           '2027-01-18',
           '2027-01-22',
           70,
@@ -81,7 +92,10 @@ function events(p) {
         event(
           'winter',
           t('Talven perhepaketti', 'Winter family break'),
-          ['20.–28.2.2027 · Talvilomaviikko', '20–28 Feb 2027 · School holidays'],
+          [
+            '20.–28.2.2027 · Talvilomaviikko',
+            '20–28 Feb 2027 · Outdoor activities and swimming for the whole family.',
+          ],
           '2027-02-20',
           '2027-02-28',
           'v0',
@@ -92,7 +106,10 @@ function events(p) {
         event(
           'camp',
           t('STC Shooting Camp'),
-          ['22.–24.2.2027 · Hiihtolomaleiri', '22–24 Feb 2027 · Winter break camp'],
+          [
+            '22.–24.2.2027 · Hiihtolomaleiri',
+            '22–24 Feb 2027 · Learn to beat a defender in one-on-one basketball.',
+          ],
           '2027-02-22',
           '2027-02-24',
           'v61',
@@ -101,7 +118,10 @@ function events(p) {
         event(
           'conference',
           t('Motor Skills Acquisition Conference'),
-          ['17.–19.3.2027 · Kisakallio', '17–19 Mar 2027 · Kisakallio'],
+          [
+            '17.–19.3.2027 · Kisakallio',
+            '17–19 Mar 2027 · Talks and demonstrations on motor learning.',
+          ],
           '2027-03-17',
           '2027-03-19',
           56,
@@ -164,7 +184,7 @@ function dailyActivities(p) {
   const noSession = t('Ei yleisövuoroa', 'No public session')
   return {
     winter: { times: [changing, noSession, changing, noSession, noSession, winter, winter] },
-    gym: { times: [t('7.00–21.00 · tarkista ryhmävaraukset', '07:00–21:00 · check group bookings')] },
+    gym: { times: [t('7.00–21.00 · tarkista ryhmävaraukset', '07:00–21:00 · Subject to group bookings')] },
     hire: { times: [t('10.00–18.00 · varmista saatavuus', '10:00–18:00 · confirm availability')] },
     sauna: { times: [t('Yksityisvuoro · varaa etukäteen', 'Private sauna · book in advance')] },
   }
@@ -173,16 +193,13 @@ function dailyActivities(p) {
 function activities(p) {
   const section = deck(
     'activities',
-    t('Aktiviteetit ja lisäpalvelut', 'Activities and extra services'),
+    t('Aktiviteetit ja lisäpalvelut', 'Activities and services'),
     p
       ? [
           item(
             'saunas',
             t('Rantasaunat', 'Lakeside saunas'),
-            t(
-              'Talvikaudella majoittujat saunovat maksutta keskiviikkoisin, perjantaisin ja lauantaisin klo 19–22. Tarkista juhlapyhien vuorot vastaanotosta.',
-              'In winter, overnight guests can use the sauna free on Wednesdays, Fridays and Saturdays from 19:00 to 22:00. Check holiday times at reception.',
-            ),
+            { ...activityDescriptions.saunas },
             'Flame',
             'v73',
             site + '/meista/tilat/pajulahden-rantasaunat',
@@ -203,21 +220,18 @@ function activities(p) {
             'gym',
             t('Kuntosalit', 'Gyms'),
             t(
-              'Pääset majoittujana Kamppailuareenan kuntosalille huonekortilla maksutta klo 7–21. Päärakennuksen salille tarvitset erillisen lipun.',
-              'Overnight guests can use the Combat Arena gym free with a room key from 07:00 to 21:00. The main building gym requires a separate ticket.',
+              finnishGyms.pajulahti.original,
+              'Combat Arena gym\nFree for overnight guests with a room key.\n\nMain building gym\nA separate ticket is required.',
             ),
             'Dumbbell',
             'v44',
             shop + 'tuote/paarakennuksen-kuntosalin-kertakortti/',
-            t('Päärakennuksen salilippu', 'Main gym ticket'),
+            t('Päärakennuksen salilippu', 'Gym ticket'),
           ),
           item(
             'swim',
             t('Yleisöuinti', 'Public swimming'),
-            t(
-              'Ti ja to klo 18–21, la klo 19–21.30. Altaasta poistutaan puoli tuntia ennen sulkemista.',
-              'Tue and Thu 18:00–21:00, Sat 19:00–21:30. Swimming ends 30 minutes before closing.',
-            ),
+            { ...activityDescriptions.swim },
             'Waves',
             63,
             shop + 'tuote/yleisouinti-pajulahden-uimahallissa/',
@@ -228,12 +242,12 @@ function activities(p) {
             t('Välinevuokraus', 'Equipment rental'),
             t(
               'Kysy pyöriä, mailoja ja muita välineitä vastaanotosta tai varaa ne verkossa.',
-              'Ask at reception about bikes, rackets and other equipment, or book online.',
+              'Ask reception about bikes, rackets and other equipment.',
             ),
             'Bike',
             30,
             shop + '?campus=pajulahti',
-            t('Verkkokauppaan', 'Visit the shop'),
+            t('Verkkokauppaan', 'Browse equipment'),
           ),
           item(
             'ice',
@@ -298,10 +312,7 @@ function activities(p) {
           item(
             'winter',
             t('Talviuinti ja sauna', 'Winter swimming and sauna'),
-            t(
-              'Sauna on lämmin la ja su klo 14–15.30. Ma ja ke klo 7–9 käytössä ovat vain pukuhuoneet. Kausi päättyy 28.3.2027.',
-              'Sauna on Sat and Sun 14:00–15:30. Changing rooms only on Mon and Wed 07:00–09:00. Season ends 28 March 2027.',
-            ),
+            { ...activityDescriptions.winter },
             'Waves',
             'v35',
             site + '/meista/tilat/kisakallion-rantasauna',
@@ -324,8 +335,8 @@ function activities(p) {
             'gym',
             t('Kuntosali', 'Gym'),
             t(
-              'Majoittujana treenaat maksutta klo 7–21. Ryhmävaraukset voivat rajoittaa käyttöä. Kysy päivän tilanne vastaanotosta.',
-              'Overnight guests can train free from 07:00 to 21:00, subject to group bookings. Ask reception about availability.',
+              finnishGyms.kisakallio.original,
+              'Overnight guests train free. Ask reception about availability before you go.',
             ),
             'Dumbbell',
             '',
@@ -334,15 +345,15 @@ function activities(p) {
           ),
           item(
             'hire',
-            t('Välineet ja kentät', 'Equipment and courts'),
+            t('Välineet ja kentät', 'Equipment rental and courts'),
             t(
               'Varaa pyörä, padelvuoro tai melontavälineet.',
-              'Hire a bike, book a padel court or rent paddling equipment.',
+              'Rent a bike or paddling equipment, or book a padel court.',
             ),
             'Bike',
             'v50',
             site + '/vapaa-aika/aktiviteetit/valine-ja-kenttavuokraus',
-            t('Katso vaihtoehdot', 'View options'),
+            t('Katso vaihtoehdot', 'View rentals and courts'),
           ),
           item(
             'trails',
@@ -358,10 +369,7 @@ function activities(p) {
           item(
             'sauna',
             t('Rantasauna', 'Lakeside sauna'),
-            t(
-              'Varaa oma saunavuoro Lohjanjärven rannalta. Kysy vapaita aikoja arkisin klo 9–16.',
-              'Book a private sauna by Lake Lohjanjärvi. Ask about available times on weekdays from 09:00 to 16:00.',
-            ),
+            { ...activityDescriptions.sauna },
             'Flame',
             57,
             site + '/meista/tilat/kisakallion-rantasauna',
@@ -468,7 +476,7 @@ function rooms(p) {
       ? [
           item(
             'extras',
-            t('Majoituksen lisäpalvelut', 'Extras for your stay'),
+            t('Majoituksen lisäpalvelut', 'Additional services'),
             t(
               'Tarkista vuoden 2027 lisäpalvelut ja hinnat ennen tilaamista.',
               'Check the 2027 list of extra services and prices before ordering.',
@@ -476,7 +484,7 @@ function rooms(p) {
             'BookOpen',
             '',
             'https://cdn.digitalguest.com/pdf/Pajulahti/Lis%C3%A4palvelut%20mainos_hinnasto_2027.pdf',
-            t('Hinnasto (PDF)', 'Price list (PDF, FI)'),
+            t('Hinnasto (PDF)', 'Price list (PDF)'),
             dated('', '2027-12-31'),
           ),
         ]
@@ -494,28 +502,195 @@ function rooms(p) {
 }
 
 const directionsTitle = () => t('Reittiohjeet Google Mapsissa', 'Directions in Google Maps')
+const arrivalTitle = () => t('Saapuminen', 'Getting here')
+const parkingTitle = () => t('Saapuminen ja pysäköinti', 'Arrival and parking')
+const parkingInfo = (p) =>
+  p
+    ? t(
+        'Pysäköinti on maksutonta. Seuraa P-opasteita päärakennuksen viereen ja tarkista paikkakohtaiset rajoitukset. Vastaanotto on päärakennuksessa.',
+        'Parking is free. Follow the P signs by the main building and check local restrictions. Reception is inside the main building.',
+      )
+    : t(
+        'Pysäköinti on maksutonta. Seuraa P-opasteita ja tarkista paikkakohtaiset rajoitukset. Vastaanotto on päärakennuksessa Ravintola Sportin vieressä.',
+        'Parking is free. Follow the P signs and check local restrictions. Reception is in the main building next to Restaurant Sport.',
+      )
 const membershipTab = () => nav('club', t('Klubi', 'Club'), 'Star', 'topic:club')
+const homeTab = () => nav('home', t('Etusivu', 'Home'), 'House', 'page:home')
+const contactTitle = () => t('Yhteystiedot', 'Contact')
 
-// Upgrade the original bar on read, without rewriting stored drafts or history.
+// Search previews use the first line of the published Wi-Fi instructions.
+const wifiInstructions = (p) =>
+  p
+    ? t(
+        'VierasKolmeKampusta · Pyydä salasana vastaanotosta.\nVerkko toimii vastaanotossa, aulassa, kokouskäytävällä, Silmu 1:ssä ja Rantapajussa. Kysy muiden rakennusten yhteysohjeet vastaanotosta.',
+        'VierasKolmeKampusta · Ask reception for the password.\nConnect at reception, in the lobby, in the conference corridor, in Silmu 1 and in Rantapaju. Ask reception how to connect in other buildings.',
+      )
+    : t('Kisakallio Guest · Et tarvitse salasanaa.', 'Kisakallio Guest · No password needed.')
+
+function upgradeWifi(guide, pajulahti) {
+  const page = guide.pages.find((p) => p.id === 'wifi')
+  const previous = pajulahti
+    ? t(
+        'Vastaanotossa, aulassa, kokouskäytävällä, Silmu 1:ssä ja Rantapajussa vierasverkko on VierasKolmeKampusta. Pyydä ajantasainen salasana ja muiden rakennusten yhteysohjeet vastaanotosta.',
+        'In reception, the lobby, conference corridor, Silmu 1 and Rantapaju, connect to VierasKolmeKampusta. Ask reception for the current password and instructions for other buildings.',
+      )
+    : t(
+        'Valitse laitteesi Wi-Fi-asetuksista Kisakallio Guest. Et tarvitse salasanaa.',
+        'Select Kisakallio Guest in your Wi-Fi settings. No password is needed.',
+      )
+  if (page?.body.fi === previous.fi && page.body.en === previous.en) page.body = wifiInstructions(pajulahti)
+}
+
+// Only retire the original website shortcut when the same campus link
+// is available in Contact and can be shown in Services.
+function upgradeNavigation(guide) {
+  if (guide.menu?.map((row) => row.id).join(',') !== 'arrival,help,club,website') return
+  const [arrival, help, club, website] = guide.menu
+  const campus = guide.name?.fi?.toLowerCase()
+  if (
+    !['pajulahti', 'kisakallio'].includes(campus) ||
+    arrival.target !== 'page:arrival' ||
+    help.target !== 'page:help' ||
+    club.target !== 'topic:club' ||
+    website.hidden ||
+    website.target !== site + '/kampukset/' + campus ||
+    website.icon !== 'Globe' ||
+    website.title.fi !== 'Verkkosivu' ||
+    website.title.en !== 'Website'
+  )
+    return
+  const section = (page, id) =>
+    guide.pages.find((p) => p.id === page && !p.hidden)?.sections.find((s) => s.id === id && !s.hidden)
+  const directory = section('services', 'all')
+  const web = section('help', 'guide')?.items.find((i) => i.target === website.target && !i.hidden)
+  if (!web || directory?.layout !== 'directory') return
+  const existing = directory.items.find((i) => i.target === web.target)
+  if (existing?.hidden || (!existing && directory.items.some((i) => i.id === web.id))) return
+  if (!existing) directory.items.push(structuredClone(web))
+  if (help.title.fi === 'Ota yhteyttä' && help.title.en === 'Contact') help.title = contactTitle()
+  if (arrival.icon === 'MapPin') arrival.icon = 'Navigation'
+  guide.menu = [homeTab(), arrival, help, club]
+}
+
+// Refresh individual starter translations on read. Leave staff wording, dates,
+// links and custom schedules alone, including deliberately empty schedules.
+function upgradeGuestCopy(guide, home, defaults, pajulahti) {
+  const card = (section, id) => section?.items.find((i) => i.id === id)
+  const section = (id) => home?.sections.find((s) => s.id === id)
+  const update = (current, old, next) => {
+    if (current?.en === old && current.fi === next.fi) current.en = next.en
+  }
+  const activity = section('activities')
+  const directory = guide.pages
+    .find((p) => p.id === 'services')
+    ?.sections.find((s) => s.layout === 'directory')
+  for (const title of [activity?.title, card(directory, 'activities')?.title])
+    update(title, 'Activities and extra services', defaults.title)
+  const gym = card(activity, 'gym')
+  const hire = card(activity, 'hire')
+  const newGym = card(defaults, 'gym')
+  const newHire = card(defaults, 'hire')
+  if (pajulahti) {
+    update(
+      card(section('rooms'), 'extras')?.cta,
+      'Price list (PDF, FI)',
+      t('Hinnasto (PDF)', 'Price list (PDF)'),
+    )
+    update(
+      card(section('stay'), 'wifi')?.body,
+      'Guest network details',
+      t('Verkko ja yhteysohjeet', 'How to connect'),
+    )
+    update(
+      card(section('rooms'), 'extras')?.title,
+      'Extras for your stay',
+      t('Majoituksen lisäpalvelut', 'Additional services'),
+    )
+    update(
+      gym?.body,
+      'Overnight guests can use the Combat Arena gym free with a room key from 07:00 to 21:00. The main building gym requires a separate ticket.',
+      newGym.body,
+    )
+    if (gym?.body?.en === newGym.body.en) update(gym.cta, 'Main gym ticket', newGym.cta)
+    update(
+      hire?.body,
+      'Ask at reception about bikes, rackets and other equipment, or book online.',
+      newHire.body,
+    )
+    update(hire?.cta, 'Visit the shop', newHire.cta)
+  } else {
+    update(card(section('tips'), 'rules')?.cta, 'Read rules (FI)', t('Lue säännöt', 'Read rules'))
+    update(
+      gym?.body,
+      'Overnight guests can train free from 07:00 to 21:00, subject to group bookings. Ask reception about availability.',
+      newGym.body,
+    )
+    if (gym?.times?.length === 1) update(gym.times[0], '07:00–21:00 · check group bookings', newGym.times[0])
+    update(hire?.title, 'Equipment and courts', newHire.title)
+    update(hire?.body, 'Hire a bike, book a padel court or rent paddling equipment.', newHire.body)
+    update(hire?.cta, 'View options', newHire.cta)
+  }
+}
+
+const previousEventCopy = {
+  volleyball: '28–30 Dec 2026 · Grades 3–6',
+  swimming: '9–10 Jan 2027 · Adults',
+  aqua: '18–22 Jan 2027 · Pajulahti',
+  winter: '20–28 Feb 2027 · School holidays',
+  camp: '22–24 Feb 2027 · Winter break camp',
+  conference: '17–19 Mar 2027 · Kisakallio',
+}
+
+// Upgrade starter content on read, without rewriting stored drafts or history.
 export function upgradeGuestbook(guide) {
   upgradeArrivalDirections(guide)
   // Only backfill unchanged starter cards. An empty schedule or start date is an intentional edit.
   const campus = guide.name?.fi
   if (['Pajulahti', 'Kisakallio'].includes(campus)) {
+    upgradeWifi(guide, campus === 'Pajulahti')
     const home = guide.pages?.find((page) => page.id === 'home')
+    const tab = guide.menu?.find((i) => i.id === 'arrival' && i.target === 'page:arrival')
+    if (tab?.title.fi === 'Osoite' && tab.title.en === 'Address') tab.title = arrivalTitle()
+    const tile = guide.pages
+      ?.find((page) => page.id === 'services')
+      ?.sections.find((s) => s.layout === 'directory')
+      ?.items.find((i) => i.id === 'arrive' && i.target === 'page:arrival')
+    if (tile?.title.fi === 'Saapuminen' && tile.title.en === 'Getting here') tile.title = parkingTitle()
+    const arrival = guide.pages?.find((page) => page.id === 'arrival')
+    for (const section of [
+      home?.sections.find((s) => s.id === 'tips'),
+      arrival?.sections.find((s) => s.id === 'arrive'),
+    ]) {
+      const row = section?.items.find((i) => i.id === 'parking')
+      if (
+        row?.body?.fi ===
+          'Kampuksella pysäköinti on maksutonta. Seuraa P-opasteita ja tarkista paikkakohtaiset rajoitukset.' &&
+        row.body.en === 'Parking on campus is free. Follow the P signs and check local restrictions.'
+      )
+        row.body = parkingInfo(campus === 'Pajulahti')
+    }
     for (const factory of [activities, events]) {
       const defaults = factory(campus === 'Pajulahti')
+      if (factory === activities) upgradeGuestCopy(guide, home, defaults, campus === 'Pajulahti')
       const section = home?.sections.find((s) => s.id === defaults.id)
       for (const row of section?.items || []) {
         const starter = defaults.items.find((i) => i.id === row.id)
         if (
           !starter ||
           row.body?.fi !== starter.body.fi ||
-          row.body?.en !== starter.body.en ||
           row.title?.fi !== starter.title.fi ||
           row.title?.en !== starter.title.en
         )
           continue
+        if (
+          factory === events &&
+          row.target === starter.target &&
+          (row.eventStart === undefined || row.eventStart === starter.eventStart) &&
+          row.until === starter.until &&
+          row.body.en === previousEventCopy[row.id]
+        )
+          row.body.en = starter.body.en
+        if (row.body.en !== starter.body.en) continue
         if (starter.times && !row.times && !row.exceptions) {
           row.times = starter.times
           if (starter.exceptions) row.exceptions = starter.exceptions
@@ -526,7 +701,13 @@ export function upgradeGuestbook(guide) {
       }
     }
   }
-  if (guide.menu?.map((row) => row.id).join(',') !== 'arrival,weather,help,website') return guide
+  upgradeWeatherTab(guide)
+  upgradeNavigation(guide)
+  return guide
+}
+
+function upgradeWeatherTab(guide) {
+  if (guide.menu?.map((row) => row.id).join(',') !== 'arrival,weather,help,website') return
   const [arrival, weather, help, website] = guide.menu
   if (
     weather.hidden ||
@@ -538,12 +719,11 @@ export function upgradeGuestbook(guide) {
       'https://www.ilmatieteenlaitos.fi/saa/lohja',
     ].includes(weather.target)
   )
-    return guide
+    return
   const sections = guide.pages.find((p) => p.id === 'home')?.sections
-  if (!sections?.some((s) => s.id === 'club')) return guide
+  if (!sections?.some((s) => s.id === 'club')) return
   if (website.title.fi === 'Verkkosivut') website.title.fi = 'Verkkosivu'
   guide.menu = [arrival, help, membershipTab(), website]
-  return guide
 }
 
 // Apply the new default to older saved guides in memory. Keep staff labels,
@@ -667,7 +847,7 @@ export function guestbook(guide, id) {
       item(
         'wifi',
         t('Wi-Fi'),
-        p ? t('Verkko ja yhteysohjeet', 'Guest network details') : t('Kisakallio Guest'),
+        p ? t('Verkko ja yhteysohjeet', 'How to connect') : t('Kisakallio Guest'),
         'Wifi',
         '',
         'page:wifi',
@@ -679,15 +859,7 @@ export function guestbook(guide, id) {
     { photo: p ? '45' : '35' },
   )
   const wifi = find('wifi')
-  wifi.body = p
-    ? t(
-        'Vastaanotossa, aulassa, kokouskäytävällä, Silmu 1:ssä ja Rantapajussa vierasverkko on VierasKolmeKampusta. Pyydä ajantasainen salasana ja muiden rakennusten yhteysohjeet vastaanotosta.',
-        'In reception, the lobby, conference corridor, Silmu 1 and Rantapaju, connect to VierasKolmeKampusta. Ask reception for the current password and instructions for other buildings.',
-      )
-    : t(
-        'Valitse laitteesi Wi-Fi-asetuksista Kisakallio Guest. Et tarvitse salasanaa.',
-        'Select Kisakallio Guest in your Wi-Fi settings. No password is needed.',
-      )
+  wifi.body = wifiInstructions(p)
   const tips = deck('tips', t('Hyvä tietää', 'Good to know'), [
     ...(p
       ? [
@@ -722,10 +894,7 @@ export function guestbook(guide, id) {
     item(
       'parking',
       t('Maksuton pysäköinti', 'Free parking'),
-      t(
-        'Kampuksella pysäköinti on maksutonta. Seuraa P-opasteita ja tarkista paikkakohtaiset rajoitukset.',
-        'Parking on campus is free. Follow the P signs and check local restrictions.',
-      ),
+      parkingInfo(p),
       'ParkingCircle',
       p ? 22 : 21,
       'place:parking',
@@ -788,7 +957,7 @@ export function guestbook(guide, id) {
             'BookOpen',
             '',
             site + '/kisakallion-kampuksen-jarjestyssaannot',
-            t('Lue säännöt', 'Read rules (FI)'),
+            t('Lue säännöt', 'Read rules'),
           ),
         ]),
   ])
@@ -875,13 +1044,18 @@ export function guestbook(guide, id) {
   const services = find('services')
   const cards = services.sections[0].items
   services.sections[0].items = [
-    ...cards,
+    ...cards.map((card) => (card.id === 'arrive' ? { ...card, title: parkingTitle() } : card)),
     ...home.sections
       .filter((s) => ['carousel', 'features'].includes(s.layout))
       .map((s) =>
         item(s.id, s.title, t(), s.items[0].icon, s.items.find((i) => i.photo)?.photo || '', 'topic:' + s.id),
       ),
     item('map', t('Aluekartta', 'Campus map'), t(), 'Map', guide.hero, 'page:map'),
+    structuredClone(
+      find('help')
+        .sections.find((s) => s.id === 'guide')
+        .items.find((i) => i.id === 'web'),
+    ),
   ]
   home.sections.push(
     deck(
@@ -943,10 +1117,10 @@ export function guestbook(guide, id) {
     ),
   )
   guide.menu = [
-    nav('arrival', t('Osoite', 'Address'), 'MapPin', 'page:arrival'),
-    nav('help', t('Ota yhteyttä', 'Contact'), 'Phone', 'page:help'),
+    homeTab(),
+    nav('arrival', arrivalTitle(), 'Navigation', 'page:arrival'),
+    nav('help', contactTitle(), 'Phone', 'page:help'),
     membershipTab(),
-    nav('website', t('Verkkosivu', 'Website'), 'Globe', site + '/kampukset/' + id),
   ]
   return guide
 }

@@ -14,40 +14,69 @@ import {
   Lang,
   Photo,
   Action,
+  guestLink,
   request,
   useGuide,
   guestDesign,
   guestLanguage,
   standardLogo,
+  assetBase,
 } from './common'
 import { Guestbook, Stay, Stories, Dining } from './Guestbook'
+import Programme from './Programme'
+import { HoursRow, OpeningHours } from './Hours'
 import { guestDate } from './guestDay'
 import { searchGuide } from './guideSearch'
 import { readPosition, positionGuide } from './readingPosition'
 import './visitor.css'
 import './hybrid.css'
-const demo = import.meta.env.MODE === 'demo'
+import './glass.css'
+const phone = import.meta.env.MODE === 'phone'
+const demo = import.meta.env.MODE === 'demo' || phone
 const hybrid = guestDesign === 'hybrid'
 const OmaKlubi = demo && lazy(() => import('./OmaKlubi'))
-const Admin = !demo && lazy(() => import('./Admin'))
+const Admin = phone ? lazy(() => import('./PhoneAdmin')) : !demo && lazy(() => import('./Admin'))
+const Survey = (!demo || phone) && lazy(() => import('./Survey'))
 const CampusMap = !demo && lazy(() => import('./Map'))
 const preview = !demo && location.pathname.startsWith('/preview')
+const Home = (demo && !phone) || preview ? Guestbook : Programme
 const base = demo ? import.meta.env.BASE_URL.slice(0, -1) : preview ? '/preview' : ''
+const appPath = location.pathname.slice(phone ? base.length : 0).replace(/\/$/, '')
 const campuses = ['pajulahti', 'kisakallio']
-const campusPath = (id, lang, suffix = '') => base + '/' + id + suffix + (demo ? '/?lang=' + lang : '')
+const styles = { glass: 'Glass', classic: 'Classic' }
+// Staff previews shouldn't read or change the visitor's preferences.
+function readPreference(key) {
+  if (preview) return null
+  try {
+    return localStorage.getItem('guide.' + key)
+  } catch {
+    return null
+  }
+}
+function savePreference(key, value) {
+  if (preview) return
+  try {
+    localStorage.setItem('guide.' + key, value)
+  } catch {
+    // Keep the guide usable in browsers that block or limit storage.
+  }
+}
 const getLang = () =>
-  guestLanguage(
-    new URLSearchParams(location.search).get('lang') || (!preview && localStorage.getItem('guide.language')),
-  )
+  guestLanguage(new URLSearchParams(location.search).get('lang') || readPreference('language'))
 function current() {
   const path = location.pathname.slice(base.length).replace(/\/index\.html$/, '/')
   const [id, page = 'home', poi] = path.split('/').filter(Boolean)
+  const params = new URLSearchParams(location.search)
+  const requested = params.get('ui')
+  const ui = Object.hasOwn(styles, requested) ? requested : null
   return {
     id,
     page,
     poi,
     topic: location.hash.slice(1),
-    category: new URLSearchParams(location.search).get('category'),
+    category: params.get('category'),
+    ui,
+    style: ui || (readPreference('style') === 'classic' ? 'classic' : 'glass'),
   }
 }
 function Topography() {
@@ -86,14 +115,145 @@ function Brand() {
     />
   )
 }
-function Selector({ data, choose, back }) {
-  const { t, u, lang, setLang, design } = useGuide()
+function StyleBanner() {
+  const { t, style, changeStyle, bannerHidden, dismissStyleBanner } = useGuide()
+  if (bannerHidden) return null
   return (
-    <div className="selector" data-design={design} data-glass={design !== 'paper' || undefined}>
+    <div className="style-banner" role="group" aria-labelledby="style-label">
+      <span id="style-label">
+        <Icon name="Palette" size={18} />
+        {t({ fi: 'Ulkoasu', en: 'Style', sv: 'Utseende' })}
+      </span>
+      {Object.entries(styles).map(([value, name]) => (
+        <button key={value} type="button" aria-pressed={style === value} onClick={() => changeStyle(value)}>
+          <Icon name="Check" size={16} strokeWidth={2.25} />
+          {name}
+        </button>
+      ))}
+      <button
+        className="style-dismiss"
+        type="button"
+        aria-label={t({
+          fi: 'Piilota ulkoasun valinta',
+          en: 'Hide style selector',
+          sv: 'Dölj utseendeväljaren',
+        })}
+        onClick={dismissStyleBanner}
+      >
+        <Icon name="X" size={20} />
+      </button>
+    </div>
+  )
+}
+function StylePicker({ footer = false }) {
+  const { t, bannerHidden, style, changeStyle } = useGuide()
+  const [open, setOpen] = useState(false)
+  const trigger = useRef(null)
+  const menu = useRef(null)
+  const menuId = React.useId()
+  const label = footer
+    ? t({ fi: 'Vaihda ulkoasua', en: 'Change style', sv: 'Byt utseende' })
+    : t({ fi: 'Näytä ulkoasun valinta', en: 'Show style selector', sv: 'Visa utseendeväljaren' })
+
+  useLayoutEffect(() => {
+    if (!open) return
+    const picker = trigger.current.parentElement
+    menu.current.querySelector('[aria-checked="true"]').focus({ preventScroll: true })
+    const outside = (event) => {
+      if (!picker.contains(event.target)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', outside, true)
+    document.addEventListener('focusin', outside)
+    return () => {
+      document.removeEventListener('pointerdown', outside, true)
+      document.removeEventListener('focusin', outside)
+    }
+  }, [open])
+
+  function close() {
+    setOpen(false)
+    trigger.current.focus({ preventScroll: true })
+  }
+  function handleKey(event) {
+    const key = event.key
+    if (open && (key === 'Escape' || key === 'Tab')) {
+      if (key === 'Escape') event.preventDefault()
+      close()
+      return
+    }
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(key)) return
+    if (!open && (key === 'Home' || key === 'End')) return
+    event.preventDefault()
+    if (!open) return setOpen(true)
+    const options = Array.from(menu.current.children)
+    const index = options.indexOf(document.activeElement)
+    const next =
+      key === 'Home' ? 0 : key === 'End' ? options.length - 1 : index + (key === 'ArrowDown' ? 1 : -1)
+    options[(next + options.length) % options.length].focus({ preventScroll: true })
+  }
+  if (!bannerHidden) return null
+  return (
+    <div className={footer ? 'style-picker footer-picker' : 'style-picker'} onKeyDown={handleKey}>
+      <button
+        ref={trigger}
+        type="button"
+        className={footer ? 'style-restore' : 'style-palette'}
+        aria-label={label}
+        title={footer ? undefined : label}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
+        onClick={() => setOpen(!open)}
+      >
+        <Icon name="Palette" size={footer ? 18 : 20} />
+        {footer && label}
+      </button>
+      {open && (
+        <div ref={menu} className="style-menu" id={menuId} role="menu" aria-label={label}>
+          {Object.entries(styles).map(([value, name]) => (
+            <button
+              key={value}
+              type="button"
+              role="menuitemradio"
+              aria-checked={style === value}
+              tabIndex={-1}
+              onClick={() => {
+                close()
+                changeStyle(value)
+              }}
+            >
+              {name}
+              {style === value && <Icon name="Check" size={18} strokeWidth={2.25} />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+function LanguageTools() {
+  const { u, lang, setLang } = useGuide()
+  return (
+    <>
+      <StylePicker />
+      <Lang {...{ lang, setLang }} label={u('language')} />
+    </>
+  )
+}
+function Selector({ data, choose, back }) {
+  const { t, u, design, style, campusPath } = useGuide()
+  return (
+    <div
+      className="selector"
+      data-design={design}
+      data-glass={design !== 'paper' || undefined}
+      data-style={style}
+    >
       <Topography />
+      <StyleBanner />
       <header className="select-top">
         <Brand />
-        <Lang {...{ lang, setLang }} label={u('language')} />
+        <LanguageTools />
       </header>
       <main id="main" className="choose">
         <div className="intro">
@@ -107,7 +267,7 @@ function Selector({ data, choose, back }) {
             return (
               <a
                 key={id}
-                href={campusPath(id, lang)}
+                href={campusPath(id)}
                 onClick={(e) => {
                   e.preventDefault()
                   choose(id)
@@ -137,13 +297,15 @@ function Selector({ data, choose, back }) {
             {u('back')}
           </button>
         )}
+        <StylePicker footer />
       </main>
     </div>
   )
 }
 function Header() {
-  const { t, u, lang, setLang, c, go, scroller } = useGuide()
+  const { t, u, c, go, scroller } = useGuide()
   const directory = c.pages.find((p) => p.id === 'services')
+  const home = c.menu.find((i) => i.target === 'page:home')
   const [scrolled, setScrolled] = useState(false)
   useEffect(() => {
     const surface = hybrid ? scroller.current : window
@@ -155,7 +317,11 @@ function Header() {
   return (
     <header className={'guest-head' + (scrolled ? ' scrolled' : '')}>
       <div className="wrap guest-tools">
-        <button className="logo" onClick={() => go('page:home')}>
+        <button
+          className="logo"
+          aria-label={home ? t(home.title) + ' · ' + t(c.name) : undefined}
+          onClick={() => go('page:home')}
+        >
           <Brand />
         </button>
         {directory && (
@@ -163,12 +329,12 @@ function Header() {
             target="page:services"
             focusSearch
             className="contents-link"
-            aria-label={u('guideMenu') || t(directory.title)}
+            aria-label={u('guideSearch') || u('guideMenu') || t(directory.title)}
           >
             <Icon name="Search" size={24} />
           </Action>
         )}
-        <Lang {...{ lang, setLang }} label={u('language')} />
+        <LanguageTools />
       </div>
     </header>
   )
@@ -244,14 +410,16 @@ function SearchResults({ query, search, list }) {
           {list.map((i) => {
             const img = photo(i.photo)
             const detail = i.answer || t(i.body)
+            const { link, badge } = guestLink(i.target, lang)
             return (
-              <Action key={i.id} target={i.target} className="guide-result" data-result={i.id}>
+              <Action key={i.id} {...link} className="guide-result" data-result={i.id}>
                 {img ? <Photo image={img} alt="" /> : <Icon name={i.icon || 'Info'} size={23} />}
                 <span>
                   <strong>{t(i.title)}</strong>
-                  {detail && <small>{detail}</small>}
+                  {badge}
+                  {detail && <small>{i.hours ? <HoursRow {...i.hours} /> : detail}</small>}
                 </span>
-                <Icon name="ChevronRight" size={18} />
+                <Icon name={i.target?.startsWith('http') ? 'ArrowUpRight' : 'ChevronRight'} size={18} />
               </Action>
             )
           })}
@@ -276,6 +444,7 @@ function Section({ s, selectedCard }) {
   const term = query.trim()
   const list = isDir ? searchGuide(c, s, term, date, t) : s.items
   const hybridSearch = isDir && hybrid
+  const receptionHours = s.id === 'reception' && t(s.title) && t(s.body)
   if (!demo && s.layout === 'map')
     return (
       <Suspense fallback={<Loading />}>
@@ -286,10 +455,14 @@ function Section({ s, selectedCard }) {
     <section id={'section-' + s.id} className={'block ' + s.layout}>
       {t(s.title) && (
         <div className="section-title">
-          <h2>{t(s.title)}</h2>
+          {receptionHours ? (
+            <OpeningHours heading="h2" title={t(s.title)} value={t(s.body)} />
+          ) : (
+            <h2>{t(s.title)}</h2>
+          )}
         </div>
       )}
-      {t(s.body) && <p>{t(s.body)}</p>}
+      {!receptionHours && t(s.body) && <p>{t(s.body)}</p>}
       {isDir && (
         <label className="search">
           <Icon name="Search" />
@@ -311,13 +484,15 @@ function Section({ s, selectedCard }) {
           {list.map((i) => {
             const img = photo(i.photo)
             const tile = ['photos', 'directory'].includes(s.layout)
+            const { link, badge } = guestLink(i.target, lang)
             return (
-              <Action key={i.id} className="tile" target={i.target} data-result={isDir ? i.id : undefined}>
+              <Action key={i.id} className="tile" {...link} data-result={isDir ? i.id : undefined}>
                 {img && <Photo image={img} alt={isDir ? '' : t(img.title)} />}
                 <span className="tile-name">
                   <Icon name={i.icon} size={s.layout === 'quick' ? 24 : 21} />
                   <span>
                     <strong>{t(i.title)}</strong>
+                    {badge}
                     {t(i.body) && <small>{t(i.body)}</small>}
                   </span>
                 </span>
@@ -341,7 +516,8 @@ function Guest() {
   const [route, setRoute] = useState(current),
     [lang, setLang] = useState(getLang),
     [switching, switchCampus] = useState(false)
-  const { id, page, poi, category, topic } = route
+  const { id, page, poi, category, topic, ui, style } = route
+  const [bannerHidden, setBannerHidden] = useState(() => readPreference('styleBannerDismissed') === 'true')
   const [now, setNow] = useState(() => new Date())
   const date = guestDate(now)
   useEffect(() => {
@@ -375,25 +551,34 @@ function Guest() {
     if (history.state?.parent === id) history.back()
     else go('page:home', { replace: true })
   }
+  // Carry explicit style links through navigation. Plain links use the saved preference.
+  function campusPath(campus, suffix = '') {
+    const path = base + '/' + campus + suffix + (demo ? '/?lang=' + lang : '')
+    if (!ui) return path
+    return path + (path.includes('?') ? '&' : '?') + 'ui=' + ui
+  }
   function href(target) {
     const [kind, key] = target.split(':')
-    if (kind === 'topic') return campusPath(id, lang) + '#' + key
-    if (!demo && kind === 'place') return campusPath(id, lang, '/map/' + key)
-    if (!demo && kind === 'category') return campusPath(id, lang, '/map?category=' + key)
-    return campusPath(id, lang, key === 'home' ? '' : '/' + key)
+    if (kind === 'topic') return campusPath(id) + '#' + key
+    if (!demo && kind === 'place') return campusPath(id, '/map/' + key)
+    if (!demo && kind === 'category') return campusPath(id, '/map?category=' + key)
+    return campusPath(id, key === 'home' ? '' : '/' + key)
   }
-  const go = (target, options) => navigate(href(target), options)
+  // Repeated taps on the active tab take the guest to the top without
+  // stacking duplicate destinations ahead of the previous screen.
+  const go = (target, options) =>
+    navigate(href(target), { replace: !topic && target === 'page:' + page, ...options })
   useEffect(() => {
     const guide = demo
-      ? fetch(import.meta.env.BASE_URL + 'guide.json', { cache: 'no-cache' }).then((response) => {
+      ? fetch(assetBase + 'guide.json', { cache: 'no-cache' }).then((response) => {
           if (!response.ok) throw new Error('Unable to load demo content')
           return response.json()
         })
       : request('guide' + (preview ? '?preview=1' : ''))
     guide.then(setData).catch(() => setError(true))
-    const last = !preview && localStorage.getItem('guide.campus')
+    const last = readPreference('campus')
     if (!demo && location.pathname === '/' && campuses.includes(last))
-      navigate(campusPath(last, lang), { replace: true })
+      navigate(campusPath(last), { replace: true })
     const previousRestoration = history.scrollRestoration
     history.scrollRestoration = 'manual'
     const pop = () => {
@@ -412,7 +597,7 @@ function Guest() {
     document.documentElement.lang = lang
     document.querySelector('meta[name="theme-color"]').content =
       guestDesign === 'paper' ? '#ffffff' : '#102e4c'
-    if (!preview) localStorage.setItem('guide.language', lang)
+    savePreference('language', lang)
     if (demo || location.search.includes('lang=')) {
       const url = new URL(location.href)
       url.searchParams.set('lang', lang)
@@ -420,20 +605,46 @@ function Guest() {
     }
   }, [lang])
   useEffect(() => {
-    if (!preview && campuses.includes(id)) localStorage.setItem('guide.campus', id)
+    if (campuses.includes(id)) savePreference('campus', id)
   }, [id])
   function changeLanguage(next) {
     if (next === lang) return
-    pending.current = { saved: readPosition(), translating: true }
+    pending.current = { saved: readPosition(), keepFocus: true }
     setLang(next)
   }
+  function changeStyle(next) {
+    // Only a deliberate selection changes the preference, never opening a shared URL.
+    savePreference('style', next)
+    if (next === style) return
+    const url = new URL(location.href)
+    url.searchParams.set('ui', next)
+    history.replaceState(history.state, '', url)
+    // Keep the current offset even on deep links. At the end, keep the footer in view.
+    const { scrollTop, scrollHeight, clientHeight } = scroller.current || document.scrollingElement
+    pending.current = {
+      styleScroll: scrollTop,
+      atBottom: scrollTop > 0 && scrollHeight - clientHeight - scrollTop <= 1,
+    }
+    setRoute(current())
+  }
+  function dismissStyleBanner() {
+    savePreference('styleBannerDismissed', 'true')
+    setBannerHidden(true)
+    requestAnimationFrame(() => document.querySelector('.style-palette')?.focus({ preventScroll: true }))
+  }
   useLayoutEffect(() => {
+    if (pending.current.styleScroll !== undefined) {
+      const surface = scroller.current || document.scrollingElement
+      surface.scrollTop = pending.current.atBottom ? surface.scrollHeight : pending.current.styleScroll
+      pending.current = {}
+      return
+    }
     if (!data || !c || switching) return
-    const { saved, translating, focusSearch } = pending.current
+    const { saved, keepFocus, focusSearch } = pending.current
     pending.current = {}
     const surface = hybrid ? scroller.current : window
     const cancel = positionGuide(surface, saved, topic)
-    if (!translating) {
+    if (!keepFocus) {
       const result =
         saved?.result &&
         Array.from(document.querySelectorAll('[data-result]')).find(
@@ -486,6 +697,11 @@ function Guest() {
     date,
     now,
     design: guestDesign,
+    style,
+    changeStyle,
+    bannerHidden,
+    dismissStyleBanner,
+    campusPath,
     poi,
     category,
     openSelector: () => switchCampus(true),
@@ -493,6 +709,8 @@ function Guest() {
   }
   const home = page === 'home',
     isMap = page === 'map'
+  const activeTopic = home && c?.menu.find((i) => i.target === 'topic:' + topic.split('/')[0])
+  const activeTab = activeTopic || c?.menu.find((i) => i.target === 'page:' + page)
   return (
     <Guide.Provider value={context}>
       <a className="skip" href="#main">
@@ -503,23 +721,29 @@ function Guest() {
           data={data}
           choose={(next) => {
             if (next === id) switchCampus(false)
-            else navigate(campusPath(next, lang, club ? '/oma-klubi' : ''))
+            else navigate(campusPath(next, club ? '/oma-klubi' : ''))
           }}
           back={switching ? () => switchCampus(false) : null}
         />
       ) : (
         <div
           data-design={context.design}
+          data-style={style}
           data-campus={id}
           data-page={page}
           data-glass={context.design !== 'paper' || undefined}
           className={'guide ' + (isMap ? 'map-page' : home ? 'home-page' : 'sub-page')}
         >
+          {style === 'glass' && <Topography />}
           <div className="guest-content" ref={scroller}>
-            <Header />
+            {home && <StyleBanner />}
+            <Header key={'header-' + id + '-' + page} />
             <main id="main" tabIndex="-1" key={id + page}>
               {home && item ? (
-                <Guestbook page={item} Section={Section} topic={topic} />
+                <>
+                  <Home page={item} Section={Section} topic={topic} />
+                  <StylePicker footer />
+                </>
               ) : (
                 <>
                   <PageHeading item={item} />
@@ -547,13 +771,7 @@ function Guest() {
                   key={i.id}
                   className="tab"
                   target={i.target}
-                  aria-current={
-                    i.target === 'page:' + page
-                      ? 'page'
-                      : home && i.target === 'topic:' + topic.split('/')[0]
-                        ? 'location'
-                        : undefined
-                  }
+                  aria-current={i === activeTab ? (activeTopic ? 'location' : 'page') : undefined}
                 >
                   <Icon name={i.icon} size={23} />
                   {t(i.title)}
@@ -574,7 +792,11 @@ function Loading() {
   )
 }
 createRoot(document.getElementById('root')).render(
-  !demo && location.pathname.startsWith('/admin') ? (
+  Survey && appPath === '/survey' ? (
+    <Suspense fallback={<Loading />}>
+      <Survey />
+    </Suspense>
+  ) : Admin && appPath.startsWith('/admin') ? (
     <Suspense fallback={<Loading />}>
       <Admin />
     </Suspense>

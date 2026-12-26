@@ -1,0 +1,1108 @@
+/* Use one local variable face for UI text, retaining Barlow for display type. */
+@font-face {
+  font-family: Inter;
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2');
+}
+
+.style-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font:
+    500 14px/1.3 Inter,
+    system-ui,
+    sans-serif;
+  padding: var(--top) 8px 0;
+  background: #051d31;
+  color: white;
+  box-shadow: inset 0 -1px #ffffff30;
+}
+/* The sticky header already reserves the top safe area when it reaches the edge. */
+.guide .style-banner {
+  position: relative;
+  z-index: 7;
+  margin-bottom: calc(-1 * var(--top));
+}
+.style-banner > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: clamp(6px, 3vw, 24px);
+}
+.style-banner button {
+  min-height: 44px;
+  padding-inline: clamp(8px, 3vw, 20px);
+  gap: 6px;
+  font-weight: 550;
+  scroll-margin-block: 0;
+}
+.style-banner svg {
+  color: #9deafa;
+}
+.style-banner button[aria-pressed='true'] {
+  background: #14405a;
+  box-shadow: inset 0 -3px #9deafa;
+}
+.style-banner button[aria-pressed='false'] svg {
+  display: none;
+}
+.style-banner button[aria-pressed='false'] {
+  padding-inline: calc(clamp(8px, 3vw, 20px) + 11px);
+}
+.style-banner .style-dismiss {
+  width: 44px;
+  padding: 0;
+  flex: none;
+}
+.style-dismiss svg {
+  color: white;
+}
+@media (max-width: 359px) {
+  .style-banner > span svg {
+    display: none;
+  }
+}
+.style-picker {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  flex: none;
+}
+.footer-picker {
+  width: fit-content;
+  margin: 20px auto 0;
+}
+.style-restore {
+  display: flex;
+  min-height: 44px;
+  padding: 0 16px;
+  color: var(--deep);
+  font:
+    550 15px/1.4 Inter,
+    system-ui,
+    sans-serif;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  border-radius: 12px;
+}
+.selector .style-restore {
+  color: white;
+}
+.style-palette {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+.select-top:has(.style-palette) {
+  gap: clamp(4px, 1.5vw, 10px);
+}
+.select-top:has(.style-palette) img {
+  min-width: 0;
+}
+.select-top .style-picker {
+  margin-left: auto;
+}
+@media (max-width: 374px) {
+  /* Show just the white symbol from the standard wordmark on the smallest phones. */
+  .guest-tools:has(.style-palette) .logo {
+    flex-basis: 44px;
+  }
+  .guest-tools:has(.style-palette) .wordmark {
+    width: 26px;
+    height: 52px;
+    object-fit: cover;
+    object-position: left center;
+  }
+}
+.style-palette:hover,
+.style-palette[aria-expanded='true'] {
+  border-color: white;
+}
+.style-menu {
+  position: absolute;
+  z-index: 8;
+  top: calc(100% + 6px);
+  width: 152px;
+  padding: 5px;
+  color: white;
+  background: linear-gradient(135deg, #0b4058fa, #061f39fc);
+  border: 1px solid #ffffff73;
+  border-radius: 16px;
+  box-shadow:
+    inset 0 1px 2px #ffffff30,
+    0 6px 20px #021b354d;
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
+  font:
+    550 15px/1.3 Inter,
+    system-ui,
+    sans-serif;
+}
+.footer-picker .style-menu {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+.style-menu button {
+  width: 100%;
+  min-height: 44px;
+  padding-inline: 12px;
+  border-radius: 10px;
+  justify-content: space-between;
+  font: inherit;
+}
+.style-menu button[aria-checked='true'] {
+  background: #89e8ff24;
+}
+.style-menu button svg {
+  color: #a4efff;
+}
+.style-menu button:hover {
+  box-shadow: inset 0 0 0 1px #a4efff99;
+}
+.style-menu button:focus-visible {
+  outline: 2px solid #a4efff;
+  outline-offset: -2px;
+}
+.style-banner .style-dismiss:hover {
+  background: #14405a;
+}
+.style-restore:focus-visible,
+.style-palette:focus-visible,
+.style-banner button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -4px;
+}
+.selector:has(.style-banner) .select-top {
+  padding-top: clamp(12px, 3svh, 28px);
+}
+
+[data-design][data-style='glass'] {
+  --ui: Inter, system-ui, sans-serif;
+  --gutter: max(clamp(16px, 4vw, 40px), env(safe-area-inset-left), env(safe-area-inset-right));
+  --inset: clamp(16px, 4vw, 24px);
+  --gap: clamp(24px, 4vw, 32px);
+  --radius: 20px;
+  --ink: #061c36;
+  --tone: #132d45;
+  --accent: #00394d;
+  --deep: #052d42;
+  --blue: #123759;
+  --glass: linear-gradient(135deg, #093e56f5, #061f39f5 86%);
+  --edge: 1px solid #ffffff73;
+  --depth: inset 0 1px 2px #ffffff30, 0 4px 14px #0e324418;
+  --faint: #ffffff47;
+  --ice: #a4efff;
+  --surface: linear-gradient(130deg, #ffffffed, #eaf7fbd9);
+  font-family: var(--ui);
+  font-weight: 450;
+  line-height: 1.5;
+  -webkit-font-smoothing: auto;
+  font-synthesis: none;
+}
+[data-style='glass'] :is(p, .lead, .story p, .gym-access, .block p) {
+  font-size: 16px;
+  line-height: 1.5;
+  font-weight: 450;
+  text-wrap: pretty;
+}
+[data-style='glass']
+  :is(b, strong, .languages button, .campus-switch, .club-primary, .book-buttons a, .gym-access dt) {
+  font-weight: 600;
+}
+[data-style='glass'] :is(h1, h2, h3) {
+  letter-spacing: -0.01em;
+}
+[data-style='glass'] .languages button {
+  font-size: 14px;
+  letter-spacing: normal;
+}
+[data-style='glass'] .stay-card {
+  font-size: 15px;
+  font-weight: 500;
+}
+[data-style='glass'] .stay-times {
+  font-size: 14px;
+  line-height: 1.3;
+}
+[data-style='glass'] .stay-times strong {
+  font: 600 clamp(32px, 9.5vw, 44px)/1.1 var(--head);
+  letter-spacing: 0;
+}
+[data-style='glass'] .stay-rows > * {
+  min-height: 46px;
+  gap: 8px;
+  line-height: 1.35;
+}
+[data-style='glass'] .stay-rows > * > span {
+  font-weight: 500;
+  font-size: 14px;
+}
+.selector[data-style='glass'] {
+  background: radial-gradient(ellipse at 20% 5%, #0c485f, #092642 80%);
+}
+[data-style='glass'] .overline,
+[data-style='glass'] .stay-rows > * > span,
+[data-style='glass'] .pass-label,
+[data-style='glass'] .pass-info span {
+  color: white;
+}
+/* Shade the photograph behind the letters, keeping the type itself sharp. */
+[data-style='glass'] .welcome::after {
+  background:
+    linear-gradient(180deg, #00172ed9, #011b3340 46%, transparent 65%),
+    radial-gradient(ellipse at 10% 27%, #001831cc 15%, transparent 80%);
+}
+@media (min-width: 850px) {
+  [data-style='glass'] .welcome::after {
+    background:
+      linear-gradient(180deg, #00172ee0, transparent 42%),
+      radial-gradient(ellipse at 12% 78%, #00162bd9 18%, transparent 62%);
+  }
+}
+[data-style='glass'] .page-banner::after {
+  background: linear-gradient(180deg, #001631db, #031d3655 42%, #00162bd9 76%, #00162be8);
+}
+[data-style='glass'] :is(.welcome-copy, .page-banner h1, .stay-card) {
+  text-shadow: none;
+}
+[data-style='glass'] :is(.languages, .style-palette, .campus-switch, .stay-card) {
+  background: var(--glass);
+}
+[data-style='glass'] .stay-card > .photo {
+  opacity: 0.035;
+}
+[data-style='glass'] .search input::placeholder {
+  opacity: 1;
+}
+/* Keep the browser from scrolling the whole page when focusing a dock link. */
+.guide[data-style] {
+  position: relative;
+  overflow: clip;
+}
+.guide[data-style='glass'] {
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse at 0% 50%, #cde9ef, transparent 62%),
+    linear-gradient(130deg, #f8fcff 30%, #e1f1f8);
+}
+.guide[data-style='glass'] > .contours {
+  color: #0c748211;
+}
+.guide[data-style='glass'] .page-sheet {
+  background: transparent;
+  margin-top: 0;
+}
+.sub-page[data-style='glass'] .page-sheet {
+  padding-top: var(--inset);
+}
+[data-style='glass'].sub-page .page-banner .wrap {
+  padding-bottom: var(--inset);
+}
+.map-page[data-style='glass'] .page-banner .wrap {
+  padding-bottom: 10px;
+}
+.map-page[data-style='glass'] .page-banner::after {
+  background: linear-gradient(160deg, #041d3be0, #062442bf);
+}
+.map-page[data-style='glass'] :is(.pin > span, .poi-icon) {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.map-page[data-style='glass'] :is(.pin:not(.cluster) > span, .poi-icon, .legend b) {
+  box-shadow:
+    inset 0 0 0 20px #021b354d,
+    0 2px 6px #14295036;
+}
+.map-page[data-style='glass'] .filters button[aria-pressed='true'] {
+  background: var(--glass);
+  font-weight: 600;
+}
+.map-page[data-style='glass'] :is(.legend-btn, .legend, .map-controls, .view-mode, .directory-list) {
+  background: var(--surface);
+  box-shadow: var(--depth);
+  border: var(--edge);
+}
+.map-page[data-style='glass'] :is(.pin:focus-visible, .pin.chosen) span {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+@media (min-width: 560px) and (max-height: 540px) {
+  .map-page[data-style='glass'] .page-banner .wrap {
+    padding-bottom: 6px;
+  }
+}
+[data-style='glass'] .block {
+  margin-top: var(--gap);
+}
+[data-style='glass'] .block:first-child {
+  margin-top: 0;
+}
+[data-style='glass'] .section-title {
+  margin-bottom: 12px;
+}
+[data-style='glass'] :is(.tiles, .guide-results) {
+  gap: 12px;
+}
+.guide[data-style='glass'] .rows .tile {
+  padding: 14px var(--inset);
+}
+[data-style='glass'] :is(.tile-name, .guide-result strong, .club-row b, .story-list b) {
+  font-size: 16px;
+  line-height: 1.35;
+}
+[data-style='glass'] :is(.tile-name small, .guide-result small, .club-row span > span, .story-list small) {
+  font-size: 14px;
+  line-height: 1.45;
+  font-weight: 450;
+}
+[data-style='glass'] .shortcuts,
+[data-style='glass'] .dining-panel,
+[data-style='glass'] .story-list,
+[data-style='glass'] .tabs,
+[data-style='glass'] .campus-heading,
+[data-style='glass'] .glass-caption,
+[data-style='glass'] .guest-head.scrolled,
+[data-style='glass'] .directory .tile:has(.photo) .tile-name {
+  color: white;
+  background: var(--glass);
+  border: var(--edge);
+  box-shadow: var(--depth);
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
+}
+[data-style='glass'] .guest-head.scrolled {
+  border: none;
+  box-shadow:
+    inset 0 -1px #ffffff40,
+    0 2px 14px #01273c29;
+}
+[data-style='glass'] .tabs {
+  border-width: 1px 0 0;
+  background: linear-gradient(110deg, #10455d, #09263f);
+  box-shadow: 0 -3px 14px #01273c24;
+}
+[data-style='glass'] .tab {
+  color: white;
+  font-weight: 500;
+  font-size: 14px;
+  min-height: 56px;
+  gap: 4px;
+  background: transparent;
+}
+[data-style='glass'] .tab:active {
+  background: #051d31;
+  color: white;
+}
+[data-style='glass'] .tab[aria-current] {
+  background: #89e8ff1c;
+  color: white;
+  box-shadow:
+    inset 0 0 0 1px #92e8ff73,
+    inset 0 2px 5px #fff2;
+}
+[data-style='glass'] .shortcuts {
+  width: min(100% - var(--gutter) * 2, var(--page));
+  border-radius: var(--radius);
+  margin-top: -28px;
+  padding: 8px 0;
+  background: linear-gradient(116deg, #09445af5, #082e48f5 60%, #071f37f5);
+}
+[data-style='glass'] .shortcuts > a {
+  position: relative;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 550;
+  min-height: 56px;
+  gap: 6px;
+  padding: 2px;
+}
+@media (max-width: 430px) {
+  /* Let long translations use the space alongside the shorter labels. */
+  .guide[data-style='glass'] .tabs > div:has(> :nth-child(4):last-child) .tab {
+    flex: 1 0 auto;
+    padding-inline: 5px;
+  }
+  [data-style='glass'] .shortcuts > a {
+    flex-basis: auto;
+    padding-inline: 4px;
+  }
+}
+[data-style='glass'] .shortcuts > a + a::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 8%;
+  height: 84%;
+  border-left: 1px solid var(--faint);
+}
+.guide[data-style='glass'] .shortcuts > a > span:first-child {
+  color: var(--ice);
+  width: auto;
+  height: auto;
+  background: none;
+}
+[data-style='glass'] .shortcuts svg {
+  width: 25px;
+  height: 25px;
+}
+[data-style='glass'] .shortcuts a:focus-visible,
+[data-style='glass'] .tabs a:focus-visible,
+[data-style='glass'] .dining-panel :focus-visible,
+[data-style='glass'] .story :focus-visible,
+[data-style='glass'] .story-list :focus-visible {
+  outline-color: var(--ice);
+  outline-offset: -2px;
+}
+
+/* Use the accent tint for supporting icons only. */
+[data-style='glass']
+  :is(
+    .tab[aria-current],
+    .pass-label,
+    .story-link,
+    .activity-time,
+    .dining-actions,
+    .day-highlight,
+    .day-next,
+    .list-direction
+  )
+  svg {
+  color: var(--ice);
+}
+
+/* Today uses the same dividers and tabular time treatment as the stay panel. */
+[data-style='glass'] .book-grid {
+  row-gap: var(--gap);
+  margin-top: 16px;
+}
+[data-style='glass'] .layout-today .book-dining {
+  max-width: none;
+}
+[data-style='glass'] .dining-panel,
+[data-style='glass'] .story-list,
+[data-style='glass'] .story {
+  --ink: white;
+  --tone: white;
+  --accent: white;
+  --line: var(--faint);
+  --deep: white;
+}
+[data-style='glass'] .dining-panel {
+  position: relative;
+  padding: var(--inset) var(--inset) 4px;
+  border-radius: var(--radius);
+  background: linear-gradient(115deg, #09435af5, #072f4bf7 61%, #061e36f7);
+}
+[data-style='glass'] .dining-head {
+  align-items: center;
+  margin-bottom: 0;
+  padding-bottom: 12px;
+}
+[data-style='glass'] .dining-head > span {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 15px;
+  font-weight: 500;
+}
+[data-style='glass'] .meal-preview,
+[data-style='glass'] :is(.day-next, .day-highlight) {
+  padding: 12px 0;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--line);
+  box-shadow: none;
+  border-radius: 0;
+  margin: 0;
+}
+[data-style='glass'] .meal-preview .photo {
+  width: clamp(70px, 22vw, 112px);
+  border-radius: 12px;
+}
+[data-style='glass'] .meal-preview > strong {
+  font: 550 19px/1.25 var(--ui);
+  font-variant-numeric: tabular-nums;
+  padding: 0;
+}
+[data-style='glass'] .meal-caption {
+  padding: 0;
+  font-size: 14px;
+  font-weight: 450;
+  gap: 4px;
+}
+[data-style='glass'] .meal-caption b {
+  font: 600 21px/1.15 var(--head);
+  gap: 4px 12px;
+}
+/* Status is information, not a second button within a tappable meal. */
+[data-style='glass'] .dining-panel :is(.meal-caption, .dining-line) .meal-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  background: none;
+  border-radius: 0;
+  color: white;
+  font: 500 14px/1.4 var(--ui);
+  white-space: nowrap;
+}
+[data-style='glass'] .meal-status::before {
+  content: '';
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid var(--ice);
+}
+[data-style='glass'] .meal-status.is-open::before {
+  background: #68efc7;
+  border-color: #68efc7;
+}
+[data-style='glass'] .meal-note {
+  color: #002f2b;
+}
+[data-style='glass'] .meal-note.is-exception {
+  color: #452400;
+}
+[data-style='glass'] .meal-icon {
+  color: #0c465c;
+}
+[data-style='glass'] .dining-panel .dining-actions {
+  border-top: 1px solid var(--line);
+  margin: 0;
+  font-size: 15px;
+}
+[data-style='glass'] .dining-actions :is(summary, .book-buttons a) {
+  min-height: 48px;
+  font-weight: 550;
+}
+[data-style='glass'] .day-details:not([open]) summary {
+  width: 100%;
+}
+[data-style='glass'] .day-highlight small {
+  color: var(--tone);
+}
+[data-style='glass'] .dining-panel :is(.day-list, .dining-list, .day-reception) {
+  background: #05253d55;
+  box-shadow: none;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+[data-style='glass'] .dining-panel .dining-line:has(.is-open) {
+  background: #60f7de17;
+  color: white;
+}
+[data-style='glass'] .dining-panel .dining-line svg,
+[data-style='glass'] .dining-head svg {
+  color: var(--ice);
+}
+.sub-page[data-style='glass'] .dining-panel {
+  padding-bottom: var(--inset);
+}
+[data-style='glass'] :is(.dining-list .dining-line, .day-list a) {
+  padding-inline: 14px;
+  gap: 4px 8px;
+  font-size: 15px;
+}
+[data-style='glass'] .dining-line b {
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+[data-style='glass'] .week-panel summary small {
+  font-family: var(--ui);
+  font-size: 14px;
+}
+[data-style='glass'] .week-panel strong {
+  font-variant-numeric: tabular-nums;
+}
+[data-style='glass'] .dining-actions .link-language {
+  background: transparent;
+}
+@media (min-width: 731px) {
+  [data-style='glass'] .shortcuts {
+    margin-top: -38px;
+    padding-block: 10px;
+  }
+  [data-style='glass'] .shortcuts > a {
+    flex-direction: row;
+    gap: 12px;
+    font-size: 17px;
+  }
+  [data-style='glass'] .shortcuts svg {
+    width: 28px;
+    height: 28px;
+  }
+  [data-style='glass'] .book-grid {
+    margin-top: 24px;
+    column-gap: 24px;
+  }
+  [data-style='glass'] .layout-today .dining-panel:has(.meal-preview .photo):not(:has(details[open])) {
+    padding-left: 39%;
+    padding-block: var(--inset) 8px;
+    isolation: isolate;
+    overflow: hidden;
+  }
+  [data-style='glass'] .meal-preview .photo {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 38%;
+    z-index: -1;
+    border-radius: 0;
+    mask-image: linear-gradient(to right, black 72%, transparent);
+  }
+  [data-style='glass'] .meal-preview {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    min-height: 82px;
+  }
+  [data-style='glass'] .meal-caption b {
+    font-size: 24px;
+  }
+  [data-style='glass'] .meal-preview > strong {
+    grid-column: 2;
+    font-size: clamp(20px, 2.4vw, 30px);
+  }
+  [data-style='glass'] .meal-preview > svg {
+    grid-column: 3;
+  }
+  [data-style='glass'] .meal-preview:has(.meal-icon) {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+  }
+  [data-style='glass'] .meal-preview:has(.meal-icon) > :is(strong, svg) {
+    grid-column: auto;
+  }
+}
+@media (max-width: 730px) {
+  [data-style='glass'] .welcome-inner {
+    min-height: clamp(350px, 46svh - var(--safe), 460px);
+    padding-bottom: 44px;
+    gap: 20px;
+  }
+  [data-style='glass'] .layout-today {
+    margin-bottom: 0;
+  }
+  [data-style='glass'] .dining-head h2 {
+    font-size: 26px;
+  }
+  [data-style='glass'] .day-highlight {
+    gap: 8px;
+  }
+}
+@media (max-width: 430px) {
+  [data-style='glass'] .stay-card {
+    padding-inline: var(--inset);
+    font-size: 14px;
+  }
+  [data-style='glass'] .stay-rows > * {
+    gap: 6px;
+  }
+  [data-style='glass'] .shortcuts > a {
+    font-size: 13px;
+  }
+  [data-style='glass'] .dining-panel .dining-actions {
+    font-size: 14px;
+  }
+  [data-style='glass'] :is(.dining-list .dining-line, .day-list a) {
+    gap: 4px 6px;
+    padding-inline: 10px;
+    font-size: 14px;
+  }
+}
+@media (max-width: 380px) {
+  [data-style='glass'] .tab,
+  [data-style='glass'] .stay-rows > * > span,
+  [data-style='glass'] .stay-card {
+    font-size: 13px;
+  }
+  [data-style='glass'] .stay-times {
+    font-size: 13px;
+  }
+  [data-style='glass'] .stay-rows > * {
+    gap: 4px;
+  }
+  [data-style='glass'] .shortcuts > a {
+    font-size: 12px;
+  }
+  [data-style='glass'] .meal-preview .photo {
+    width: 64px;
+  }
+  [data-style='glass'] .meal-caption b {
+    gap: 2px 8px;
+  }
+}
+@media (max-width: 359px) {
+  [data-design][data-style='glass'] {
+    --gutter: 12px;
+    --inset: 12px;
+  }
+  [data-style='glass'] .dining-panel .dining-actions {
+    font-size: 13px;
+  }
+  [data-style='glass'] .dining-actions .book-buttons a {
+    font-size: inherit;
+  }
+  [data-style='glass'] .meal-preview {
+    column-gap: 6px;
+  }
+  [data-style='glass'] .meal-preview .photo {
+    width: 48px;
+  }
+  [data-style='glass'] .meal-caption b {
+    font-size: 20px;
+    column-gap: 6px;
+  }
+}
+@media (max-width: 730px) and (max-height: 740px) {
+  [data-style='glass'] .welcome-inner {
+    min-height: 0;
+    gap: 12px;
+    padding-bottom: 40px;
+  }
+  [data-style='glass'] .book-grid {
+    margin-top: 12px;
+  }
+  [data-style='glass'] .dining-panel {
+    padding-top: 10px;
+  }
+  [data-style='glass'] .meal-preview {
+    padding-block: 6px;
+  }
+  [data-style='glass'] .dining-head {
+    padding-bottom: 6px;
+  }
+  [data-style='glass'] .shortcuts {
+    padding-block: 6px;
+  }
+}
+@media (max-width: 730px) and (max-height: 640px) {
+  /* Both layouts share the new banner. Leave room for the meal above the dock. */
+  [data-design] .welcome-inner {
+    gap: 6px;
+    padding-bottom: 36px;
+  }
+  [data-design] .greeting {
+    display: none;
+  }
+  [data-design] .stay-card {
+    padding-block: 8px 0;
+  }
+  [data-design] .stay-rows > * {
+    min-height: 44px;
+  }
+  [data-style='classic'] .shortcuts {
+    padding-top: 8px;
+  }
+  [data-style='classic'] .shortcuts > a > span:first-child {
+    width: 44px;
+    height: 44px;
+  }
+  [data-style='classic'] .book-grid {
+    margin-top: 6px;
+  }
+  [data-style='glass'] .shortcuts > a {
+    gap: 3px;
+    min-height: 44px;
+  }
+  [data-style='glass'] .shortcuts svg {
+    width: 22px;
+    height: 22px;
+  }
+  [data-style='glass'] .tab {
+    min-height: 48px;
+    gap: 2px;
+  }
+}
+
+/* Let the lower edge of each photo continue behind its caption. */
+[data-style='glass'] .story.scenic {
+  padding: 0;
+  background: linear-gradient(110deg, #29697c, #0d2b46);
+  box-shadow: var(--depth);
+  isolation: isolate;
+}
+[data-style='glass'] .sliding .story-rail {
+  box-shadow: 0 5px 16px #0e32441f;
+}
+[data-style='glass'] .scenic > .photo {
+  width: 100%;
+  margin: 0 0 -62px;
+  height: auto;
+  flex: 1 0 calc(var(--story-photo-height, clamp(168px, 48vw, 248px)) + 62px);
+}
+[data-style='glass'] .sliding .scenic > .photo {
+  flex-basis: calc(var(--slide-photo-height, clamp(160px, 43vw, 226px)) + 62px);
+}
+[data-style='glass'] .scenic > .photo img {
+  position: absolute;
+  inset: 0;
+}
+[data-style='glass'] .glass-caption {
+  flex: none;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  border-radius: 0 0 var(--radius) var(--radius);
+  padding: var(--inset);
+  background: linear-gradient(130deg, #04394ee6, #061f39e8 82%);
+  box-shadow: inset 0 1px 3px #ffffff30;
+}
+@media (min-width: 731px) {
+  [data-style='glass'] .stories-title {
+    min-height: 64px;
+  }
+  [data-style='glass'] .stories:not(.sliding) .scenic > .photo {
+    flex-grow: 0;
+  }
+  [data-style='glass'] .stories:not(.sliding) .glass-caption {
+    flex-grow: 1;
+  }
+}
+@media (min-width: 1120px) {
+  [data-style='glass'] .stories-title.with-list {
+    flex-wrap: nowrap;
+  }
+  [data-style='glass'] .sliding .with-list h2 {
+    flex: 1;
+    font-size: 26px;
+  }
+}
+[data-style='glass'] .scenic .event-date {
+  bottom: 76px;
+}
+[data-style='glass'] .story .story-icon,
+[data-style='glass'] .story-list :is(.event-date, .list-icon) {
+  color: white;
+  background: var(--glass);
+  border: var(--edge);
+  box-shadow: var(--depth);
+}
+/* Date ranges receive a dedicated line and full-width numerals in both views. */
+[data-style='glass'] :is(.story, .story-list) .event-date {
+  width: auto;
+  height: auto;
+  min-width: 92px;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  box-shadow: none;
+  font: 500 12px/1.2 var(--ui);
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+[data-style='glass'] .event-date strong {
+  font: 500 22px/1.1 var(--ui);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+[data-style='glass'] .event-list :is(.event-date, .list-icon) {
+  min-width: 0;
+  width: 96px;
+  padding-inline: 4px;
+}
+@media (max-width: 359px) {
+  /* Short Swedish months leave space for the longer calendar link. */
+  [data-style='glass'] .event-list:lang(sv) :is(.event-date, .list-icon) {
+    width: 86px;
+    letter-spacing: 0.02em;
+  }
+  [data-style='glass'] .event-list b {
+    font-size: 15px;
+  }
+}
+[data-style='glass'] .story.notice :is(.story-link, .story-icon) {
+  border-color: #ffdfaa9e;
+}
+[data-style='glass'] .story.notice :is(.story-icon, .story-link svg) {
+  color: #ffdfaa;
+}
+[data-style='glass'] .activity-time {
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+[data-style='glass'] .activity-week {
+  --today-bg: #46ddce24;
+  --today-edge: #94f5e1;
+  --alert-label: #ffda99;
+  --alert-bg: #ffe2aa0d;
+}
+[data-style='glass'] .activity-week summary > svg {
+  color: var(--ice);
+}
+[data-style='glass'] .story-link {
+  color: white;
+  border: 1px solid #abefff8f;
+  background: #041f3633;
+  box-shadow: inset 0 1px 2px #fff2;
+  min-height: 46px;
+  padding-inline: 18px;
+  font-weight: 550;
+  font-size: 15px;
+}
+[data-style='glass'] .story p:last-child {
+  margin-bottom: 0;
+}
+[data-style='glass'] .story:not(.scenic) {
+  background: var(--glass);
+  border: var(--edge);
+  box-shadow: var(--depth);
+  align-self: stretch;
+  align-content: center;
+}
+[data-style='glass'] .story:not(.scenic) p {
+  color: var(--tone);
+}
+[data-style='glass'] .story-list {
+  background: linear-gradient(145deg, #104b64f7, #092541f7);
+}
+[data-style='glass'] .story-list .circle,
+[data-style='glass'] .list-direction .link-language {
+  background: #ffffff19;
+  color: white;
+}
+[data-style='glass'] .stories-title button {
+  background: #ffffffa1;
+  color: var(--deep);
+  border: 1px solid #ffffffeb;
+  box-shadow:
+    inset 0 1px 3px #fff,
+    0 2px 6px #0e32441a;
+}
+[data-style='glass'] .stories-title .show-stories {
+  background: var(--glass);
+  color: white;
+  font-size: 15px;
+  font-weight: 550;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: var(--edge);
+  box-shadow: var(--depth);
+}
+[data-style='glass'] .stories-title .show-stories svg {
+  color: var(--ice);
+}
+[data-style='glass'] .story-dots {
+  margin: 0 0 -12px;
+}
+[data-style='glass'] .story-dots button {
+  flex-basis: 44px;
+  min-height: 44px;
+  border-radius: 50%;
+}
+[data-style='glass'] .story-dots button::before {
+  background: #678998;
+}
+[data-style='glass'] .story-dots button[aria-current]::before {
+  background: var(--deep);
+}
+
+/* Brighter glass for long lists and form controls. */
+.guide[data-style='glass']
+  :is(
+    .rows .tile,
+    .guide-result,
+    .week-panel,
+    .search,
+    .suggestions button,
+    .directory .tile:not(:has(.photo)),
+    .club-list,
+    .club-progress,
+    .club section > .club-row,
+    .club-signin
+  ) {
+  background: var(--surface);
+  box-shadow:
+    inset 0 1px 2px white,
+    0 3px 12px #163b5912;
+  border: 1px solid #ffffffed;
+}
+[data-style='glass'] .rows .tile-name > svg,
+[data-style='glass'] .guide-result > svg:first-child,
+[data-style='glass'] .directory .tile[data-result='web'][href^='http']:not(:has(.photo)) .tile-name svg {
+  background: var(--glass);
+  color: var(--ice);
+  box-shadow: inset 0 1px 2px #fff4;
+}
+[data-style='glass'] .directory .tile:has(.photo) {
+  border: 0;
+  background: #103653;
+}
+[data-style='glass'] .directory .tile:has(.photo) .tile-name {
+  border-width: 1px 0 0;
+  min-height: 54px;
+  padding: 8px 10px;
+  line-height: 1.3;
+}
+[data-style='glass'] .directory .tile:has(.photo) > .photo {
+  height: calc(100% + 50px);
+}
+@media (max-width: 430px) {
+  [data-style='glass'] .directory .tile:has(.photo) {
+    aspect-ratio: auto;
+    min-height: max(132px, 34vw);
+  }
+  [data-style='glass'] .directory .tile:has(.photo) .tile-name {
+    font-size: 15px;
+    gap: 6px;
+    padding-inline: 8px;
+  }
+}
+@media (max-width: 380px) {
+  [data-style='glass'] .directory .tile:has(.photo) .tile-name svg {
+    display: none;
+  }
+  [data-style='glass'] .directory .tile:has(.photo) .tile-name {
+    padding-inline: 10px;
+  }
+}
+[data-style='glass'] .book-dining > .book-buttons a,
+[data-style='glass'] .club-pass,
+[data-style='glass'] .club-primary {
+  background: var(--glass);
+  color: white;
+  box-shadow: var(--depth);
+  border: var(--edge);
+}
+[data-style='glass'] .club-pass .contours {
+  opacity: 0.1;
+}
+[data-style='glass'] .club-used {
+  color: var(--ink);
+}
+[data-style='glass'] :is(.club-saving, .club-used, .link-language) {
+  border-radius: 6px;
+  font-weight: 550;
+}
+[data-style='glass'] .club-list .club-row {
+  padding: 12px;
+}
+[data-style='glass'] .club-sheet > div {
+  padding: var(--inset) var(--inset) max(24px, var(--safe));
+}
+[data-style='glass'] .club-primary.club-demo {
+  color: var(--ink);
+  background: var(--wash);
+}
+@media (hover: hover) {
+  [data-style='glass'] :is(.shortcuts a, .tab, .story-link, .day-highlight, .day-next, .meal-preview):hover {
+    background-color: #02182f59;
+  }
+  [data-style='glass'] :is(.rows a, .guide-result, .stories-title button, .suggestions button):hover {
+    box-shadow: inset 0 0 0 2px #48849c;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  [data-design][data-style='glass'] {
+    --glass: #103653;
+    --surface: white;
+  }
+  .guide[data-style='glass'] :is(.shortcuts, .dining-panel, .glass-caption, .story-list) {
+    background: var(--glass);
+  }
+}
