@@ -556,11 +556,14 @@
 .regular-hours > b {
   margin-bottom: 2px;
 }
-.activity-week {
+.activity-week,
+.week-panel {
   --today-bg: #daf6f5;
   --today-edge: #007074;
   --alert-label: #884300;
   --alert-bg: #fff3dd;
+}
+.activity-week {
   width: calc(100% + 14px);
   margin: 4px -7px 14px;
   padding-inline: 7px;
@@ -647,30 +650,39 @@
   display: block;
   padding: 4px 0 12px 24px;
 }
-.activity-flags,
-.activity-week .exception-label {
+.week-flags,
+.exception-label {
   display: flex;
   align-items: center;
   gap: 5px;
   font-size: 14px;
   font-weight: 600;
+  line-height: 1.35;
 }
-.activity-flags {
+.week-flags {
   justify-content: space-between;
   flex-wrap: wrap;
-  margin-bottom: 3px;
   color: var(--today-edge);
 }
-.activity-week .exception-label {
+.activity-days .week-flags {
+  margin-bottom: 3px;
+}
+.exception-label {
   color: var(--alert-label);
 }
-.activity-week summary .exception-label {
+summary .exception-label {
   margin-top: 4px;
+  font-family: var(--ui, Barlow, sans-serif);
 }
-.activity-days .is-exception {
+details[open] > summary .exception-label {
+  display: none;
+}
+.activity-days .is-exception,
+.week-exception {
   background: var(--alert-bg);
 }
-.activity-days li[aria-current='date'] {
+.activity-days li[aria-current='date'],
+.week-period[aria-current='date'] {
   background: var(--today-bg);
   box-shadow: inset 3px 0 var(--today-edge);
   border-radius: 9px;
@@ -710,6 +722,25 @@
 .week-period strong {
   color: var(--ink);
 }
+.week-period .week-flags,
+.week-period .hours-note {
+  /* Full-row labels and notes must not widen the shared date column. */
+  contain: inline-size;
+  grid-column: 1 / -1;
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+}
+.week-period[aria-current='date'],
+.week-exception {
+  margin-inline: -8px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  color: var(--ink);
+}
+.week-period time {
+  font-weight: 600;
+  white-space: nowrap;
+}
 /* Size the day and time columns once for the entire week, including exceptions. */
 @supports (grid-template-columns: subgrid) {
   .week-schedule {
@@ -730,7 +761,7 @@
   .week-period {
     grid-column: 2 / -1;
   }
-  @container (width < 20em) {
+  @container (width < 22em) {
     .week-schedule {
       grid-template-columns: max-content minmax(0, 1fr);
     }

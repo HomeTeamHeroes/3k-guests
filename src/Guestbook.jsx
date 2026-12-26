@@ -11,7 +11,14 @@ import {
   weekFrom,
   weekRange,
 } from './guestDay'
-import { ActivityDescription, ActivityWeek, hasActivityWeek, HoursRow, WeekPeriods } from './Hours'
+import {
+  ActivityDescription,
+  ActivityWeek,
+  ExceptionLabel,
+  hasActivityWeek,
+  HoursRow,
+  WeekPeriods,
+} from './Hours'
 import { finnishGyms } from './activityDescriptions'
 import { storyPhotos } from './storyPhotos'
 import { cardAnswer } from './guideSearch'
@@ -487,6 +494,7 @@ function WeeklyDining({ times, dayFormat }) {
         <span>
           {u('week')}
           <small>{weekRange(week, lang)}</small>
+          {hybrid && times.some((row) => row.exceptions?.[date]) && <ExceptionLabel today />}
         </span>
         {hybrid && <Icon name="ChevronDown" size={18} />}
       </Heading>

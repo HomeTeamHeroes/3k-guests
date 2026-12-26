@@ -567,8 +567,7 @@
 [data-style='glass'] .meal-note {
   color: #002f2b;
 }
-[data-style='glass'] .meal-note.is-exception,
-[data-style='glass'] .week-exception {
+[data-style='glass'] .meal-note.is-exception {
   color: #452400;
 }
 [data-style='glass'] .meal-icon {

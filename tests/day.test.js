@@ -220,15 +220,26 @@ test('Activity copy updates old defaults while preserving custom descriptions, t
   }
 })
 
-test('Weekly hours keep dated exceptions separate even when adjacent hours match', () => {
+test('Weekly hours only group matching days outside today and date exceptions', () => {
   const week = weekFrom('2027-01-01', 'fi')
   const row = { times: [{ en: '07:00' }], exceptions: { '2027-01-01': { en: '07:00' } } }
   assert.deepEqual(
-    weeklyHours(row, week, en).map((g) => [g.date, g.exception]),
+    weeklyHours(row, week, en).map((g) => [g.date, g.current, g.exception]),
     [
-      ['2026-12-28', false],
-      ['2027-01-01', true],
-      ['2027-01-02', false],
+      ['2026-12-28', false, false],
+      ['2027-01-01', true, true],
+      ['2027-01-02', false, false],
+    ],
+  )
+  const normalDay = weekFrom('2026-12-30', 'en')
+  assert.deepEqual(
+    weeklyHours(row, normalDay, en).map((g) => [g.first, g.last, g.current, g.exception]),
+    [
+      ['Mon', 'Tue', false, false],
+      ['Wed', undefined, true, false],
+      ['Thu', undefined, false, false],
+      ['Fri', undefined, false, true],
+      ['Sat', 'Sun', false, false],
     ],
   )
 })

@@ -84,7 +84,8 @@ export function weekFrom(day, lang) {
   const date = new Date(day + 'T12:00Z')
   date.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 6) % 7))
   return Array.from({ length: 7 }, () => {
-    const record = { label: dayName.format(date), date: date.toISOString().slice(0, 10) }
+    const iso = date.toISOString().slice(0, 10)
+    const record = { label: dayName.format(date), date: iso, current: iso === day }
     date.setUTCDate(date.getUTCDate() + 1)
     return record
   })
@@ -92,12 +93,14 @@ export function weekFrom(day, lang) {
 
 export function weeklyHours(row, week, t) {
   const groups = []
-  for (const { date, label } of week) {
+  for (const { date, label, current } of week) {
     const value = t(timeOnDay(row, date))
     const exception = Boolean(row.exceptions?.[date])
     const last = groups.at(-1)
-    if (last && !exception && !last.exception && last.value === value) last.last = label
-    else groups.push({ first: label, date, value, exception })
+    // Both today and dated overrides need their own row, even when the hours match.
+    if (last && !current && !exception && !last.current && !last.exception && last.value === value)
+      last.last = label
+    else groups.push({ first: label, date, value, current, exception })
   }
   return groups
 }

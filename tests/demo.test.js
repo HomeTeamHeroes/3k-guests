@@ -684,6 +684,9 @@ test('The weekly schedule aligns weekdays, exception dates and hours across meal
   for (const id of campuses) {
     for (const lang of ['fi', 'en', 'sv']) {
       await page.goto(site + id + '/dining/?lang=' + lang + '&ui=glass')
+      const panel = page.locator('.week-panel')
+      await panel.waitFor()
+      assert.equal(await panel.locator('summary .exception-label').count(), 0)
       await page.locator('.week-panel summary').tap()
       for (const style of ['glass', 'classic']) {
         if (style === 'classic') {
@@ -691,6 +694,21 @@ test('The weekly schedule aligns weekdays, exception dates and hours across meal
           await page.getByRole('menuitemradio', { name: 'Classic' }).tap()
         }
         await page.locator('[data-style="' + style + '"] .week-panel[open]').waitFor()
+        const current = panel.locator('.week-period[aria-current="date"]')
+        assert.deepEqual(
+          await current.locator('.week-flags').allTextContents(),
+          Array(4).fill(guide.shared.ui.today[lang]),
+        )
+        assert.equal(await current.locator('time[datetime="2026-12-26"]').count(), 4)
+        assert.deepEqual(
+          await current.locator('strong').allTextContents(),
+          await page.locator('.dining-list .dining-line > b').allTextContents(),
+        )
+        const exceptions = panel.locator('.week-exception .exception-label')
+        assert.deepEqual(
+          await exceptions.allTextContents(),
+          Array(id === 'pajulahti' ? 3 : 0).fill({ fi: 'Poikkeus', en: 'Exception', sv: 'Avvikelse' }[lang]),
+        )
         await page.evaluate(() => document.fonts.ready)
         for (const width of [320, 375, 390, 768]) {
           await page.setViewportSize({ width, height: 844 })
@@ -701,8 +719,8 @@ test('The weekly schedule aligns weekdays, exception dates and hours across meal
               range.selectNodeContents(element)
               return Array.from(range.getClientRects())
             }
-            const days = rows.map((row) => textRects(row.firstElementChild))
-            const hours = rows.map((row) => textRects(row.lastElementChild))
+            const days = rows.map((row) => textRects(row.querySelector('.hours-label')))
+            const hours = rows.map((row) => textRects(row.querySelector('strong')))
             const uniform = (xs) => Math.max(...xs) - Math.min(...xs) <= 1
             return (
               rows.length > 1 &&
@@ -717,6 +735,46 @@ test('The weekly schedule aligns weekdays, exception dates and hours across meal
       }
     }
   }
+  assert.deepEqual(errors, [])
+})
+
+test('Dining shows one collapsed warning and marks each meal affected today in Helsinki', async (t) => {
+  const { page, site, errors } = await phone(t)
+  await page.setViewportSize({ width: 320, height: 640 })
+  await page.clock.setFixedTime(new Date('2026-12-22T22:15:00Z'))
+  await page.goto(site + 'pajulahti/?lang=fi')
+  await page.locator('.style-dismiss').tap()
+  await page.goto(site + 'pajulahti/dining/?lang=fi')
+  const panel = page.locator('.week-panel')
+  const toggle = panel.locator('summary')
+  const alert = toggle.locator('.exception-label')
+  assert.equal(await alert.innerText(), 'Poikkeus tänään')
+  await toggle.press('Enter')
+  assert.equal(await alert.isVisible(), false)
+  const changed = panel.locator('.week-exception[aria-current="date"]')
+  assert.equal(await changed.locator('time[datetime="2026-12-23"]').count(), 2)
+  assert.deepEqual(await changed.locator('strong').allTextContents(), ['Ei aamiaista', 'Fannissa'])
+  assert.equal(await panel.locator('.week-exception:not([aria-current])').count(), 1)
+  await page.evaluate(() => document.fonts.ready)
+  for (const width of [320, 390, 430]) {
+    await page.setViewportSize({ width, height: 640 })
+    assert.ok(
+      await panel.locator('.week-period').evaluateAll((rows) =>
+        rows.every((row) => row.scrollWidth <= row.clientWidth + 1),
+      ),
+      'Meal times must fit next to dates at ' + width + 'px',
+    )
+  }
+  await page.locator('.languages [lang="en"]').tap()
+  assert.match(await changed.first().innerText(), /Today[\s\S]*Exception[\s\S]*No breakfast/)
+  await page.locator('.style-palette').tap()
+  await page.getByRole('menuitemradio', { name: 'Classic' }).tap()
+  await page.locator('[data-style="classic"] .week-panel[open]').waitFor()
+  await page.locator('.languages [lang="sv"]').tap()
+  assert.match(await changed.first().innerText(), /I dag[\s\S]*Avvikelse[\s\S]*Ingen frukost/)
+  await toggle.press('Space')
+  assert.equal(await alert.innerText(), 'Avvikelse i dag')
+  assert.ok(await alert.isVisible())
   assert.deepEqual(errors, [])
 })
 

@@ -386,18 +386,6 @@
   font: 500 15px/1.3 Barlow, sans-serif;
   color: var(--tone);
 }
-.week-exception {
-  margin-inline: -8px;
-  padding: 4px 8px;
-  border-radius: 8px;
-  color: #774305;
-  background: #fff3da;
-  overflow-wrap: anywhere;
-}
-.week-exception time {
-  font-weight: 600;
-  white-space: nowrap;
-}
 .dining-help {
   display: flex;
   align-items: center;
@@ -411,7 +399,7 @@
 .week-panel summary::-webkit-details-marker {
   display: none;
 }
-.week-panel[open] summary svg {
+.week-panel[open] summary > svg {
   transform: rotate(180deg);
 }
 [data-design='hybrid'] .dining-list {

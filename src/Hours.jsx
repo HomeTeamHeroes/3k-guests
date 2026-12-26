@@ -54,15 +54,45 @@ export function OpeningHours({ title, value, heading: Heading = 'strong' }) {
   )
 }
 
+export function ExceptionLabel({ today = false }) {
+  const { t } = useGuide()
+  return (
+    <span className="exception-label">
+      <Icon name="AlertCircle" size={15} />
+      {today
+        ? t({ fi: 'Poikkeus tänään', en: 'Exception today', sv: 'Avvikelse i dag' })
+        : t({ fi: 'Poikkeus', en: 'Exception', sv: 'Avvikelse' })}
+    </span>
+  )
+}
+
+function WeekFlags({ current, exception }) {
+  const { u } = useGuide()
+  if (!current && !exception) return null
+  return (
+    <span className="week-flags">
+      {current && <span>{u('today')}</span>}
+      {exception && <ExceptionLabel />}
+    </span>
+  )
+}
+
 export function WeekPeriods({ row, week, dayFormat, t }) {
-  return weeklyHours(row, week, t).map(({ date, first, last, value, exception }) => {
+  return weeklyHours(row, week, t).map(({ date, first, last, value, current, exception }) => {
     const { time, note } = parts(value)
     return (
-      <span key={date} className={exception ? 'week-period week-exception' : 'week-period'}>
-        {exception ? (
-          <time dateTime={date}>{dayFormat.format(new Date(date))}</time>
+      <span
+        key={date}
+        className={exception ? 'week-period week-exception' : 'week-period'}
+        aria-current={current ? 'date' : undefined}
+      >
+        <WeekFlags current={current} exception={exception} />
+        {current || exception ? (
+          <time className="hours-label" dateTime={date}>
+            {dayFormat.format(new Date(date))}
+          </time>
         ) : (
-          <span>{last ? first + '–' + last : first}</span>
+          <span className="hours-label">{last ? first + '–' + last : first}</span>
         )}
         <strong className={time ? 'hours-value' : 'hours-status'}>{time || value}</strong>
         {note && <span className="hours-note">{note}</span>}
@@ -104,16 +134,15 @@ export function hasActivityWeek(item, t) {
   )
 }
 
-const exceptionLabel = { fi: 'Poikkeus', en: 'Exception', sv: 'Avvikelse' }
-
 function ActivityDays({ item, week }) {
-  const { date: today, lang, t, u } = useGuide()
+  const { lang, t } = useGuide()
   const format = weekdayFormat(lang)
-  const days = week.map(({ date }) => {
+  const days = week.map(({ date, current }) => {
     const visible = onDate([item], date).length > 0
     const value = visible && t(timeOnDay(item, date))
     return {
       date,
+      current,
       exception: visible && !!item.exceptions?.[date],
       value: value || t({ fi: 'Ei ilmoitettu', en: 'Not listed', sv: 'Ingen uppgift' }),
       ...parts(value || ''),
@@ -126,23 +155,13 @@ function ActivityDays({ item, week }) {
   return (
     <>
       <ol className="activity-days">
-        {days.map(({ date, value, time, exception }) => (
+        {days.map(({ date, value, time, current, exception }) => (
           <li
             key={date}
             className={exception ? 'is-exception' : undefined}
-            aria-current={date === today ? 'date' : undefined}
+            aria-current={current ? 'date' : undefined}
           >
-            {(date === today || exception) && (
-              <span className="activity-flags">
-                {date === today && <span>{u('today')}</span>}
-                {exception && (
-                  <span className="exception-label">
-                    <Icon name="AlertCircle" size={15} />
-                    {t(exceptionLabel)}
-                  </span>
-                )}
-              </span>
-            )}
+            <WeekFlags current={current} exception={exception} />
             <HoursRow
               label={<time dateTime={date}>{format.format(new Date(date))}</time>}
               value={commonNote && time ? time : value}
@@ -180,12 +199,7 @@ export function ActivityWeek({ item, open, setWeek }) {
           <b>{t({ fi: 'Viikon aukioloajat', en: 'Weekly opening hours', sv: 'Veckans öppettider' })}</b>
           <span className="sr-only"> · {t(item.title)}</span>
           <small>{weekRange(week, lang)}</small>
-          {!open && item.exceptions?.[date] && (
-            <span className="exception-label">
-              <Icon name="AlertCircle" size={15} />
-              {t({ fi: 'Poikkeus tänään', en: 'Exception today', sv: 'Avvikelse i dag' })}
-            </span>
-          )}
+          {item.exceptions?.[date] && <ExceptionLabel today />}
         </span>
         <Icon name="ChevronDown" size={18} />
       </summary>
