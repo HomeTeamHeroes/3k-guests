@@ -2,6 +2,8 @@ import { parse } from 'csv-parse/sync'
 import { z } from 'zod'
 import { guestDate, guestLocale, helsinkiClock } from './src/guestDay.js'
 import { minutes } from './activityPlan.js'
+import { tags } from './couponModel.js'
+import { splitTags } from './couponRules.js'
 
 export const address = z.string().trim().toLowerCase().max(254).email()
 const code = z
@@ -65,6 +67,7 @@ const stay = z
     checkIn: day,
     checkOut: day,
     code: code.or(z.literal('')),
+    tags: z.string().transform(splitTags).pipe(tags).optional(),
   })
   .refine((r) => r.checkIn <= r.checkOut)
 
@@ -74,6 +77,7 @@ const headers = {
   checkIn: ['checkin', 'checkindate', 'saapuminen', 'saapumispäivä', 'tulopäivä'],
   checkOut: ['checkout', 'checkoutdate', 'lähtö', 'lähtöpäivä', 'poistuminen'],
   code: ['event', 'eventcode', 'code', 'tapahtumakoodi', 'koodi'],
+  tags: ['tags', 'tunnisteet'],
 }
 function isoDate(value) {
   return value.replace(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/, (_, d, m, y) =>

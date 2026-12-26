@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { guestDate } from './src/guestDay.js'
 import { address, answers, campaign, programme, readStays, activitySelection } from './surveyModel.js'
 import { guestPlanner, validEntries } from './activityPlan.js'
+import { installCoupons } from './coupons.js'
 import { campuses, createQueue, digest, secret, smtp } from './surveyQueue.js'
 
 const token = z.string().regex(/^[a-f0-9]{64}$/)
@@ -135,6 +136,7 @@ export function installSurveys({ app, db, server, logged, fail, transaction, dem
 
   const staff = '/api/surveys/:campus'
   app.use(staff, campusOnly, (req, res, next) => (logged(req) ? next() : fail(res, 401, 'login')))
+  const couponData = installCoupons({ app, db, staff, currentVisit, campusOnly, fail, demo, transaction })
   app.get(staff, (req, res) => {
     const { campus } = req.params
     const programmes = all('SELECT * FROM programmes WHERE campus=? ORDER BY title', campus).map((p) => ({
@@ -144,9 +146,9 @@ export function installSurveys({ app, db, server, logged, fail, transaction, dem
       planner: JSON.parse(p.planner) || undefined,
     }))
     const stays = all(
-      'SELECT id,name,email,checkIn,checkOut,code FROM stays WHERE campus=? ORDER BY checkOut DESC,id DESC',
+      'SELECT id,name,email,checkIn,checkOut,code,t.tags FROM stays s LEFT JOIN stay_tags t ON t.stay=s.id WHERE campus=? ORDER BY checkOut DESC,id DESC',
       campus,
-    )
+    ).map((p) => ({ ...p, tags: JSON.parse(p.tags || '[]') }))
     const campaigns = all(
       'SELECT id,settings,created FROM campaigns WHERE campus=? ORDER BY id DESC',
       campus,
@@ -156,7 +158,7 @@ export function installSurveys({ app, db, server, logged, fail, transaction, dem
       FROM invitations i JOIN campaigns c ON c.id=i.campaign WHERE c.campus=? ORDER BY i.due,i.id`,
       campus,
     ).map((i) => ({ ...i, answers: JSON.parse(i.answers) }))
-    res.json({ programmes, stays, campaigns, invitations, smtp: !!send })
+    res.json({ programmes, stays, campaigns, invitations, smtp: !!send, ...couponData(campus) })
   })
   app.post(staff + '/programme', (req, res) => {
     const p = programme.parse(req.body)
@@ -191,8 +193,19 @@ export function installSurveys({ app, db, server, logged, fail, transaction, dem
         const id = JSON.stringify(key)
         if (seen.has(id) || exists.get(...key)) continue
         seen.add(id)
-        if (save)
-          insert.run(campus, p.name, p.email, p.checkIn, p.checkOut, p.code, randomBytes(6).toString('hex'))
+        if (save) {
+          const created = insert.run(
+            campus,
+            p.name,
+            p.email,
+            p.checkIn,
+            p.checkOut,
+            p.code,
+            randomBytes(6).toString('hex'),
+          )
+          if (p.tags?.length)
+            run('INSERT INTO stay_tags VALUES(?,?)', created.lastInsertRowid, JSON.stringify(p.tags))
+        }
         count++
       }
       return count

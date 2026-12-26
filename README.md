@@ -8,6 +8,23 @@ On your phone, open the Vercel review in [Finnish](https://3k-guests-git-review-
 
 Run `npm run test:phone` to build and check this preview locally. The read-only guide at the root and GitHub Pages stay separate from the survey demo.
 
+### Coupons and Klubi
+
+In the interactive demo, try **View public coupons**, then **Klubi sign-in → Try as member · Elin**. In the local server demo, use `elin.lind@example.com` and `0842084208420842`. Open the public view again to clear both demo sign-ins. Select Aino Aalto to see a participant coupon, or Leo Kivi for a different offer. The static Vercel sandbox stores all sample rules and tags in the browser so testers can play both roles. Use fictional data only.
+
+On the Node app, open **Guests and surveys → Coupons** for the selected campus. Pick a publication date and time in Helsinki. The coupon appears at the start minute and disappears at the optional end minute. Leaving the end blank keeps it live until paused or removed. Times skipped by the spring clock change are invalid. A repeated autumn time uses its first occurrence. Uncheck **Enable scheduled display** to pause a coupon. Tap an eligible coupon in the guide to see its terms and optional shared code. Displaying an offer does not track redemption or enforce a checkout discount.
+
+| Audience | Who sees it |
+| --- | --- |
+| Public | Everyone on that campus guide, including signed-out visitors |
+| Klubi members | Signed-in members, optionally filtered by membership tags |
+| Event participants | Guests signed into a visible programme during their stay, optionally restricted to one event and stay tags |
+| Tagged members or participants | A signed-in member or current participant with any selected tag |
+
+Use **Klubi** to add members and edit membership tags. This is an app-managed roster across both campuses, independent of any outside membership service. Give the one-time-displayed personal code privately to its member. Members sign in using email and this code. **Replace code** ends their sessions. Deleting a membership revokes access on both campuses.
+
+Use **Guests** to assign tags to a stay or import an optional `tags` column, e.g. `vip|business`. Existing duplicate stays are skipped on import. Membership and stay tags never merge by email. Matching ignores case and needs one matching tag. Tags are internal staff data. The Node guest API returns only eligible coupons and omits the tags and targeting rules.
+
 ### Activity selector
 
 Open **Guest → Plan your day** (**Vieras → Suunnittele päiväsi**). Pick a date and tap **+** to add an activity. Tap its photo or name for details, to move it to another available day, or to change a flexible start time. **My plan** shows the entire stay in chronological order. Export a calendar copy as an `.ics` file. Times use Helsinki time. Plans do not reserve places or check availability.

@@ -115,6 +115,10 @@ async function start() {
     if (!phone) await post('demo/admin')
     localStorage.setItem('staff.language', lang)
     path = '/admin/surveys' + (view === 'admin' ? '/results' : '')
+  } else if (view === 'public') {
+    await post('visit/pajulahti/close')
+    await post('offers/pajulahti/logout')
+    path = '/pajulahti?lang=' + lang + '#coupons'
   } else if (view === 'survey') {
     if (!selected?.survey) return problem()
     path = '/survey?lang=' + lang + '#' + selected.survey.split('#')[1]

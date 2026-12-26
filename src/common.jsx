@@ -262,6 +262,7 @@ export function Action({ target, children, button = false, focusSearch = false, 
   )
 }
 export async function request(url, body) {
+  if (import.meta.env.MODE === 'demo') throw new Error('Read-only guide')
   if (import.meta.env.MODE === 'phone') return (await import('../scripts/phoneData')).request(url, body)
   const upload = body instanceof Blob
   const res = await fetch(

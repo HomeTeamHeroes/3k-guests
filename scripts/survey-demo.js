@@ -2,6 +2,8 @@ import express from 'express'
 import { fileURLToPath } from 'node:url'
 import { guestDate } from '../src/guestDay.js'
 import { event, samples } from './surveySamples.js'
+import { sampleMember, sampleCoupons, guestTags } from './couponSamples.js'
+import { digest } from '../surveyQueue.js'
 
 export async function installDemo({ app, db, queue, transaction, startSession }) {
   // Never register the demo shortcuts or reset fixtures on a persistent database.
@@ -12,6 +14,15 @@ export async function installDemo({ app, db, queue, transaction, startSession })
     const { start, stays, campaigns, responses } = samples()
     transaction(() => {
       db.exec('DELETE FROM invitations; DELETE FROM campaigns; DELETE FROM stays; DELETE FROM programmes;')
+      db.exec('DELETE FROM coupons; DELETE FROM klubi_members;')
+      db.prepare('INSERT INTO klubi_members(name,email,tags,accessHash) VALUES (?,?,?,?)').run(
+        sampleMember.name,
+        sampleMember.email,
+        JSON.stringify(sampleMember.tags),
+        digest(sampleMember.access),
+      )
+      for (const rule of sampleCoupons())
+        db.prepare("INSERT INTO coupons(campus,rule) VALUES ('pajulahti',?)").run(JSON.stringify(rule))
       db.prepare(
         "INSERT INTO programmes(campus,code,title,body,url,visible,planner) VALUES ('pajulahti',?,?,?,?,1,?)",
       ).run(event.code, event.title, JSON.stringify(event.body), event.url, JSON.stringify(event.planner))
@@ -20,6 +31,10 @@ export async function installDemo({ app, db, queue, transaction, startSession })
       sampleIds.clear()
       for (const p of stays)
         sampleIds.add(add.run(p.name, p.email, p.checkIn, p.checkOut, p.code, p.access).lastInsertRowid)
+      Array.from(sampleIds).forEach((id, i) => {
+        const values = guestTags(i)
+        if (values.length) db.prepare('INSERT INTO stay_tags VALUES(?,?)').run(id, JSON.stringify(values))
+      })
     })
     for (const settings of campaigns) {
       const preview = queue.schedule('pajulahti', settings, undefined, start)

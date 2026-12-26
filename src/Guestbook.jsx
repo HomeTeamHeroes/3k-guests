@@ -878,7 +878,7 @@ export function Stories({ s, selectedCard }) {
   )
 }
 
-export function Guestbook({ page, Section, topic, programme, children }) {
+export function Guestbook({ page, Section, topic, programme, children, hasOffers }) {
   const { date, t } = useGuide()
   const stay = page.sections[0]?.layout === 'stay' ? page.sections[0] : null
   const [sectionId, cardId] = topic.split('/')
@@ -893,6 +893,12 @@ export function Guestbook({ page, Section, topic, programme, children }) {
           if (['carousel', 'features'].includes(s.layout) && !onDate(s.items, date).length) return null
           return (
             <div className={'book-slot layout-' + s.layout} key={s.id} id={'topic-' + s.id} tabIndex="-1">
+              {s.id === 'club' && hasOffers && import.meta.env.MODE !== 'phone' && (
+                <Action className="secondary" target="topic:coupons">
+                  <Icon name="Ticket" size={18} />
+                  {t({ fi: 'Klubi ja kupongit', en: 'Klubi and coupons', sv: 'Klubben och kuponger' })}
+                </Action>
+              )}
               <Section
                 s={s}
                 selectedCard={savedSlides?.['topic-' + s.id] || (sectionId === s.id ? cardId : undefined)}

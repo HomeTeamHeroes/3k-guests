@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Icon, request, useGuide } from './common'
 import { Guestbook } from './Guestbook'
+import CouponWallet, { useWallet } from './CouponWallet'
 import { guestLocale } from './guestDay'
 import './programme.css'
 const ActivityPlanner = React.lazy(() => import('./ActivityPlanner'))
@@ -13,6 +14,7 @@ export default function Programme(props) {
   const [error, setError] = useState('')
   const [revision, refresh] = React.useReducer((n) => n + 1, 0)
   const path = 'visit/' + scope
+  const wallet = useWallet(busy)
   const section = useRef()
   const p = visit?.programme
   const signedIn = !!p
@@ -62,7 +64,11 @@ export default function Programme(props) {
   const label = t('Oma kurssi tai leiri', 'My course or camp', 'Min kurs eller mitt läger')
   const format = (day) => new Date(day + 'T12:00Z').toLocaleDateString(guestLocale(lang), { timeZone: 'UTC' })
   return (
-    <Guestbook {...props} programme={p}>
+    <Guestbook
+      {...props}
+      programme={p}
+      hasOffers={wallet.data?.clubEnabled || wallet.data?.offers.length > 0}
+    >
       {p?.planner && (
         <React.Suspense fallback={null}>
           <ActivityPlanner
@@ -153,6 +159,7 @@ export default function Programme(props) {
           )}
         </section>
       )}
+      <CouponWallet wallet={wallet} />
     </Guestbook>
   )
 }

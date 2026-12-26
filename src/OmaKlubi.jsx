@@ -2,6 +2,7 @@ import React, { useLayoutEffect, useRef, useState } from 'react'
 import { Action, Icon, Photo, useGuide, guestLink } from './common'
 import { guestLocale } from './guestDay'
 import { clubCopy } from './clubCopy'
+import CouponWallet, { useWallet } from './CouponWallet'
 import './club.css'
 
 // Fictional, tab-local demonstration. No credentials, account lookup or coupon API.
@@ -91,7 +92,20 @@ function Sheet({ title, close, children }) {
   )
 }
 
-export default function OmaKlubi({ motif, official }) {
+export default function OmaKlubi(props) {
+  return import.meta.env.MODE === 'phone' ? <PhoneClub {...props} /> : <Dashboard {...props} />
+}
+function PhoneClub(props) {
+  const wallet = useWallet()
+  return (
+    <>
+      <CouponWallet wallet={wallet} club />
+      {wallet.data?.sample && <Dashboard {...props} managed />}
+    </>
+  )
+}
+
+function Dashboard({ motif, official, managed = false }) {
   const { c, scope, lang, t, date, photo, scroller } = useGuide()
   const { link, badge } = guestLink(official, lang)
   const copy = clubCopy(lang)
@@ -168,7 +182,7 @@ export default function OmaKlubi({ motif, official }) {
   return (
     <div className="club">
       <div className="club-intro">
-        {demo.signedIn && (
+        {(managed || demo.signedIn) && (
           <h2>
             {copy.hello}, {member.name.split(' ')[0]}!
           </h2>
@@ -181,7 +195,7 @@ export default function OmaKlubi({ motif, official }) {
       <div role="status" aria-atomic="true" className="sr-only">
         {message}
       </div>
-      {demo.signedIn ? (
+      {managed || demo.signedIn ? (
         <>
           <button ref={pass} className="club-pass-button" onClick={open('member')} aria-haspopup="dialog">
             <span className="sr-only">{copy.open} </span>
@@ -203,43 +217,45 @@ export default function OmaKlubi({ motif, official }) {
             </span>
             <span>{copy.remaining(1000 - total)}</span>
           </button>
-          <section>
-            <h2 className="club-benefits-heading">
-              {copy.benefits}
-              <span>
-                <Icon name="MapPin" size={16} />
-                {t(c.name)}
-              </span>
-            </h2>
-            <div className="club-list">
-              {benefits.map((b) => (
-                <button
-                  key={b.id}
-                  className="club-row"
-                  data-used={used(b.id) || undefined}
-                  onClick={open(b.id)}
-                  aria-haspopup="dialog"
-                >
-                  <Photo image={photo(b.photo)} alt="" />
-                  <span>
-                    <b>{b.summary || b.label}</b>
-                    <span>{b.subtitle || b.place}</span>
-                  </span>
-                  {used(b.id) ? (
-                    <span className="club-used">
-                      <Icon name="Check" size={13} />
-                      {copy.used}
+          {!managed && (
+            <section>
+              <h2 className="club-benefits-heading">
+                {copy.benefits}
+                <span>
+                  <Icon name="MapPin" size={16} />
+                  {t(c.name)}
+                </span>
+              </h2>
+              <div className="club-list">
+                {benefits.map((b) => (
+                  <button
+                    key={b.id}
+                    className="club-row"
+                    data-used={used(b.id) || undefined}
+                    onClick={open(b.id)}
+                    aria-haspopup="dialog"
+                  >
+                    <Photo image={photo(b.photo)} alt="" />
+                    <span>
+                      <b>{b.summary || b.label}</b>
+                      <span>{b.subtitle || b.place}</span>
                     </span>
-                  ) : (
-                    <span className="club-saving">
-                      {b.saving}
-                      <Icon name="ChevronRight" size={15} />
-                    </span>
-                  )}
-                </button>
-              ))}
-            </div>
-          </section>
+                    {used(b.id) ? (
+                      <span className="club-used">
+                        <Icon name="Check" size={13} />
+                        {copy.used}
+                      </span>
+                    ) : (
+                      <span className="club-saving">
+                        {b.saving}
+                        <Icon name="ChevronRight" size={15} />
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
           <section>
             <h2>{copy.stay}</h2>
             <button className="club-row club-booking" onClick={open('stay')} aria-haspopup="dialog">
@@ -267,16 +283,18 @@ export default function OmaKlubi({ motif, official }) {
               <Icon name="ArrowRight" size={19} />
             </Action>
           </section>
-          <div className="club-tools">
-            <button onClick={changeSignIn(false)}>
-              <Icon name="LogOut" size={18} />
-              {copy.signOut}
-            </button>
-            <button onClick={() => update(initial, copy.resetDone)}>
-              <Icon name="RotateCcw" size={18} />
-              {copy.reset}
-            </button>
-          </div>
+          {!managed && (
+            <div className="club-tools">
+              <button onClick={changeSignIn(false)}>
+                <Icon name="LogOut" size={18} />
+                {copy.signOut}
+              </button>
+              <button onClick={() => update(initial, copy.resetDone)}>
+                <Icon name="RotateCcw" size={18} />
+                {copy.reset}
+              </button>
+            </div>
+          )}
         </>
       ) : (
         <section className="club-signin">

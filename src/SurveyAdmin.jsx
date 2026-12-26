@@ -4,6 +4,7 @@ import { Field } from './Editors'
 import { Invitations, Outbox } from './Invitations'
 import Results from './Results'
 import PlannerEditor, { invalidPlanner } from './PlannerEditor'
+import { Coupons, Members, GuestTags } from './CouponAdmin'
 import './surveyAdmin.css'
 
 export default function SurveyAdmin({ a, lang, scope, expired, campus }) {
@@ -18,6 +19,8 @@ export default function SurveyAdmin({ a, lang, scope, expired, campus }) {
   const tabs = [
     ['people', 'PersonStanding', a('Vieraat', 'Guests'), People],
     ['courses', 'CalendarDays', a('Ohjelmat', 'Programmes'), Programmes],
+    ['coupons', 'Ticket', a('Kupongit', 'Coupons'), Coupons],
+    ['members', 'Star', a('Klubi', 'Klubi'), Members],
     ['compose', 'SquarePen', a('Uusi kutsu', 'New invitation'), Invitations],
     ['outbox', 'Mail', a('Lähtevät', 'Outbox'), Outbox],
     ['results', 'Layers', a('Tulokset', 'Results'), Results],
@@ -35,6 +38,7 @@ export default function SurveyAdmin({ a, lang, scope, expired, campus }) {
         'Records changed. Refresh and review your selection.',
       ),
       validation: a('Tarkista kentät ja päivämäärät.', 'Check the fields and date range.'),
+      duplicate: a('Sähköposti on jo käytössä.', 'This email is already a member.'),
       unavailable: a('Kutsu ei ole enää käytettävissä.', 'This invitation is no longer available.'),
     }
     report(
@@ -114,8 +118,8 @@ export default function SurveyAdmin({ a, lang, scope, expired, campus }) {
   )
 }
 
-const header = 'name,email,checkIn,checkOut,eventCode'
-const sample = header + '\nAino Esimerkki,aino@example.com,2026-12-23,2026-12-26,JOULU26'
+const header = 'name,email,checkIn,checkOut,eventCode,tags'
+const sample = header + '\nAino Esimerkki,aino@example.com,2026-12-23,2026-12-26,JOULU26,vip|business'
 function People({ a, data, run, notify, report, select, eventOptions }) {
   const [csv, setCsv] = useState('')
   const [preview, setPreview] = useState()
@@ -131,7 +135,9 @@ function People({ a, data, run, notify, report, select, eventOptions }) {
   const guests = data.stays.filter(
     (p) =>
       (event === '*' || event === p.code) &&
-      (p.name + ' ' + p.email + ' ' + p.code).toLowerCase().includes(query.trim().toLowerCase()),
+      (p.name + ' ' + p.email + ' ' + p.code + ' ' + (p.tags || []).join(' '))
+        .toLowerCase()
+        .includes(query.trim().toLowerCase()),
   )
   const counts = (r) =>
     r.count +
@@ -196,6 +202,12 @@ function People({ a, data, run, notify, report, select, eventOptions }) {
             'Choose a UTF-8 file or paste a table with headers. Up to 5,000 rows. The optional event code links a guest to a programme.',
           )}
         </p>
+        <p>
+          {a(
+            'Valinnainen tags-sarake lisää vierailun sisäiset tunnisteet, esim. vip|business.',
+            'Use the optional tags column for internal stay tags, e.g. vip|business.',
+          )}
+        </p>
         <input
           ref={file}
           type="file"
@@ -255,6 +267,7 @@ function People({ a, data, run, notify, report, select, eventOptions }) {
                     {p.checkIn} – {p.checkOut} {p.code && ' · ' + p.code}
                   </p>
                 </div>
+                <GuestTags {...{ a, p, data, run }} />
                 <div className="item-tools">
                   {p.code &&
                     (shown?.id === p.id ? (

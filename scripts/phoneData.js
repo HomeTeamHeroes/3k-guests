@@ -12,6 +12,7 @@ import {
 } from '../surveyModel.js'
 import { event, samples } from './surveySamples.js'
 import { guestPlanner, validEntries } from '../activityPlan.js'
+import { seedOffers, previewOffers } from './phoneCoupons.js'
 
 const key = '3k.joulu-preview.v1'
 const random = () => crypto.randomUUID().replaceAll('-', '')
@@ -98,6 +99,8 @@ function message(data, invite) {
 }
 
 function handle(data, url, body) {
+  const result = previewOffers(data, url, body, key)
+  if (result) return result
   const { stays, programmes, invitations } = data
   const today = guestDate()
   const current = (p) => p.checkIn <= today && today <= p.checkOut
@@ -110,7 +113,13 @@ function handle(data, url, body) {
         .filter((p) => p.sample && current(p))
         .map((p) => {
           const invite = ready.find((i) => i.stay === p.id && available(i))
-          return { ...p, survey: invite ? message(data, invite).path : null }
+          return {
+            id: p.id,
+            email: p.email,
+            name: p.name,
+            access: p.access,
+            survey: invite ? message(data, invite).path : null,
+          }
         }),
     }
   }
@@ -162,6 +171,7 @@ function handle(data, url, body) {
     case undefined:
       return {
         ...data,
+        members: data.members.map(({ id, name, email, tags }) => ({ id, name, email, tags })),
         stays: [...stays].sort(byDate('checkOut')).reverse(),
         invitations: [...invitations].sort(byDate('due')),
       }
@@ -223,12 +233,14 @@ function handle(data, url, body) {
 
 export function request(url, body) {
   if (url === 'demo/reset') {
+    sessionStorage.removeItem(key + '.member')
     sessionStorage.removeItem(key)
     localStorage.removeItem(key)
     return { ok: true }
   }
   const saved = localStorage.getItem(key)
   const data = saved ? JSON.parse(saved) : initialData()
+  seedOffers(data)
   // Keep previous demo edits when an existing review browser first gains the planner.
   const original = data.programmes.find((p) => p.code === event.code)
   if (original && !original.planner) original.planner = event.planner
