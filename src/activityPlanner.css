@@ -16,7 +16,7 @@
 }
 .planner-launch strong {
   display: block;
-  font: 700 clamp(21px, 4vw, 25px)/1.1 var(--head);
+  font: 600 clamp(21px, 4vw, 25px)/1.1 var(--head);
 }
 .planner-launch small {
   display: block;
@@ -109,7 +109,7 @@
   margin-bottom: 3px;
 }
 .activity-planner .plan-head h2 {
-  font: 700 clamp(25px, 6.8vw, 32px)/1.08 var(--head);
+  font: 600 clamp(25px, 6.8vw, 32px)/1.08 var(--head);
   color: white;
   display: -webkit-box;
   -webkit-line-clamp: 3;
@@ -226,7 +226,7 @@
   display: flex;
   gap: 8px;
   align-items: center;
-  font: 700 21px/1.15 var(--head);
+  font: 600 21px/1.15 var(--head);
   color: #133858;
 }
 .plan-period h3 svg {
@@ -275,7 +275,7 @@
   display: block;
 }
 .plan-description strong {
-  font: 700 clamp(19px, 4.7vw, 22px)/1.1 var(--head);
+  font: 600 clamp(19px, 4.7vw, 22px)/1.1 var(--head);
 }
 .plan-description small {
   font-size: 14px;

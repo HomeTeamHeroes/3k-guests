@@ -58,7 +58,7 @@
   text-align: center;
 }
 .coupon-ticket strong {
-  font: 700 21px/1.1 var(--head);
+  font: 600 21px/1.1 var(--head);
   display: block;
 }
 .coupon-ticket span {
