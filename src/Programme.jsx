@@ -3,6 +3,7 @@ import { Icon, request, useGuide } from './common'
 import { Guestbook } from './Guestbook'
 import { guestLocale } from './guestDay'
 import './programme.css'
+const ActivityPlanner = React.lazy(() => import('./ActivityPlanner'))
 
 export default function Programme(props) {
   const { lang, scope, now, scroller } = useGuide()
@@ -10,6 +11,7 @@ export default function Programme(props) {
   const [visit, setVisit] = useState()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [revision, refresh] = React.useReducer((n) => n + 1, 0)
   const path = 'visit/' + scope
   const section = useRef()
   const p = visit?.programme
@@ -38,7 +40,7 @@ export default function Programme(props) {
       current = false
       document.removeEventListener('visibilitychange', refresh)
     }
-  }, [now, busy, path])
+  }, [now, busy, path, revision])
 
   async function changeSession(event) {
     event.preventDefault()
@@ -61,6 +63,22 @@ export default function Programme(props) {
   const format = (day) => new Date(day + 'T12:00Z').toLocaleDateString(guestLocale(lang), { timeZone: 'UTC' })
   return (
     <Guestbook {...props} programme={p}>
+      {p?.planner && (
+        <React.Suspense fallback={null}>
+          <ActivityPlanner
+            programme={p}
+            refresh={refresh}
+            onSave={(planner) => {
+              setVisit((current) =>
+                current?.programme?.planner?.version === p.planner.version
+                  ? { ...current, programme: { ...current.programme, planner } }
+                  : current,
+              )
+              refresh()
+            }}
+          />
+        </React.Suspense>
+      )}
       {visit?.enabled && (
         <section
           ref={section}

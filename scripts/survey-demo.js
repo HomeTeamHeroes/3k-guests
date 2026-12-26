@@ -12,12 +12,9 @@ export async function installDemo({ app, db, queue, transaction, startSession })
     const { start, stays, campaigns, responses } = samples()
     transaction(() => {
       db.exec('DELETE FROM invitations; DELETE FROM campaigns; DELETE FROM stays; DELETE FROM programmes;')
-      db.prepare("INSERT INTO programmes VALUES ('pajulahti',?,?,?,?,1)").run(
-        event.code,
-        event.title,
-        JSON.stringify(event.body),
-        event.url,
-      )
+      db.prepare(
+        "INSERT INTO programmes(campus,code,title,body,url,visible,planner) VALUES ('pajulahti',?,?,?,?,1,?)",
+      ).run(event.code, event.title, JSON.stringify(event.body), event.url, JSON.stringify(event.planner))
       const add = db.prepare(`INSERT INTO stays(campus,name,email,checkIn,checkOut,code,access)
         VALUES('pajulahti',?,?,?,?,?,?)`)
       sampleIds.clear()

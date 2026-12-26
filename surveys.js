@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto'
 import { z } from 'zod'
 import { guestDate } from './src/guestDay.js'
-import { address, answers, campaign, programme, readStays } from './surveyModel.js'
+import { address, answers, campaign, programme, readStays, activitySelection } from './surveyModel.js'
+import { guestPlanner, validEntries } from './activityPlan.js'
 import { campuses, createQueue, digest, secret, smtp } from './surveyQueue.js'
 
 const token = z.string().regex(/^[a-f0-9]{64}$/)
@@ -29,20 +30,48 @@ export function installSurveys({ app, db, server, logged, fail, transaction, dem
     Object.hasOwn(campuses, req.params.campus) ? next() : fail(res, 404, 'missing')
   const sessionKey = (req) => digest(req.headers.cookie?.match(visitPattern)?.[1] || '')
   const visit = '/api/visit/:campus'
-  app.get(visit, campusOnly, (req, res) => {
-    const { campus } = req.params
-    const today = guestDate()
+  function currentVisit(req) {
     const info = get(
-      `SELECT p.title,p.body,p.url,s.checkIn,s.checkOut FROM visit_sessions v
+      `SELECT s.id,p.title,p.body,p.url,p.planner,s.checkIn,s.checkOut,a.entries FROM visit_sessions v
       JOIN stays s ON s.id=v.stay JOIN programmes p ON p.campus=s.campus AND p.code=s.code
+      LEFT JOIN activity_plans a ON a.stay=s.id
       WHERE v.key=? AND v.expires>? AND s.campus=? AND p.visible=1 AND ? BETWEEN s.checkIn AND s.checkOut`,
       sessionKey(req),
       Date.now(),
-      campus,
-      today,
+      req.params.campus,
+      guestDate(),
     )
-    const enabled = !!get('SELECT 1 FROM programmes WHERE campus=? AND visible=1', campus)
-    res.json({ enabled, programme: info && { ...info, body: JSON.parse(info.body) } })
+    if (!info) return
+    const { id, entries, planner, body, ...details } = info
+    const config = JSON.parse(planner)
+    return {
+      id,
+      config,
+      ...details,
+      body: JSON.parse(body),
+      planner: guestPlanner(config, info, JSON.parse(entries || '[]'), digest),
+    }
+  }
+  app.get(visit, campusOnly, (req, res) => {
+    const { id, config, ...details } = currentVisit(req) || {}
+    const enabled = !!get('SELECT 1 FROM programmes WHERE campus=? AND visible=1', req.params.campus)
+    res.json({ enabled, programme: id ? details : undefined })
+  })
+  app.post(visit + '/plan', campusOnly, (req, res) => {
+    const proposed = activitySelection.parse(req.body)
+    transaction(() => {
+      const current = currentVisit(req)
+      if (!current?.planner) return fail(res, 403, 'unavailable')
+      if (proposed.version !== current.planner.version) return fail(res, 409, 'changed')
+      const entries = validEntries(proposed.entries, current.planner.activities, current)
+      if (entries.length !== proposed.entries.length) return fail(res, 422, 'validation')
+      run(
+        'INSERT INTO activity_plans(stay,entries) VALUES (?,?) ON CONFLICT(stay) DO UPDATE SET entries=excluded.entries',
+        current.id,
+        JSON.stringify(entries),
+      )
+      res.json(guestPlanner(current.config, current, entries, digest))
+    })
   })
   const attempts = new Map()
   app.post(visit, campusOnly, (req, res) => {
@@ -112,6 +141,7 @@ export function installSurveys({ app, db, server, logged, fail, transaction, dem
       ...p,
       visible: !!p.visible,
       body: JSON.parse(p.body),
+      planner: JSON.parse(p.planner) || undefined,
     }))
     const stays = all(
       'SELECT id,name,email,checkIn,checkOut,code FROM stays WHERE campus=? ORDER BY checkOut DESC,id DESC',
@@ -131,14 +161,15 @@ export function installSurveys({ app, db, server, logged, fail, transaction, dem
   app.post(staff + '/programme', (req, res) => {
     const p = programme.parse(req.body)
     run(
-      `INSERT INTO programmes VALUES(?,?,?,?,?,?) ON CONFLICT(campus,code) DO UPDATE SET
-      title=excluded.title, body=excluded.body, url=excluded.url, visible=excluded.visible`,
+      `INSERT INTO programmes(campus,code,title,body,url,visible,planner) VALUES(?,?,?,?,?,?,?) ON CONFLICT(campus,code) DO UPDATE SET
+      title=excluded.title, body=excluded.body, url=excluded.url, visible=excluded.visible, planner=excluded.planner`,
       req.params.campus,
       p.code,
       p.title,
       JSON.stringify(p.body),
       p.url,
       Number(p.visible),
+      JSON.stringify(p.planner || null),
     )
     res.json({ ok: true })
   })

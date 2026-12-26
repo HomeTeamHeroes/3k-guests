@@ -1,3 +1,97 @@
+.planner-editor,
+.activity-editor > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.planner-editor {
+  border-block: 1px solid var(--line);
+  padding: 12px 0 20px;
+}
+.planner-toggle {
+  display: flex;
+  gap: 12px;
+  min-height: 44px;
+  align-items: center;
+  cursor: pointer;
+  font-weight: 700;
+}
+.staff .planner-toggle input {
+  appearance: none;
+  border: none;
+  min-height: 26px;
+  cursor: pointer;
+  margin: 0;
+  background: #64748b;
+  width: 46px;
+  height: 26px;
+  flex: none;
+  border-radius: 20px;
+  padding: 3px;
+}
+.staff .planner-toggle input:checked {
+  background: #096477;
+}
+.planner-toggle input:before {
+  content: '';
+  display: block;
+  background: white;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+}
+.planner-toggle input:checked:before {
+  transform: translateX(20px);
+}
+.activity-editor {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.activity-editor > button {
+  width: 100%;
+  padding: 10px 12px;
+  gap: 12px;
+  text-align: left;
+  justify-content: flex-start;
+}
+.activity-editor > button > span:not(.photo) {
+  flex: 1;
+}
+.activity-editor > button .photo {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  flex-shrink: 0;
+}
+.activity-editor small {
+  display: block;
+  color: var(--tone);
+  font-weight: 500;
+  margin-top: 3px;
+}
+.activity-editor > div {
+  padding: 12px;
+  border-top: 1px solid var(--line);
+}
+.planner-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: end;
+}
+.planner-add .field {
+  flex: 1 1 175px;
+}
+.planner-editor .field {
+  min-width: 0;
+}
+.planner-editor :is(input:not([type='checkbox']), select) {
+  max-width: 100%;
+  min-width: 0;
+}
+.planner-editor [role='status'] {
+  color: #8e2940;
+}
 .survey-admin {
   padding-top: 12px;
   min-width: 0;

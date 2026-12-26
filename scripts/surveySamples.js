@@ -27,11 +27,91 @@ const people = [
   'Aada Tuuli',
   'Eeli Kuusi',
 ]
+const tr = (fi, en, sv) => ({ fi, en, sv })
 export const event = programme.parse({
   code: 'JOULU26',
   title: 'Joulu Pajulahdessa',
   visible: true,
   url: '',
+  planner: {
+    enabled: true,
+    activities: [
+      {
+        id: 'walk',
+        time: '09:30',
+        duration: 60,
+        photo: 'v0',
+        title: tr('Talvikävely', 'Winter walk', 'Vinterpromenad'),
+        detail: tr(
+          'Lähtö vastaanotosta. Pue lämpimät kengät.',
+          'Meet at reception. Wear warm shoes.',
+          'Samling vid receptionen. Ta på dig varma skor.',
+        ),
+      },
+      {
+        id: 'swim',
+        time: '11:00',
+        duration: 45,
+        photo: '63',
+        flexible: true,
+        title: tr('Oma uintihetki', 'Swim at your own pace', 'Simma i egen takt'),
+        detail: tr(
+          'Uimahalli · Tarkista yleisövuorot ja hinnat vastaanotosta.',
+          'Pool · Check public hours and prices at reception.',
+          'Simhallen · Kontrollera tider och priser i receptionen.',
+        ),
+      },
+      {
+        id: 'baking',
+        time: '13:00',
+        duration: 60,
+        photo: '31',
+        title: tr('Perheen piparipaja', 'Family gingerbread workshop', 'Pepparkaksverkstad'),
+        detail: tr(
+          'Ravintola · Koristele pipareita yhdessä perheen kanssa.',
+          'Restaurant · Decorate gingerbread with the family.',
+          'Restaurangen · Dekorera pepparkakor med familjen.',
+        ),
+      },
+      {
+        id: 'forest',
+        time: '14:30',
+        duration: 45,
+        photo: '33',
+        flexible: true,
+        title: tr('Metsäretki', 'Forest trail', 'Skogstur'),
+        detail: tr(
+          'Luontopolku · Hae reittikartta vastaanotosta.',
+          'Nature trail · Pick up a trail map at reception.',
+          'Naturstigen · Hämta en karta i receptionen.',
+        ),
+      },
+      {
+        id: 'sauna',
+        time: '16:30',
+        duration: 60,
+        photo: 'v73',
+        title: tr('Rantasauna', 'Lakeside sauna', 'Strandbastu'),
+        detail: tr(
+          'Rantasauna · Ota oma pyyhe mukaan.',
+          'Lakeside sauna · Bring your towel.',
+          'Strandbastu · Ta med en handduk.',
+        ),
+      },
+      {
+        id: 'evening',
+        time: '19:00',
+        duration: 60,
+        photo: '8',
+        title: tr('Joululauluja ja glögiä', 'Carols and mulled juice', 'Julsånger och glögg'),
+        detail: tr(
+          'Takkatupa · Kokoonnutaan takan äärelle.',
+          'Fireside lounge · Gather around the fire.',
+          'Brasrummet · Vi samlas vid brasan.',
+        ),
+      },
+    ],
+  },
   body: {
     fi: 'Tervetuloa viettämään joulua! Tässä on päivän esimerkkiohjelma.\n\n09.30  Talvikävely · lähtö vastaanotosta\n13.00  Koko perheen piparipaja · ravintola\n16.30  Rantasauna · ota oma pyyhe mukaan\n19.00  Joululauluja ja glögiä · takkatupa',
     en: 'Welcome to Christmas at Pajulahti! Here’s today’s sample programme.\n\n09:30  Winter walk · meet at reception\n13:00  Family gingerbread workshop · restaurant\n16:30  Lakeside sauna · bring a towel\n19:00  Carols and mulled juice · fireside lounge',

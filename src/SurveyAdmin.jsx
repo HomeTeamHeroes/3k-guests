@@ -3,6 +3,7 @@ import { Icon, request } from './common'
 import { Field } from './Editors'
 import { Invitations, Outbox } from './Invitations'
 import Results from './Results'
+import PlannerEditor, { invalidPlanner } from './PlannerEditor'
 import './surveyAdmin.css'
 
 export default function SurveyAdmin({ a, lang, scope, expired, campus }) {
@@ -106,7 +107,7 @@ export default function SurveyAdmin({ a, lang, scope, expired, campus }) {
       <div role="status">{busy ? '…' : message}</div>
       {data && (
         <div inert={busy} className="survey-section">
-          <Panel {...{ a, lang, campus, data, run, notify, report, select, eventOptions }} />
+          <Panel {...{ a, lang, campus, scope, data, run, notify, report, select, eventOptions }} />
         </div>
       )}
     </div>
@@ -291,7 +292,7 @@ function People({ a, data, run, notify, report, select, eventOptions }) {
   )
 }
 const blank = { code: '', title: '', body: { fi: '', en: '', sv: '' }, url: '', visible: true }
-function Programmes({ a, data, run, notify, select }) {
+function Programmes({ a, data, scope, run, notify, select }) {
   const [selected, choose] = useState('')
   const [form, set] = useState(blank)
   const unused = [
@@ -305,6 +306,7 @@ function Programmes({ a, data, run, notify, select }) {
   }
   async function save(e) {
     e.preventDefault()
+    if (invalidPlanner(form.planner)) return
     if (!selected && data.programmes.some((p) => p.code === form.code.trim().toUpperCase()))
       return notify(
         a(
@@ -342,6 +344,12 @@ function Programmes({ a, data, run, notify, select }) {
           >
             <span>
               {p.title} · {p.code}
+              {p.planner?.enabled && (
+                <small>
+                  {' '}
+                  · {a('Aktiviteetit', 'Activities')} ({p.planner.activities.length})
+                </small>
+              )}
             </span>
             <span>
               {p.visible ? a('Näkyvissä', 'Visible') : a('Piilotettu', 'Hidden')}{' '}
@@ -424,8 +432,17 @@ function Programmes({ a, data, run, notify, select }) {
           />
           {a('Näytä osallistujille vierailun aikana', 'Show to participants during their stay')}
         </label>
+        <PlannerEditor
+          key={selected}
+          {...{ a, scope }}
+          value={form.planner}
+          onChange={(planner) => set({ ...form, planner })}
+        />
         <div className="between">
-          <button className="primary" disabled={!form.body.fi.trim() && !form.body.en.trim()}>
+          <button
+            className="primary"
+            disabled={invalidPlanner(form.planner) || (!form.body.fi.trim() && !form.body.en.trim())}
+          >
             {a('Tallenna ohjelma', 'Save programme')}
           </button>
           <button type="button" onClick={() => select('compose')}>

@@ -1,6 +1,7 @@
 // Static Vercel preview only. Nothing here authenticates a real guest or contacts a server.
 import { guestDate } from '../src/guestDay.js'
 import {
+  activitySelection,
   answers,
   campaign,
   campaignPlan,
@@ -10,6 +11,7 @@ import {
   renderMail,
 } from '../surveyModel.js'
 import { event, samples } from './surveySamples.js'
+import { guestPlanner, validEntries } from '../activityPlan.js'
 
 const key = '3k.joulu-preview.v1'
 const random = () => crypto.randomUUID().replaceAll('-', '')
@@ -117,19 +119,32 @@ function handle(data, url, body) {
     sessionStorage.removeItem(key)
     return { ok: true }
   }
-  if (url === 'visit/pajulahti') {
-    const access = body ? body.access.trim().toLowerCase() : sessionStorage.getItem(key)
+  if (url === 'visit/pajulahti' || url === 'visit/pajulahti/plan') {
+    const editing = url.endsWith('/plan')
+    const login = body && !editing
+    const access = login ? body.access.trim().toLowerCase() : sessionStorage.getItem(key)
     const p = stays.find(
-      (p) => current(p) && p.access === access && (!body || p.email === body.email.trim().toLowerCase()),
+      (p) => current(p) && p.access === access && (!login || p.email === body.email.trim().toLowerCase()),
     )
     const course = p && programmes.find((c) => c.visible && c.code === p.code)
-    if (body) {
+    const view = () => guestPlanner(course?.planner, p, p?.entries || [], (s) => s)
+    if (editing) {
+      const proposed = activitySelection.parse(body)
+      const planner = view()
+      if (!planner) throw new Error('unavailable')
+      if (planner.version !== proposed.version) throw new Error('changed')
+      const entries = validEntries(proposed.entries, planner.activities, p)
+      if (entries.length !== proposed.entries.length) throw new Error('validation')
+      p.entries = entries
+      return view()
+    }
+    if (login) {
       if (!course) throw new Error('unavailable')
       sessionStorage.setItem(key, access)
     }
     return {
       enabled: programmes.some((c) => c.visible),
-      programme: course && { ...course, checkIn: p.checkIn, checkOut: p.checkOut },
+      programme: course && { ...course, planner: view(), checkIn: p.checkIn, checkOut: p.checkOut },
     }
   }
   if (url === 'survey') {
@@ -214,6 +229,9 @@ export function request(url, body) {
   }
   const saved = localStorage.getItem(key)
   const data = saved ? JSON.parse(saved) : initialData()
+  // Keep previous demo edits when an existing review browser first gains the planner.
+  const original = data.programmes.find((p) => p.code === event.code)
+  if (original && !original.planner) original.planner = event.planner
   tick(data, new Date())
   try {
     const result = handle(data, url, body)

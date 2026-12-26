@@ -233,6 +233,45 @@ test('Private programmes, isolated stays, protected imports, revocation and sing
   assert.equal((await api('visit/pajulahti', credentials)).status, 403)
   const visitor = cookieOf(await api(visit, credentials))
   assert.equal((await (await api(visit, undefined, visitor)).json()).programme.body.fi, p.body.fi)
+  const myProgramme = async () => (await (await api(visit, undefined, visitor)).json()).programme
+  assert.equal((await myProgramme()).planner, undefined)
+  const walk = { id: 'walk', title: { fi: 'Leiriretki', en: '', sv: '' }, time: '09:00', duration: 60 }
+  const planner = {
+    enabled: true,
+    activities: [
+      walk,
+      { ...walk, id: 'swim', time: '10:00', flexible: true },
+      { ...walk, id: 'old', date: '2001-01-01' },
+    ],
+  }
+  await staff('/programme', { ...p, planner: { ...planner, activities: [walk, walk] } }, 422)
+  await staff('/programme', { ...p, planner })
+  const plan = (await myProgramme()).planner
+  assert.deepEqual(
+    plan.activities.map((a) => a.id),
+    ['walk', 'swim'],
+  )
+  const row = { id: 'walk', day, time: '09:00' }
+  const update = { version: plan.version, entries: [row] }
+  assert.equal((await api(visit + '/plan', update)).status, 403)
+  assert.equal((await api('visit/pajulahti/plan', update, visitor)).status, 403)
+  for (const entries of [
+    [{ ...row, id: 'other' }],
+    [{ ...row, day: '2001-01-01' }],
+    [{ ...row, time: '08:00' }],
+    [row, row],
+    [row, { ...row, id: 'swim', time: '09:30' }],
+  ]) {
+    assert.equal((await api(visit + '/plan', { ...update, entries }, visitor)).status, 422)
+  }
+  assert.equal((await api(visit + '/plan', update, visitor)).status, 200)
+  assert.equal((await api(visit + '/plan', update, visitor)).status, 409)
+  assert.deepEqual((await myProgramme()).planner.entries, [row])
+  await staff('/programme', { ...p, planner: { ...planner, enabled: false } })
+  assert.equal((await myProgramme()).planner, undefined)
+  assert.equal((await api(visit + '/plan', update, visitor)).status, 403)
+  await staff('/programme', { ...p, planner })
+  assert.deepEqual((await myProgramme()).planner.entries, [row])
   assert.deepEqual(await (await api('visit/pajulahti', undefined, visitor)).json(), { enabled: false })
   await staff('/programme', { ...p, visible: false })
   assert.deepEqual(await (await api(visit, undefined, visitor)).json(), { enabled: false })
@@ -258,6 +297,7 @@ test('Private programmes, isolated stays, protected imports, revocation and sing
   const results = await Promise.all([api('survey', { token, answers }), api('survey', { token, answers })])
   assert.deepEqual(results.map((r) => r.status).sort(), [200, 409])
   await staff('/remove/' + id, {})
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM activity_plans WHERE stay=?').get(id).n, 0)
   assert.equal((await api('survey', { token })).status, 404)
   assert.deepEqual(await (await api(visit, undefined, visitor)).json(), { enabled: true })
   assert.equal((await staff()).invitations.find((i) => i.id === item.id).answers.overall, 4)

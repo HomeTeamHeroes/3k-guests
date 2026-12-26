@@ -8,6 +8,14 @@ On your phone, open the Vercel review in [Finnish](https://3k-guests-git-review-
 
 Run `npm run test:phone` to build and check this preview locally. The read-only guide at the root and GitHub Pages stay separate from the survey demo.
 
+### Activity selector
+
+Open **Guest → Plan your day** (**Vieras → Suunnittele päiväsi**). Pick a date and tap **+** to add an activity. Tap its photo or name for details, to move it to another available day, or to change a flexible start time. **My plan** shows the entire stay in chronological order. Export a calendar copy as an `.ics` file. Times use Helsinki time. Plans do not reserve places or check availability.
+
+In **Admin → Programmes**, select an event and turn on **Activity selector** (**Aktiviteettivalitsin**). New events start with it off. Choose an activity from the published campus guide or create your own. Set a date or leave it blank for a daily option. Add instructions, a photo and a link if needed. Choose whether participants can adjust the start time, then save the programme. The six activities for Joulu Pajulahdessa are fictional examples.
+
+The Node app keeps plans per stay and checks access on each save. Removing a stay deletes its plan. Switching off the selector hides the choices and keeps saved plans for later. The Vercel sample stores plans only in the current browser.
+
 ### Local server demo
 
 After installing dependencies, run `npm run demo:surveys` and open [the interactive demo](http://127.0.0.1:4180/demo) in English or [the Finnish version](http://127.0.0.1:4180/demo?lang=fi). The launcher signs you into an isolated copy of the guest guide and admin panel. Use fictional data only.

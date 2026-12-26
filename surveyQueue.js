@@ -49,6 +49,9 @@ export function createQueue(db, transaction, send) {
     CREATE TABLE IF NOT EXISTS visit_sessions (
       key TEXT PRIMARY KEY, stay INTEGER REFERENCES stays(id) ON DELETE CASCADE, expires INTEGER
     );
+    CREATE TABLE IF NOT EXISTS activity_plans (
+      stay INTEGER PRIMARY KEY REFERENCES stays(id) ON DELETE CASCADE, entries TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS campaigns (
       id INTEGER PRIMARY KEY, campus TEXT, settings TEXT, created INTEGER
     );
@@ -63,6 +66,13 @@ export function createQueue(db, transaction, send) {
     CREATE INDEX IF NOT EXISTS campaign_mail ON invitations(campaign);
     UPDATE invitations SET status='failed' WHERE status='sending';
   `)
+  if (
+    !db
+      .prepare('PRAGMA table_info(programmes)')
+      .all()
+      .some((column) => column.name === 'planner')
+  )
+    db.exec('ALTER TABLE programmes ADD COLUMN planner TEXT')
   const all = (q, ...args) => db.prepare(q).all(...args)
   const get = (q, ...args) => db.prepare(q).get(...args)
   const run = (q, ...args) => db.prepare(q).run(...args)

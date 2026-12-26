@@ -1,6 +1,7 @@
 import { parse } from 'csv-parse/sync'
 import { z } from 'zod'
 import { guestDate, guestLocale, helsinkiClock } from './src/guestDay.js'
+import { minutes } from './activityPlan.js'
 
 export const address = z.string().trim().toLowerCase().max(254).email()
 const code = z
@@ -18,12 +19,44 @@ const line = (length) =>
 const day = z.iso.date().refine((d) => d >= '2000-01-01' && d < '2100-01-01')
 const text = z.string().trim().max(6000)
 const translation = z.object({ fi: text, en: text, sv: text })
+const clockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+const activityId = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/)
+const link = z.union([z.literal(''), z.url({ protocol: /^https$/ }).max(1024)])
+const titleText = z.string().trim().max(100)
+const activity = z
+  .object({
+    id: activityId,
+    title: z.object({ fi: titleText, en: titleText, sv: titleText }).refine((t) => t.fi || t.en),
+    detail: translation.default({ fi: '', en: '', sv: '' }),
+    photo: z.string().max(128).default(''),
+    url: link.default(''),
+    date: day.or(z.literal('')).default(''),
+    time: clockTime,
+    duration: z.number().int().min(1).max(1440),
+    flexible: z.boolean().default(false),
+  })
+  .refine((a) => minutes(a.time) + a.duration <= 1440)
+const planner = z
+  .object({
+    enabled: z.boolean(),
+    activities: z.array(activity).max(100),
+  })
+  .refine(
+    (p) =>
+      (!p.enabled || p.activities.length) &&
+      new Set(p.activities.map((a) => a.id)).size === p.activities.length,
+  )
+export const activitySelection = z.object({
+  version: z.string(),
+  entries: z.array(z.object({ id: activityId, day, time: clockTime })).max(500),
+})
 export const programme = z.object({
   code,
   title: line(120),
   body: translation.refine((t) => t.fi || t.en),
-  url: z.union([z.literal(''), z.url({ protocol: /^https$/ }).max(1024)]),
+  url: link,
   visible: z.boolean(),
+  planner: planner.optional(),
 })
 const stay = z
   .object({
