@@ -401,6 +401,73 @@ test('Glass defaults and explicit style choices survive navigation, language and
   assert.deepEqual(errors, [])
 })
 
+test('Style selection and banner visibility persist independently across visits and campuses', async (t) => {
+  const { page, site, errors } = await phone(t)
+  await page.setViewportSize({ width: 320, height: 568 })
+  const banner = page.locator('.style-banner')
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  const checkHidden = async (style) => {
+    await page.locator('[data-style="' + style + '"] .style-restore').waitFor()
+    assert.equal(await banner.count(), 0)
+  }
+  await page.goto(site + '?lang=sv')
+  await page.locator('.selector[data-style="glass"]').waitFor()
+  await page.evaluate(() => document.fonts.ready)
+  assert.equal((await banner.boundingBox()).height, 44)
+  await button('Classic').tap()
+  await button('Dölj utseendeväljaren').tap()
+  await checkHidden('classic')
+  await page.locator('.campus-card').first().tap()
+  await page.locator('.languages [lang="fi"]').tap()
+  await page.locator('.campus-title').tap()
+  await checkHidden('classic')
+  await page.locator('.campus-card').last().tap()
+  await page.waitForURL(site + 'kisakallio/?lang=fi&ui=classic')
+  await page.reload()
+  await checkHidden('classic')
+
+  // A shared preview can override the style for that link without changing the saved choice.
+  await page.goto(site + 'pajulahti/?lang=sv&ui=glass')
+  await checkHidden('glass')
+  await page.goto(site + 'kisakallio/services/?lang=en')
+  await page.locator('[data-style="classic"] .directory').waitFor()
+  await page.locator('.tabs a').first().tap()
+  await checkHidden('classic')
+  await button('Change style').tap()
+  await page.locator('.style-banner [aria-pressed="true"]:focus').waitFor()
+  assert.equal(await button('Classic').getAttribute('aria-pressed'), 'true')
+  assert.equal(await page.locator('.guest-content').evaluate((el) => el.scrollTop), 0)
+  await page.goto(site + '?lang=fi')
+  await page.locator('.selector[data-style="classic"] .style-banner').waitFor()
+  await button('Glass').tap()
+  await page.locator('.campus-card').first().tap()
+  await button('Piilota ulkoasun valinta').tap()
+  await page.goto(site + '?lang=sv')
+  await checkHidden('glass')
+  await button('Byt utseende').tap()
+  await page.locator('.selector[data-style="glass"] .style-banner').waitFor()
+  assert.deepEqual(errors, [])
+})
+
+test('When browser storage is blocked, the guide still supports style selection and dismissal', async (t) => {
+  const { page, site, errors } = await phone(t)
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {
+      get() {
+        throw new DOMException('Storage unavailable', 'SecurityError')
+      },
+    })
+  })
+  await page.goto(site + 'pajulahti/?lang=en')
+  await page.locator('[data-style="glass"] .style-banner').waitFor()
+  await page.getByRole('button', { name: 'Classic', exact: true }).tap()
+  await page.getByRole('button', { name: 'Hide style selector' }).tap()
+  await page.locator('.campus-title').tap()
+  await page.locator('.campus-card').last().tap()
+  await page.locator('.home-page[data-style="classic"] .style-restore').waitFor()
+  assert.deepEqual(errors, [])
+})
+
 test('Compact Glass controls and meal labels fit without clipping in each language', async (t) => {
   const { page, site, errors } = await phone(t)
   await page.setViewportSize({ width: 320, height: 568 })

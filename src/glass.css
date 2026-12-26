@@ -54,8 +54,42 @@
 .style-banner button[aria-pressed='false'] {
   padding-inline: calc(clamp(8px, 3vw, 20px) + 11px);
 }
+.style-banner .style-dismiss {
+  width: 44px;
+  padding: 0;
+  flex: none;
+}
+.style-dismiss svg {
+  color: white;
+}
+@media (max-width: 359px) {
+  .style-banner > span svg {
+    display: none;
+  }
+}
+.style-restore {
+  display: flex;
+  margin: 20px auto 0;
+  min-height: 44px;
+  padding: 0 16px;
+  color: var(--deep);
+  font:
+    550 15px/1.4 Inter,
+    system-ui,
+    sans-serif;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  border-radius: 12px;
+}
+.selector .style-restore {
+  color: white;
+}
+.style-banner .style-dismiss:hover {
+  background: #14405a;
+}
+.style-restore:focus-visible,
 .style-banner button:focus-visible {
-  outline: 2px solid white;
+  outline: 2px solid currentColor;
   outline-offset: -4px;
 }
 .selector:has(.style-banner) .select-top {

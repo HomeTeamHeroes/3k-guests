@@ -36,22 +36,39 @@ const CampusMap = !demo && lazy(() => import('./Map'))
 const preview = !demo && location.pathname.startsWith('/preview')
 const base = demo ? import.meta.env.BASE_URL.slice(0, -1) : preview ? '/preview' : ''
 const campuses = ['pajulahti', 'kisakallio']
+// Staff previews shouldn't read or change the visitor's preferences.
+function readPreference(key) {
+  if (preview) return null
+  try {
+    return localStorage.getItem('guide.' + key)
+  } catch {
+    return null
+  }
+}
+function savePreference(key, value) {
+  if (preview) return
+  try {
+    localStorage.setItem('guide.' + key, value)
+  } catch {
+    // Keep the guide usable in browsers that block or limit storage.
+  }
+}
 const getLang = () =>
-  guestLanguage(
-    new URLSearchParams(location.search).get('lang') || (!preview && localStorage.getItem('guide.language')),
-  )
+  guestLanguage(new URLSearchParams(location.search).get('lang') || readPreference('language'))
 function current() {
   const path = location.pathname.slice(base.length).replace(/\/index\.html$/, '/')
   const [id, page = 'home', poi] = path.split('/').filter(Boolean)
   const params = new URLSearchParams(location.search)
-  const ui = params.get('ui')
+  const requested = params.get('ui')
+  const ui = requested === 'classic' || requested === 'glass' ? requested : null
   return {
     id,
     page,
     poi,
     topic: location.hash.slice(1),
     category: params.get('category'),
-    ui: ui === 'classic' || ui === 'glass' ? ui : null,
+    ui,
+    style: ui || (readPreference('style') === 'classic' ? 'classic' : 'glass'),
   }
 }
 function Topography() {
@@ -91,7 +108,8 @@ function Brand() {
   )
 }
 function StyleBanner() {
-  const { t, style, changeStyle } = useGuide()
+  const { t, style, changeStyle, bannerHidden, setStyleBannerHidden } = useGuide()
+  if (bannerHidden) return null
   return (
     <div className="style-banner" role="group" aria-labelledby="style-label">
       <span id="style-label">
@@ -104,7 +122,29 @@ function StyleBanner() {
           {value === 'glass' ? 'Glass' : 'Classic'}
         </button>
       ))}
+      <button
+        className="style-dismiss"
+        type="button"
+        aria-label={t({
+          fi: 'Piilota ulkoasun valinta',
+          en: 'Hide style selector',
+          sv: 'Dölj utseendeväljaren',
+        })}
+        onClick={() => setStyleBannerHidden(true)}
+      >
+        <Icon name="X" size={20} />
+      </button>
     </div>
+  )
+}
+function StyleRestore() {
+  const { t, bannerHidden, setStyleBannerHidden } = useGuide()
+  if (!bannerHidden) return null
+  return (
+    <button className="style-restore" type="button" onClick={() => setStyleBannerHidden(false)}>
+      <Icon name="Palette" size={18} />
+      {t({ fi: 'Vaihda ulkoasua', en: 'Change style', sv: 'Byt utseende' })}
+    </button>
   )
 }
 function Selector({ data, choose, back }) {
@@ -164,6 +204,7 @@ function Selector({ data, choose, back }) {
             {u('back')}
           </button>
         )}
+        <StyleRestore />
       </main>
     </div>
   )
@@ -377,8 +418,8 @@ function Guest() {
   const [route, setRoute] = useState(current),
     [lang, setLang] = useState(getLang),
     [switching, switchCampus] = useState(false)
-  const { id, page, poi, category, topic, ui } = route
-  const style = ui || 'glass'
+  const { id, page, poi, category, topic, ui, style } = route
+  const [bannerHidden, setBannerHidden] = useState(() => readPreference('styleBannerDismissed') === 'true')
   const [now, setNow] = useState(() => new Date())
   const date = guestDate(now)
   useEffect(() => {
@@ -412,8 +453,7 @@ function Guest() {
     if (history.state?.parent === id) history.back()
     else go('page:home', { replace: true })
   }
-  // Keep plain links on the default design and carry explicit choices through
-  // deep links (including the map's own query) and browser history.
+  // Carry explicit style links through navigation. Plain links use the saved preference.
   function campusPath(campus, suffix = '') {
     const path = base + '/' + campus + suffix + (demo ? '/?lang=' + lang : '')
     if (!ui) return path
@@ -438,7 +478,7 @@ function Guest() {
         })
       : request('guide' + (preview ? '?preview=1' : ''))
     guide.then(setData).catch(() => setError(true))
-    const last = !preview && localStorage.getItem('guide.campus')
+    const last = readPreference('campus')
     if (!demo && location.pathname === '/' && campuses.includes(last))
       navigate(campusPath(last), { replace: true })
     const previousRestoration = history.scrollRestoration
@@ -459,7 +499,7 @@ function Guest() {
     document.documentElement.lang = lang
     document.querySelector('meta[name="theme-color"]').content =
       guestDesign === 'paper' ? '#ffffff' : '#102e4c'
-    if (!preview) localStorage.setItem('guide.language', lang)
+    savePreference('language', lang)
     if (demo || location.search.includes('lang=')) {
       const url = new URL(location.href)
       url.searchParams.set('lang', lang)
@@ -467,7 +507,7 @@ function Guest() {
     }
   }, [lang])
   useEffect(() => {
-    if (!preview && campuses.includes(id)) localStorage.setItem('guide.campus', id)
+    if (campuses.includes(id)) savePreference('campus', id)
   }, [id])
   function changeLanguage(next) {
     if (next === lang) return
@@ -475,12 +515,27 @@ function Guest() {
     setLang(next)
   }
   function changeStyle(next) {
+    // Only a deliberate selection changes the preference, never opening a shared URL.
+    savePreference('style', next)
     if (next === style) return
     const url = new URL(location.href)
     url.searchParams.set('ui', next)
     history.replaceState(history.state, '', url)
     pending.current = { saved: readPosition(), keepFocus: true }
     setRoute(current())
+  }
+  function setStyleBannerHidden(hidden) {
+    savePreference('styleBannerDismissed', String(hidden))
+    setBannerHidden(hidden)
+    // Both actions remove the focused button. Move focus to a visible control at the top.
+    requestAnimationFrame(() => {
+      const surface = scroller.current || window
+      surface.scrollTo(0, 0)
+      const target = hidden
+        ? '.guest-head .logo, .select-top [aria-pressed="true"]'
+        : '.style-banner [aria-pressed="true"]'
+      document.querySelector(target)?.focus({ preventScroll: true })
+    })
   }
   useLayoutEffect(() => {
     if (!data || !c || switching) return
@@ -543,6 +598,8 @@ function Guest() {
     design: guestDesign,
     style,
     changeStyle,
+    bannerHidden,
+    setStyleBannerHidden,
     campusPath,
     poi,
     category,
@@ -582,7 +639,10 @@ function Guest() {
             <Header />
             <main id="main" tabIndex="-1" key={id + page}>
               {home && item ? (
-                <Guestbook page={item} Section={Section} topic={topic} />
+                <>
+                  <Guestbook page={item} Section={Section} topic={topic} />
+                  <StyleRestore />
+                </>
               ) : (
                 <>
                   <PageHeading item={item} />
