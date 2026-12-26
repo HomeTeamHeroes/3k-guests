@@ -341,6 +341,7 @@
   flex: 1 0 23%;
   min-height: 70px;
   padding: 9px 3px;
+  border-radius: var(--radius);
   align-items: center;
   justify-content: center;
   flex-direction: column;
@@ -351,7 +352,6 @@
 }
 .tab:focus-visible {
   outline-offset: -4px;
-  border-radius: 30px;
 }
 .tab[aria-current] {
   font-weight: 700;
@@ -387,7 +387,6 @@
 }
 [data-glass] .tab {
   min-height: 56px;
-  border-radius: 30px;
   padding-block: 6px;
   gap: 3px;
   font-size: clamp(11.5px, 3.35vw, 15px);
