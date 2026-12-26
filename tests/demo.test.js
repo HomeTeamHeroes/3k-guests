@@ -339,8 +339,24 @@ test(`Phone demos support direct links, switching, events, navigation and refres
 
 test('Glass preview stays opt-in across navigation, language and campus changes', async (t) => {
   const { page, site, errors } = await phone(t)
+  async function checkGlassText() {
+    const labels = await page
+      .locator('.dining-actions summary, .dining-actions a, .activity-time, .show-stories, .story-link, .tab')
+      .evaluateAll((nodes) =>
+        nodes.map((node) => {
+          const style = getComputedStyle(node)
+          return { label: node.className, color: style.color, shadow: style.textShadow }
+        }),
+      )
+    assert.ok(labels.some(({ label }) => label === 'activity-time'))
+    for (const { label, color, shadow } of labels) {
+      assert.equal(color, 'rgb(255, 255, 255)', label)
+      assert.equal(shadow, 'none', label)
+    }
+  }
   await page.goto(site + 'pajulahti/?lang=fi&ui=glass')
   await page.locator('[data-draft] #topic-nearby .glass-caption').waitFor()
+  await checkGlassText()
   await page.locator('.shortcuts a[href*="/services/"]').tap()
   await page.locator('.directory').waitFor()
   await page.locator('.languages [lang="sv"]').tap()
@@ -349,6 +365,7 @@ test('Glass preview stays opt-in across navigation, language and campus changes'
   await page.waitForURL(site + 'kisakallio/?lang=sv&ui=glass')
   await page.reload()
   await page.locator('[data-draft] #topic-feedback .glass-caption').first().waitFor()
+  await checkGlassText()
   await page.goto(site + 'kisakallio/?lang=sv')
   await page.locator('.welcome').waitFor()
   assert.equal(await page.locator('[data-draft], .glass-caption').count(), 0)

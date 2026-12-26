@@ -1,14 +1,55 @@
 /* Opt-in guest preview. Keep the existing layout, content and navigation. */
-[data-draft] {
-  --glass: linear-gradient(135deg, #0d526eeb, #092b48ed 86%);
+[data-design][data-draft] {
+  --ink: #061c36;
+  --tone: #132d45;
+  --accent: #00394d;
+  --deep: #052d42;
+  --blue: #123759;
+  --glass: linear-gradient(135deg, #093e56f5, #061f39f5 86%);
   --edge: 1px solid #ffffff73;
   --depth: inset 0 1px 3px #ffffff42, 0 5px 16px #0e32441f;
   --faint: #ffffff47;
   --ice: #a4efff;
   --surface: linear-gradient(130deg, #ffffffed, #eaf7fbd9);
+  -webkit-font-smoothing: auto;
+  font-synthesis: none;
 }
 .selector[data-draft] {
-  background: radial-gradient(ellipse at 20% 5%, #17647b, #092642 80%);
+  background: radial-gradient(ellipse at 20% 5%, #0c485f, #092642 80%);
+}
+[data-draft] .overline,
+[data-draft] .stay-rows > * > span,
+[data-draft] .pass-label,
+[data-draft] .pass-info span {
+  color: white;
+}
+/* Shade the photograph behind the letters, keeping the type itself sharp. */
+[data-draft] .welcome::after {
+  background:
+    linear-gradient(180deg, #00172ed9, #011b3340 46%, transparent 65%),
+    radial-gradient(ellipse at 10% 27%, #001831cc 15%, transparent 80%);
+}
+@media (min-width: 850px) {
+  [data-draft] .welcome::after {
+    background:
+      linear-gradient(180deg, #00172ee0, transparent 42%),
+      radial-gradient(ellipse at 12% 78%, #00162bd9 18%, transparent 62%);
+  }
+}
+[data-draft] .page-banner::after {
+  background: linear-gradient(180deg, #001631db, #031d3655 42%, #00162bd9 76%, #00162be8);
+}
+[data-draft] :is(.welcome-copy, .page-banner h1, .stay-card) {
+  text-shadow: none;
+}
+[data-draft] :is(.languages, .campus-switch, .stay-card) {
+  background: var(--glass);
+}
+[data-draft] .stay-card > .photo {
+  opacity: 0.035;
+}
+[data-draft] .search input::placeholder {
+  opacity: 1;
 }
 .guide[data-draft] {
   position: relative;
@@ -53,12 +94,14 @@
   background: linear-gradient(110deg, #10455d, #09263f);
   box-shadow: 0 -3px 14px #01273c24;
 }
-[data-draft] .tab {
-  color: #e2f5ff;
+[data-draft] .tab,
+[data-draft] .tab:active {
+  color: white;
+  background: transparent;
 }
 [data-draft] .tab[aria-current] {
-  background: #89e8ff26;
-  color: var(--ice);
+  background: #89e8ff1c;
+  color: white;
   box-shadow:
     inset 0 0 0 1px #92e8ff73,
     inset 0 2px 5px #fff2;
@@ -68,12 +111,12 @@
   border-radius: var(--radius);
   margin-top: -28px;
   padding: 10px 0;
-  background: linear-gradient(116deg, #115a70eb, #0a3551f5 60%, #092741f5);
+  background: linear-gradient(116deg, #09445af5, #082e48f5 60%, #071f37f5);
 }
 [data-draft] .shortcuts > a {
   position: relative;
   justify-content: center;
-  font-size: clamp(12px, 3.45vw, 16px);
+  font-size: clamp(12px, 3.7vw, 16px);
   min-height: 48px;
   gap: 4px;
   padding: 2px;
@@ -105,6 +148,22 @@
   outline-offset: -2px;
 }
 
+/* Use the accent tint for supporting icons only. */
+[data-draft]
+  :is(
+    .tab[aria-current],
+    .pass-label,
+    .story-link,
+    .activity-time,
+    .dining-actions,
+    .day-highlight,
+    .day-next,
+    .list-direction
+  )
+  svg {
+  color: var(--ice);
+}
+
 /* Today uses the same dividers and tabular time treatment as the stay panel. */
 [data-draft] .layout-today .book-dining {
   max-width: none;
@@ -113,16 +172,16 @@
 [data-draft] .story-list,
 [data-draft] .story {
   --ink: white;
-  --tone: #e1f1fa;
-  --accent: var(--ice);
+  --tone: white;
+  --accent: white;
   --line: var(--faint);
-  --deep: #d1f6ff;
+  --deep: white;
 }
 [data-draft] .dining-panel {
   position: relative;
   padding: 16px clamp(14px, 4vw, 26px) 5px;
   border-radius: var(--radius);
-  background: linear-gradient(115deg, #145d72ed, #0b3956f5 61%, #082740f5);
+  background: linear-gradient(115deg, #09435af5, #072f4bf7 61%, #061e36f7);
 }
 [data-draft] .dining-head {
   align-items: center;
@@ -155,13 +214,25 @@
 }
 [data-draft] .meal-caption {
   padding: 0;
+  font-size: 15px;
 }
 [data-draft] .meal-caption b {
   font-size: 20px;
 }
 [data-draft] .meal-status:not(.is-open) {
-  color: #073648;
+  color: #031f32;
   background: #a2edff;
+}
+[data-draft] .meal-status.is-open,
+[data-draft] .meal-note {
+  color: #002f2b;
+}
+[data-draft] .meal-note.is-exception,
+[data-draft] .week-exception {
+  color: #452400;
+}
+[data-draft] .meal-caption .meal-status {
+  font-size: 13px;
 }
 [data-draft] .meal-icon {
   color: #0c465c;
@@ -169,6 +240,10 @@
 [data-draft] .dining-panel .dining-actions {
   border-top: 1px solid var(--line);
   margin: 0;
+  font-size: 16px;
+}
+[data-draft] .dining-actions summary {
+  font-weight: 700;
 }
 [data-draft] .day-highlight small {
   color: var(--tone);
@@ -180,7 +255,7 @@
   border-radius: 14px;
 }
 [data-draft] .dining-panel .dining-line:has(.is-open) {
-  background: #60f7de26;
+  background: #60f7de17;
   color: white;
 }
 [data-draft] .dining-panel .dining-line svg,
@@ -260,10 +335,14 @@
   [data-draft] .day-highlight {
     gap: 8px;
   }
-  [data-draft] .day-highlight small {
-    font-size: 14px;
+}
+@media (max-width: 389px) {
+  [data-draft] .dining-panel .dining-actions {
+    font-size: 15px;
   }
-  [data-draft] .dining-actions {
+}
+@media (max-width: 359px) {
+  [data-draft] .dining-panel .dining-actions {
     font-size: 14px;
   }
 }
@@ -313,7 +392,7 @@
   align-items: flex-start;
   border-radius: 0 0 var(--radius) var(--radius);
   padding: 18px 20px 20px;
-  background: linear-gradient(130deg, #0b5069cf, #092b48d9 82%);
+  background: linear-gradient(130deg, #04394ee6, #061f39e8 82%);
   box-shadow: inset 0 1px 3px #ffffff30;
 }
 @media (min-width: 731px) {
@@ -344,13 +423,19 @@
   box-shadow: var(--depth);
 }
 [data-draft] .story.notice :is(.story-link, .story-icon) {
-  color: #ffdfaa;
   border-color: #ffdfaa9e;
 }
+[data-draft] .story.notice :is(.story-icon, .story-link svg) {
+  color: #ffdfaa;
+}
+[data-draft] .activity-time {
+  font-size: 16px;
+  font-weight: 600;
+}
 [data-draft] .story-link {
-  color: var(--ice);
+  color: white;
   border: 1px solid #abefff8f;
-  background: #d3f7ff12;
+  background: #041f3633;
   box-shadow: inset 0 1px 2px #fff2;
   min-height: 44px;
   padding-inline: 16px;
@@ -387,6 +472,10 @@
 [data-draft] .stories-title .show-stories {
   background: var(--glass);
   color: white;
+  font-size: 16px;
+  font-weight: 700;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   border: var(--edge);
   box-shadow: var(--depth);
 }
@@ -441,19 +530,30 @@
 [data-draft] .club-pass,
 [data-draft] .club-primary {
   background: var(--glass);
+  color: white;
   box-shadow: var(--depth);
   border: var(--edge);
 }
+[data-draft] .club-pass .contours {
+  opacity: 0.1;
+}
+[data-draft] .club-used {
+  color: var(--ink);
+}
+[data-draft] .club-primary.club-demo {
+  color: var(--ink);
+  background: var(--wash);
+}
 @media (hover: hover) {
   [data-draft] :is(.shortcuts a, .tab, .story-link, .day-highlight, .day-next, .meal-preview):hover {
-    background-color: #a4efff1f;
+    background-color: #02182f59;
   }
   [data-draft] :is(.rows a, .guide-result, .stories-title button, .suggestions button):hover {
-    filter: brightness(0.95);
+    box-shadow: inset 0 0 0 2px #48849c;
   }
 }
 @media (prefers-reduced-transparency: reduce) {
-  [data-draft] {
+  [data-design][data-draft] {
     --glass: #103653;
     --surface: white;
   }
