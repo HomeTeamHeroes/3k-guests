@@ -1,4 +1,6 @@
 // Content for the guest directory. Keep place data for wayfinding, separate from the stay guide.
+import { activityDescriptions, finnishGyms } from './src/activityDescriptions.js'
+
 const t = (fi = '', en = fi) => ({ fi, en })
 const site = 'https://www.kolmekampusta.fi/fi'
 const shop = 'https://kauppa.kolmekampusta.fi/'
@@ -197,10 +199,7 @@ function activities(p) {
           item(
             'saunas',
             t('Rantasaunat', 'Lakeside saunas'),
-            t(
-              'Talvikaudella majoittujat saunovat maksutta keskiviikkoisin, perjantaisin ja lauantaisin klo 19–22. Tarkista juhlapyhien vuorot vastaanotosta.',
-              'In winter, overnight guests can use the sauna free on Wednesdays, Fridays and Saturdays from 19:00 to 22:00. Check holiday times at reception.',
-            ),
+            { ...activityDescriptions.saunas },
             'Flame',
             'v73',
             site + '/meista/tilat/pajulahden-rantasaunat',
@@ -221,7 +220,7 @@ function activities(p) {
             'gym',
             t('Kuntosalit', 'Gyms'),
             t(
-              'Pääset majoittujana Kamppailuareenan kuntosalille huonekortilla maksutta klo 7–21. Päärakennuksen salille tarvitset erillisen lipun.',
+              finnishGyms.pajulahti.original,
               'Combat Arena gym\nFree for overnight guests with a room key.\n\nMain building gym\nA separate ticket is required.',
             ),
             'Dumbbell',
@@ -232,10 +231,7 @@ function activities(p) {
           item(
             'swim',
             t('Yleisöuinti', 'Public swimming'),
-            t(
-              'Ti ja to klo 18–21, la klo 19–21.30. Altaasta poistutaan puoli tuntia ennen sulkemista.',
-              'Tue and Thu 18:00–21:00, Sat 19:00–21:30. Swimming ends 30 minutes before closing.',
-            ),
+            { ...activityDescriptions.swim },
             'Waves',
             63,
             shop + 'tuote/yleisouinti-pajulahden-uimahallissa/',
@@ -316,10 +312,7 @@ function activities(p) {
           item(
             'winter',
             t('Talviuinti ja sauna', 'Winter swimming and sauna'),
-            t(
-              'Sauna on lämmin la ja su klo 14–15.30. Ma ja ke klo 7–9 käytössä ovat vain pukuhuoneet. Kausi päättyy 28.3.2027.',
-              'Sauna on Sat and Sun 14:00–15:30. Changing rooms only on Mon and Wed 07:00–09:00. Season ends 28 March 2027.',
-            ),
+            { ...activityDescriptions.winter },
             'Waves',
             'v35',
             site + '/meista/tilat/kisakallion-rantasauna',
@@ -342,7 +335,7 @@ function activities(p) {
             'gym',
             t('Kuntosali', 'Gym'),
             t(
-              'Majoittujana treenaat maksutta klo 7–21. Ryhmävaraukset voivat rajoittaa käyttöä. Kysy päivän tilanne vastaanotosta.',
+              finnishGyms.kisakallio.original,
               'Overnight guests train free. Ask reception about availability before you go.',
             ),
             'Dumbbell',
@@ -376,10 +369,7 @@ function activities(p) {
           item(
             'sauna',
             t('Rantasauna', 'Lakeside sauna'),
-            t(
-              'Varaa oma saunavuoro Lohjanjärven rannalta. Kysy vapaita aikoja arkisin klo 9–16.',
-              'Book a private sauna by Lake Lohjanjärvi. Ask about available times on weekdays from 09:00 to 16:00.',
-            ),
+            { ...activityDescriptions.sauna },
             'Flame',
             57,
             site + '/meista/tilat/kisakallion-rantasauna',

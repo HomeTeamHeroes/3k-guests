@@ -1,15 +1,8 @@
 import React, { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { Action, Photo, Icon, useGuide, guestLink } from './common'
-import {
-  dayHighlight,
-  dayPlan,
-  guestLocale,
-  helsinkiClock,
-  onDate,
-  timeOnDay,
-  weekFrom,
-  weeklyHours,
-} from './guestDay'
+import { dayHighlight, dayPlan, guestLocale, helsinkiClock, onDate, timeOnDay, weekFrom } from './guestDay'
+import { ActivityDescription, HoursRow, WeekPeriods } from './Hours'
+import { finnishGyms } from './activityDescriptions'
 import { storyPhotos } from './storyPhotos'
 import { cardAnswer } from './guideSearch'
 import './guestbook.css'
@@ -293,10 +286,7 @@ function DayAgenda({ source, schedule, buttons, extra, defaultOpen, plan, clock 
       {highlight ? (
         <Action className="day-highlight" target={'topic:' + highlight.topic + '/' + highlight.card.id}>
           <Icon name={highlight.card.icon || 'CalendarDays'} size={21} />
-          <span>
-            <b>{t(highlight.card.title)}</b>
-            {highlight.detail && <small>{highlight.detail}</small>}
-          </span>
+          <AgendaItem card={highlight.card} topic={highlight.topic} />
           <Icon name="ChevronRight" size={17} />
         </Action>
       ) : (
@@ -346,10 +336,7 @@ function DayAgenda({ source, schedule, buttons, extra, defaultOpen, plan, clock 
                         {rows.map((card) => (
                           <Action key={card.id} target={'topic:' + id + '/' + card.id}>
                             <Icon name={card.icon || 'CalendarDays'} size={20} />
-                            <span>
-                              <b>{t(card.title)}</b>
-                              <small>{id === 'events' ? t(card.body) : t(timeOnDay(card, date))}</small>
-                            </span>
+                            <AgendaItem card={card} topic={id} />
                             <Icon name="ChevronRight" size={17} />
                           </Action>
                         ))}
@@ -373,6 +360,28 @@ function DayAgenda({ source, schedule, buttons, extra, defaultOpen, plan, clock 
   )
 }
 
+function AgendaItem({ card, topic }) {
+  const { t, date } = useGuide()
+  if (topic === 'activities') {
+    return <HoursRow agenda label={t(card.title)} value={t(timeOnDay(card, date))} />
+  }
+  return (
+    <span>
+      <b>{t(card.title)}</b>
+      {t(card.body) && <small>{t(card.body)}</small>}
+    </span>
+  )
+}
+
+function weekdayFormat(lang) {
+  return new Intl.DateTimeFormat(guestLocale(lang), {
+    weekday: 'short',
+    day: 'numeric',
+    month: lang === 'fi' ? 'numeric' : 'short',
+    timeZone: 'UTC',
+  })
+}
+
 export function Dining({ s }) {
   const { date, now, lang, t, c, u, design, style } = useGuide()
   const expanded = s.layout === 'schedule'
@@ -384,12 +393,7 @@ export function Dining({ s }) {
   const times = items.filter((i) => i.format !== 'button' && i.times?.length)
   const notices = items.filter((i) => !i.times?.length && i.format !== 'button')
   const hybrid = design === 'hybrid'
-  const dayFormat = new Intl.DateTimeFormat(guestLocale(lang), {
-    weekday: 'short',
-    day: 'numeric',
-    month: lang === 'fi' ? 'numeric' : 'short',
-    timeZone: 'UTC',
-  })
+  const dayFormat = weekdayFormat(lang)
   const day = dayFormat.format(new Date(date + 'T12:00Z'))
   const buttons = items.filter((i) => i.format === 'button')
   const plan = dayPlan(c, date, t)
@@ -400,10 +404,13 @@ export function Dining({ s }) {
     <div className="dining-list">
       {times.map((i) => (
         <Action className="dining-line" key={i.id} target={expanded ? '' : i.target}>
-          <Icon name={i.icon} size={19} />
-          <span>{t(i.title)}</span>
-          {hybrid && meal === i && <MealStatus open={open} />}
+          <Icon name={i.icon} size={20} />
+          <span className="meal-label">
+            {t(i.title)}
+            {hybrid && meal === i && <MealStatus open={open} />}
+          </span>
           <b>{t(timeOnDay(i, date))}</b>
+          {!expanded && i.target && <Icon name="ChevronRight" size={17} />}
         </Action>
       ))}
     </div>
@@ -431,8 +438,7 @@ export function Dining({ s }) {
           <>
             {tomorrow && (
               <p className="next-opening">
-                {t(tomorrow.meal.title)} {t(tomorrowLabel)} {t({ fi: 'klo', en: 'at', sv: 'kl.' })}{' '}
-                {tomorrow.time}
+                <HoursRow label={t(tomorrow.meal.title) + ' ' + t(tomorrowLabel)} value={tomorrow.time} />
               </p>
             )}
             {schedule}
@@ -493,19 +499,7 @@ function WeeklyDining({ times, dayFormat }) {
         {times.map((row) => (
           <div key={row.id} className="week-meal">
             <b>{t(row.title)}</b>
-            {weeklyHours(row, week, t).map((g) => (
-              <span key={g.date} className={g.exception ? 'week-period week-exception' : 'week-period'}>
-                {g.exception ? (
-                  <time dateTime={g.date}>{dayFormat.format(new Date(g.date))}</time>
-                ) : (
-                  <span>
-                    {g.first}
-                    {g.last ? '–' + g.last : ''}
-                  </span>
-                )}
-                <strong>{g.value}</strong>
-              </span>
-            ))}
+            <WeekPeriods row={row} week={week} dayFormat={dayFormat} t={t} />
           </div>
         ))}
       </div>
@@ -540,21 +534,22 @@ function Story({ item, image, event }) {
   const { link, badge: languageBadge } = guestLink(item.target, lang)
   const daily = item.times?.length ? t(timeOnDay(item, today)) : ''
   const hybridEvent = event && design === 'hybrid'
-  const body = t(item.body)
+  const gymCopy = item.id === 'gym' && lang === 'fi' && daily && finnishGyms[scope]
+  const body = gymCopy && t(item.body) === gymCopy.original ? gymCopy.caption : t(item.body)
   // Two venue paragraphs, each with a heading and an access note. Ordinary
   // staff-authored prose still renders as a single description.
   const gyms =
-    scope === 'pajulahti' &&
-    item.id === 'gym' &&
-    lang !== 'fi' &&
-    body.match(/^([^\n]+)\n([^\n]+)\n\n([^\n]+)\n([^\n]+)$/)
+    scope === 'pajulahti' && item.id === 'gym' && body.match(/^([^\n]+)\n([^\n]+)\n\n([^\n]+)\n([^\n]+)$/)
   const hours = gyms
-    ? daily.replace(/ · (?:Combat Arena, room key required|Kamppailuareena, ta med rumsnyckeln)$/, '')
+    ? daily.replace(
+        / · (?:Combat Arena, room key required|Kamppailuareena, (?:ta med rumsnyckeln|huonekortilla))$/,
+        '',
+      )
     : daily
   const time = hours && (
     <span className="activity-time">
       <Icon name="Clock" size={16} />
-      {u('today')} · {hours}
+      <HoursRow label={u('today')} value={hours} />
     </span>
   )
   const date = hybridEvent && eventDate(body, lang)
@@ -605,16 +600,11 @@ function Story({ item, image, event }) {
         ) : (
           time
         )}
-        {!gyms && body && (
+        {!gyms && body && !date && <ActivityDescription item={item} body={body} />}
+        {date && (
           <p>
-            {date ? (
-              <>
-                <span className="sr-only">{date.prefix}</span>
-                {body.slice(date.prefix.length)}
-              </>
-            ) : (
-              body
-            )}
+            <span className="sr-only">{date.prefix}</span>
+            {body.slice(date.prefix.length)}
           </p>
         )}
         {item.target && (
@@ -666,7 +656,9 @@ function StoryList({ section, items, images, close, select }) {
           const image = images.get(item.id)
           const body = t(item.body)
           const badge = events && eventDate(body, lang)
-          const detail = events ? body.slice(badge?.prefix.length || 0) : cardAnswer(item, date, t)
+          const { answer, hours } = events
+            ? { answer: body.slice(badge?.prefix.length || 0) }
+            : cardAnswer(item, date, t)
           const external = events && item.target?.startsWith('http')
           const destination = guestLink(item.target, lang)
           const content = (
@@ -686,7 +678,7 @@ function StoryList({ section, items, images, close, select }) {
               <span>
                 <b>{t(item.title)}</b>
                 {badge && <span className="sr-only">{badge.prefix}</span>}
-                {detail && <small>{detail}</small>}
+                {answer && <small>{hours ? <HoursRow {...hours} /> : answer}</small>}
               </span>
               <span className="list-direction">
                 {external && destination.badge}

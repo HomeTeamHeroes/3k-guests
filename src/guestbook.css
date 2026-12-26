@@ -363,6 +363,9 @@
 .meal-preview > strong {
   grid-area: 2/2;
   align-self: start;
+  justify-self: end;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
   padding-bottom: 8px;
   font-size: 16px;
 }
@@ -460,22 +463,101 @@
 .dining-line {
   min-height: 52px;
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
   gap: 10px;
   font-size: 16px;
   font-weight: 500;
   padding-block: 12px;
 }
+.dining-line > svg {
+  align-self: center;
+}
 .dining-line + .dining-line,
 .week-meal + .week-meal {
   border-top: 1px solid var(--line);
 }
-.dining-line span {
+.meal-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 8px;
+  min-width: 0;
   margin-right: auto;
 }
 .dining-line b {
+  flex: none;
+  max-width: 52%;
+  overflow-wrap: anywhere;
   text-align: right;
+}
+/* The same label and time edges apply in cards, the agenda, lists and search. */
+.hours-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: baseline;
+  gap: 3px 10px;
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.hours-row:has(.hours-status) {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+.hours-value,
+.hours-status {
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.hours-value {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.hours-row .hours-value {
+  color: var(--ink);
+  font-weight: 600;
+}
+.hours-note {
+  grid-column: 1 / -1;
+  color: var(--tone);
+  font-weight: 500;
+  text-align: left;
+}
+.hours-note::first-letter {
+  text-transform: uppercase;
+}
+.opening-hours {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 16px;
+  width: 100%;
+}
+.opening-hours > .hours-status {
+  flex: 1 1 9em;
+  font-variant-numeric: tabular-nums;
+  white-space: pre-line;
+}
+.detail-content .opening-hours {
+  margin-top: 16px;
+}
+.regular-hours {
+  width: 100%;
+  display: grid;
+  gap: 6px;
+  padding: 10px 0 10px 24px;
+  margin-bottom: 12px;
+  border-block: 1px solid var(--line);
+  font-size: 15px;
+  line-height: 1.35;
+  font-weight: 500;
+}
+.regular-hours > b {
+  margin-bottom: 2px;
+}
+.regular-hours .hours-note {
+  font-size: 14px;
 }
 .week-panel {
   container-type: inline-size;
@@ -492,15 +574,14 @@
 }
 .week-period {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: 12px;
+  gap: 2px 12px;
   align-items: baseline;
   color: var(--tone);
 }
 .week-period strong {
   color: var(--ink);
-  text-align: right;
-  overflow-wrap: anywhere;
 }
 /* Size the day and time columns once for the entire week, including exceptions. */
 @supports (grid-template-columns: subgrid) {
@@ -639,6 +720,15 @@
   margin-top: 3px;
   font-variant-numeric: tabular-nums;
 }
+:is(.day-list, .day-highlight) .hours-value {
+  margin: 0;
+  font-weight: 600;
+  color: var(--ink);
+}
+:is(.day-list, .day-highlight) .hours-note {
+  font-size: 15px;
+  line-height: 1.3;
+}
 .day-highlight {
   margin-top: 7px;
   padding: 10px 12px;
@@ -651,9 +741,15 @@
   color: var(--deep);
 }
 .activity-time {
+  align-items: baseline;
+  width: 100%;
   font-weight: 600;
   margin: 0 0 8px;
   line-height: 1.3;
+}
+.activity-time > svg {
+  align-self: flex-start;
+  margin-top: 2px;
 }
 @media (max-width: 359px) {
   .day-next,

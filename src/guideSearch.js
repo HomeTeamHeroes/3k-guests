@@ -127,14 +127,18 @@ const keywords = {
   'activities/gym': 'kuntosali gym träning',
 }
 
+// Retain the plain-text answer as well as the two fields used for layout.
+function hoursAnswer(label, value) {
+  return { answer: label + ' · ' + value, hours: { label, value } }
+}
+
 // Use the card itself, including staff edits and holiday overrides. Avoid breaking
 // a time like 15.30 or the date at the start of an event description.
 export function cardAnswer(card, date, t) {
   const schedule = card.times?.length && t(timeOnDay(card, date))
-  if (schedule) return t({ fi: 'Tänään', en: 'Today', sv: 'I dag' }) + ' · ' + schedule
+  if (schedule) return hoursAnswer(t({ fi: 'Tänään', en: 'Today', sv: 'I dag' }), schedule)
   const body = t(card.body).trim()
-  if (card.eventStart) return body
-  return body.split(/\n|(?<!\bkl\.)(?<=[.!?])\s+/i)[0]
+  return { answer: card.eventStart ? body : body.split(/\n|(?<!\bkl\.)(?<=[.!?])\s+/i)[0] }
 }
 
 export function searchGuide(campus, directory, query, date, t) {
@@ -185,12 +189,16 @@ export function searchGuide(campus, directory, query, date, t) {
             (matchItem(card) ||
               matches(keywords[id + '/' + card.id], card.times?.length ? timeOnDay(card, date) : null)),
         )
-        .map((card) => ({
-          ...card,
-          id: item.id + '/' + card.id,
-          answer: cardAnswer(card, date, t) || t(topic.title),
-          target: item.target + '/' + card.id,
-        }))
+        .map((card) => {
+          const { answer, hours } = cardAnswer(card, date, t)
+          return {
+            ...card,
+            id: item.id + '/' + card.id,
+            answer: answer || t(topic.title),
+            hours,
+            target: item.target + '/' + card.id,
+          }
+        })
     }
     const page = kind === 'page' && campus.pages.find((p) => p.id === id)
     if (!page) return direct ? [item] : []
@@ -201,10 +209,10 @@ export function searchGuide(campus, directory, query, date, t) {
     const row = sections.flatMap((s) => onDate(s.items, date)).find(matchItem)
     if (!direct && !row && !matchItem(page) && !sections.some(matchItem)) return []
     let answer = t(page.body).split('\n')[0]
-    if (row && !(id === 'wifi' && direct))
-      answer = row.times?.length
-        ? t(row.title) + ' · ' + t(timeOnDay(row, date))
-        : [t(row.title), t(row.body)].filter(Boolean).join(' · ')
+    if (row && !(id === 'wifi' && direct)) {
+      if (row.times?.length) return [{ ...item, ...hoursAnswer(t(row.title), t(timeOnDay(row, date))) }]
+      answer = [t(row.title), t(row.body)].filter(Boolean).join(' · ')
+    }
     return [{ ...item, answer }]
   })
   // Additional linked pages such as Contact are not always in the tile grid.
@@ -238,7 +246,7 @@ export function searchGuide(campus, directory, query, date, t) {
       ...row,
       id: stay.id + '/' + row.id,
       target: 'topic:' + stay.id,
-      answer: t({ fi: 'Tänään', en: 'Today', sv: 'I dag' }) + ' · ' + t(row.body),
+      ...hoursAnswer(t({ fi: 'Tänään', en: 'Today', sv: 'I dag' }), t(row.body)),
     }))
   return [...times, ...results]
 }

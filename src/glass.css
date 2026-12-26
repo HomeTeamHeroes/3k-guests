@@ -606,7 +606,7 @@
 .sub-page[data-style='glass'] .dining-panel {
   padding-bottom: var(--inset);
 }
-[data-style='glass'] .dining-list .dining-line {
+[data-style='glass'] :is(.dining-list .dining-line, .day-list a) {
   padding-inline: 14px;
   gap: 4px 8px;
   font-size: 15px;
@@ -708,7 +708,7 @@
   [data-style='glass'] .dining-panel .dining-actions {
     font-size: 14px;
   }
-  [data-style='glass'] .dining-list .dining-line {
+  [data-style='glass'] :is(.dining-list .dining-line, .day-list a) {
     gap: 4px 6px;
     padding-inline: 10px;
     font-size: 14px;
@@ -734,16 +734,6 @@
   }
   [data-style='glass'] .meal-caption b {
     gap: 2px 8px;
-  }
-  [data-style='glass'] .dining-list .dining-line:has(.meal-status) {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-  }
-  [data-style='glass'] .dining-line .meal-status {
-    grid-area: 2/2/3/-1;
-  }
-  [data-style='glass'] .dining-line b {
-    grid-area: 1/3;
   }
 }
 @media (max-width: 359px) {

@@ -22,6 +22,7 @@ import {
   standardLogo,
 } from './common'
 import { Guestbook, Stay, Stories, Dining } from './Guestbook'
+import { HoursRow, OpeningHours } from './Hours'
 import { guestDate } from './guestDay'
 import { searchGuide } from './guideSearch'
 import { readPosition, positionGuide } from './readingPosition'
@@ -410,7 +411,7 @@ function SearchResults({ query, search, list }) {
                 <span>
                   <strong>{t(i.title)}</strong>
                   {badge}
-                  {detail && <small>{detail}</small>}
+                  {detail && <small>{i.hours ? <HoursRow {...i.hours} /> : detail}</small>}
                 </span>
                 <Icon name={i.target?.startsWith('http') ? 'ArrowUpRight' : 'ChevronRight'} size={18} />
               </Action>
@@ -437,6 +438,7 @@ function Section({ s, selectedCard }) {
   const term = query.trim()
   const list = isDir ? searchGuide(c, s, term, date, t) : s.items
   const hybridSearch = isDir && hybrid
+  const receptionHours = s.id === 'reception' && t(s.title) && t(s.body)
   if (!demo && s.layout === 'map')
     return (
       <Suspense fallback={<Loading />}>
@@ -447,10 +449,14 @@ function Section({ s, selectedCard }) {
     <section id={'section-' + s.id} className={'block ' + s.layout}>
       {t(s.title) && (
         <div className="section-title">
-          <h2>{t(s.title)}</h2>
+          {receptionHours ? (
+            <OpeningHours heading="h2" title={t(s.title)} value={t(s.body)} />
+          ) : (
+            <h2>{t(s.title)}</h2>
+          )}
         </div>
       )}
-      {t(s.body) && <p>{t(s.body)}</p>}
+      {!receptionHours && t(s.body) && <p>{t(s.body)}</p>}
       {isDir && (
         <label className="search">
           <Icon name="Search" />

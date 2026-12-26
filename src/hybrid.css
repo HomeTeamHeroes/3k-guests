@@ -418,9 +418,8 @@
   padding-inline: 0;
   overflow: clip;
 }
-[data-design='hybrid'] .dining-line {
+[data-design='hybrid'] :is(.dining-line, .day-list a) {
   padding-inline: 18px;
-  flex-wrap: wrap;
   gap: 5px 8px;
   font-variant-numeric: tabular-nums;
 }
@@ -630,7 +629,7 @@
   [data-design='hybrid'] .stay-rows > * {
     font-size: 13px;
   }
-  [data-design='hybrid'] .dining-line {
+  [data-design='hybrid'] :is(.dining-line, .day-list a) {
     padding-inline: 10px;
     font-size: 15px;
     column-gap: 5px;
@@ -801,6 +800,7 @@
   overflow: hidden;
 }
 /* Keep password instructions and timed access restrictions readable in full. */
+.guide-result small:has(.hours-row),
 .guide-result:is(
     [data-result='wifi'],
     [data-result^='activities/'],

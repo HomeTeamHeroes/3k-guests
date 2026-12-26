@@ -720,6 +720,74 @@ test('The weekly schedule aligns weekdays, exception dates and hours across meal
   assert.deepEqual(errors, [])
 })
 
+test('Opening hours share left labels and right times in the agenda, cards, activity list and search', async (t) => {
+  const { page, site, errors } = await phone(t)
+  await page.clock.setFixedTime(new Date('2026-12-26T08:18:00Z'))
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const checkRows = async (selector, min) => {
+    const edges = await page.locator(selector).evaluateAll((rows) =>
+      rows.map((row) => {
+        const label = row.querySelector('.hours-label, .meal-label')
+        const value = row.querySelector('.hours-value') || row.querySelector('b')
+        const range = new Range()
+        range.selectNodeContents(value)
+        const box = range.getBoundingClientRect()
+        return {
+          left: label.getBoundingClientRect().left,
+          right: box.right,
+          fits:
+            row.scrollWidth <= row.clientWidth + 1 &&
+            box.height <= parseFloat(getComputedStyle(value).lineHeight) + 1,
+        }
+      }),
+    )
+    assert.ok(edges.length >= min, selector)
+    for (const { left, right, fits } of edges) {
+      assert.ok(
+        fits && Math.abs(left - edges[0].left) <= 1 && Math.abs(right - edges[0].right) <= 1,
+        [page.url(), selector, page.viewportSize().width, JSON.stringify(edges)].join(' '),
+      )
+    }
+  }
+  for (const id of campuses) {
+    const card = id === 'pajulahti' ? 'swim' : 'winter'
+    for (const lang of ['fi', 'en', 'sv']) {
+      for (const style of ['glass', 'classic']) {
+        const query = '?lang=' + lang + '&ui=' + style
+        await page.goto(site + id + '/' + query)
+        await page.locator('.day-details summary').tap()
+        await page.evaluate(() => document.fonts.ready)
+        const gym = page.locator('#topic-activities [data-card="gym"]')
+        assert.doesNotMatch(await gym.innerText(), /klo 7–21/)
+        if (id === 'pajulahti') {
+          assert.equal(await gym.locator('dd:first-of-type .hours-value').count(), 1)
+          assert.equal(await gym.locator('dd:last-of-type .hours-value').count(), 0)
+        }
+        for (const width of [320, 390, 768]) {
+          await page.setViewportSize({ width, height: 844 })
+          await checkRows('.day-agenda .dining-line, .day-list .hours-row', 7)
+          await checkRows('[data-card="' + card + '"] .hours-row:has(.hours-value)', 3)
+        }
+        await page.setViewportSize({ width: 320, height: 640 })
+        await page.locator('#topic-activities .show-stories').tap()
+        await checkRows('.story-list .hours-row:has(.hours-value)', 3)
+        await page.goto(site + id + '/services/' + query)
+        await page.getByRole('searchbox').fill('gym hours')
+        const result = page.locator('[data-result="activities/gym"] .hours-row')
+        await result.waitFor()
+        assert.ok(await result.locator('.hours-note').isVisible())
+        assert.ok(
+          await result.evaluate((row) => {
+            const value = row.querySelector('.hours-value')
+            return Math.abs(value.getBoundingClientRect().right - row.getBoundingClientRect().right) <= 1
+          }),
+        )
+      }
+    }
+  }
+  assert.deepEqual(errors, [])
+})
+
 test('Compact home, arrival, Today and the dated week work in all guest languages', async (t) => {
   const { page, site, errors } = await phone(t)
   await page.clock.setFixedTime(new Date('2026-12-25T08:00:00Z'))
@@ -897,9 +965,10 @@ test('Service searches, Back and direct entry work on both campuses in all langu
       const breakfast = { fi: 'aamiainen', en: 'breakfast', sv: 'frukost' }[lang]
       await field.fill(breakfast)
       await result('food').waitFor()
+      assert.equal((await result('food').locator('.hours-label').innerText()).toLowerCase(), breakfast)
       assert.match(
-        await result('food').innerText(),
-        { fi: /Aamiainen · 7\./, en: /Breakfast · 07:/, sv: /Frukost · 07/ }[lang],
+        await result('food').locator('.hours-value').innerText(),
+        { fi: /^7\./, en: /^07:/, sv: /^07\./ }[lang],
       )
       await result('food').tap()
       await page.waitForURL(here('dining'))
