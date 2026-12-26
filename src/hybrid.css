@@ -573,10 +573,12 @@
     gap: 6px;
   }
 }
-/* Allow for the 51px dock and an 8px gap on each side of the landscape map. */
+/* Reserve space for the dock, the optional style banner and both 8px map gutters. */
 @media (min-width: 560px) and (max-height: 540px) {
   .map-page[data-design='hybrid'] {
-    --stage-height: max(180px, calc(100dvh - var(--head-height) - var(--safe) - 67px));
+    --stage-height: calc(
+      max(180px, 100dvh - var(--head-height) - var(--safe) - 67px) - var(--banner-height, 0px)
+    );
   }
   .map-page[data-design='hybrid'] .guest-content {
     position: relative;

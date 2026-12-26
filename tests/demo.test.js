@@ -449,6 +449,65 @@ test('Style selection and banner visibility persist independently across visits 
   assert.deepEqual(errors, [])
 })
 
+test('The palette reopens the selector from compact guest headers without crowding other controls', async (t) => {
+  const { page, site, errors } = await phone(t)
+  const palette = page.locator('.style-palette')
+  const close = page.locator('.style-dismiss')
+  const checkPalette = async (label) => {
+    await palette.waitFor()
+    assert.equal(await palette.getAttribute('aria-label'), label)
+    assert.equal(await page.locator('.style-palette + .languages').count(), 1)
+    for (const width of [320, 360, 375, 390, 430]) {
+      await page.setViewportSize({ width, height: 640 })
+      const fits = await page.locator('.guest-tools, .select-top').evaluate((header) => {
+        const bounds = header.getBoundingClientRect()
+        const buttons = [...header.querySelectorAll('button, a, .select-top > img')]
+        let edge = bounds.left
+        return buttons.every((button) => {
+          const box = button.getBoundingClientRect()
+          const fits =
+            box.left >= edge &&
+            box.right <= bounds.right + 0.1 &&
+            box.top >= bounds.top &&
+            box.bottom <= bounds.bottom + 0.1 &&
+            (button.tagName === 'IMG' || (box.width >= 44 && box.height >= 44))
+          edge = box.right
+          return fits
+        })
+      })
+      assert.ok(fits, label + ' at ' + width + 'px')
+    }
+    await palette.tap()
+    await page.locator('.style-banner [aria-pressed="true"]:focus').waitFor()
+    assert.equal(await palette.count(), 0)
+  }
+  await page.goto(site + '?lang=fi')
+  await close.waitFor()
+  assert.equal(await palette.count(), 0)
+  await close.tap()
+  await checkPalette('Näytä ulkoasun valinta')
+  await page.locator('.style-banner').getByText('Classic').tap()
+  await close.tap()
+  await page.locator('.campus-card').first().tap()
+  await page.locator('.languages [lang="sv"]').tap()
+  await page.locator('.guest-content').evaluate((el) => (el.scrollTop = 500))
+  await page.locator('.guest-head.scrolled').waitFor()
+  await checkPalette('Visa utseendeväljaren')
+  assert.equal(await page.locator('.guest-content').evaluate((el) => el.scrollTop), 0)
+  await page.locator('.style-banner').getByText('Glass').tap()
+  await close.tap()
+  await page.locator('.style-palette:focus').waitFor()
+  await page.locator('.contents-link').tap()
+  await page.locator('.languages [lang="en"]').tap()
+  await checkPalette('Show style selector')
+  await page.locator('.style-banner').getByText('Classic').tap()
+  await page.locator('[data-style="classic"] .directory').waitFor()
+  await page.locator('.tabs a').nth(1).tap()
+  await page.locator('[data-page="arrival"]').waitFor()
+  assert.equal(await page.locator('.style-banner, .style-palette').count(), 0)
+  assert.deepEqual(errors, [])
+})
+
 test('When browser storage is blocked, the guide still supports style selection and dismissal', async (t) => {
   const { page, site, errors } = await phone(t)
   await page.addInitScript(() => {

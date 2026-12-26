@@ -147,8 +147,31 @@ function StyleRestore() {
     </button>
   )
 }
+function LanguageTools({ onShowStyle }) {
+  const { t, u, lang, setLang, bannerHidden, setStyleBannerHidden } = useGuide()
+  const label = t({ fi: 'Näytä ulkoasun valinta', en: 'Show style selector', sv: 'Visa utseendeväljaren' })
+  return (
+    <>
+      {bannerHidden && (
+        <button
+          type="button"
+          className="style-palette"
+          aria-label={label}
+          title={label}
+          onClick={() => {
+            onShowStyle?.()
+            setStyleBannerHidden(false)
+          }}
+        >
+          <Icon name="Palette" size={20} />
+        </button>
+      )}
+      <Lang {...{ lang, setLang }} label={u('language')} />
+    </>
+  )
+}
 function Selector({ data, choose, back }) {
-  const { t, u, lang, setLang, design, style, campusPath } = useGuide()
+  const { t, u, design, style, campusPath } = useGuide()
   return (
     <div
       className="selector"
@@ -160,7 +183,7 @@ function Selector({ data, choose, back }) {
       <StyleBanner />
       <header className="select-top">
         <Brand />
-        <Lang {...{ lang, setLang }} label={u('language')} />
+        <LanguageTools />
       </header>
       <main id="main" className="choose">
         <div className="intro">
@@ -209,8 +232,10 @@ function Selector({ data, choose, back }) {
     </div>
   )
 }
-function Header() {
-  const { t, u, lang, setLang, c, go, scroller } = useGuide()
+function Header({ homePage }) {
+  const { t, u, c, go, scroller } = useGuide()
+  // Secondary pages only show the banner when opened from their own palette.
+  const [showStyle, setShowStyle] = useState(homePage)
   const directory = c.pages.find((p) => p.id === 'services')
   const home = c.menu.find((i) => i.target === 'page:home')
   const [scrolled, setScrolled] = useState(false)
@@ -222,28 +247,31 @@ function Header() {
     return () => surface.removeEventListener('scroll', update)
   }, [scroller])
   return (
-    <header className={'guest-head' + (scrolled ? ' scrolled' : '')}>
-      <div className="wrap guest-tools">
-        <button
-          className="logo"
-          aria-label={home ? t(home.title) + ' · ' + t(c.name) : undefined}
-          onClick={() => go('page:home')}
-        >
-          <Brand />
-        </button>
-        {directory && (
-          <Action
-            target="page:services"
-            focusSearch
-            className="contents-link"
-            aria-label={u('guideSearch') || u('guideMenu') || t(directory.title)}
+    <>
+      {showStyle && <StyleBanner />}
+      <header className={'guest-head' + (scrolled ? ' scrolled' : '')}>
+        <div className="wrap guest-tools">
+          <button
+            className="logo"
+            aria-label={home ? t(home.title) + ' · ' + t(c.name) : undefined}
+            onClick={() => go('page:home')}
           >
-            <Icon name="Search" size={24} />
-          </Action>
-        )}
-        <Lang {...{ lang, setLang }} label={u('language')} />
-      </div>
-    </header>
+            <Brand />
+          </button>
+          {directory && (
+            <Action
+              target="page:services"
+              focusSearch
+              className="contents-link"
+              aria-label={u('guideSearch') || u('guideMenu') || t(directory.title)}
+            >
+              <Icon name="Search" size={24} />
+            </Action>
+          )}
+          <LanguageTools onShowStyle={() => setShowStyle(true)} />
+        </div>
+      </header>
+    </>
   )
 }
 function PageHeading({ item }) {
@@ -531,9 +559,7 @@ function Guest() {
     requestAnimationFrame(() => {
       const surface = scroller.current || window
       surface.scrollTo(0, 0)
-      const target = hidden
-        ? '.guest-head .logo, .select-top [aria-pressed="true"]'
-        : '.style-banner [aria-pressed="true"]'
+      const target = hidden ? '.style-palette' : '.style-banner [aria-pressed="true"]'
       document.querySelector(target)?.focus({ preventScroll: true })
     })
   }
@@ -635,8 +661,7 @@ function Guest() {
         >
           {style === 'glass' && <Topography />}
           <div className="guest-content" ref={scroller}>
-            {home && <StyleBanner />}
-            <Header />
+            <Header key={'header-' + id + '-' + page} homePage={home} />
             <main id="main" tabIndex="-1" key={id + page}>
               {home && item ? (
                 <>

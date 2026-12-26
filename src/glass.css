@@ -23,7 +23,7 @@
   box-shadow: inset 0 -1px #ffffff30;
 }
 /* The sticky header already reserves the top safe area when it reaches the edge. */
-.home-page .style-banner {
+.guide .style-banner {
   position: relative;
   z-index: 7;
   margin-bottom: calc(-1 * var(--top));
@@ -84,10 +84,41 @@
 .selector .style-restore {
   color: white;
 }
+.style-palette {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+.select-top:has(.style-palette) {
+  gap: clamp(4px, 1.5vw, 10px);
+}
+.select-top:has(.style-palette) img {
+  min-width: 0;
+}
+.select-top .style-palette {
+  margin-left: auto;
+}
+@media (max-width: 374px) {
+  /* Show just the white symbol from the standard wordmark on the smallest phones. */
+  .guest-tools:has(.style-palette) .logo {
+    flex-basis: 44px;
+  }
+  .guest-tools:has(.style-palette) .wordmark {
+    width: 26px;
+    height: 52px;
+    object-fit: cover;
+    object-position: left center;
+  }
+}
+.style-palette:hover {
+  border-color: white;
+}
 .style-banner .style-dismiss:hover {
   background: #14405a;
 }
 .style-restore:focus-visible,
+.style-palette:focus-visible,
 .style-banner button:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: -4px;
@@ -185,7 +216,7 @@
 [data-style='glass'] :is(.welcome-copy, .page-banner h1, .stay-card) {
   text-shadow: none;
 }
-[data-style='glass'] :is(.languages, .campus-switch, .stay-card) {
+[data-style='glass'] :is(.languages, .style-palette, .campus-switch, .stay-card) {
   background: var(--glass);
 }
 [data-style='glass'] .stay-card > .photo {

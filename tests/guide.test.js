@@ -450,6 +450,7 @@ test('Compact phones keep the daily meal above navigation and the landscape map 
     const row = await p.locator('.meal-preview').boundingBox()
     assert.ok(row.y + row.height <= (await p.locator('.tabs').boundingBox()).y)
     await checkWidth(p)
+    if (lang === 'en') await p.locator('.style-dismiss').tap()
     await link(p, lang === 'fi' ? 'Avaa kartta' : 'Open map').tap()
     await p.locator('.pin').first().waitFor()
     for (const [width, height] of [
@@ -463,6 +464,16 @@ test('Compact phones keep the daily meal above navigation and the landscape map 
       const list = await p.locator('.directory-list').boundingBox()
       const tabs = await p.locator('.tabs').boundingBox()
       assert.ok(map.x + map.width <= list.x && map.y + map.height <= tabs.y)
+      if (lang === 'en') {
+        const campus = await p.locator('.campus-switch').boundingBox()
+        const search = await p.locator('.contents-link').boundingBox()
+        assert.ok(campus.x + campus.width <= search.x)
+        await p.locator('.style-palette').tap()
+        await p.locator('.style-banner').waitFor()
+        const controls = await p.locator('.map-controls').boundingBox()
+        assert.ok(controls.y + controls.height <= tabs.y)
+        await p.locator('.style-dismiss').tap()
+      }
       await checkWidth(p)
     }
     await screen(p, 'landscape-map-' + lang)
