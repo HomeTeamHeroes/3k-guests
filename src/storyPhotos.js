@@ -14,17 +14,17 @@ const defaults = {
 }
 
 // Resolve only from visible media and the current set of dated cards.
-// Do not persist inferred choices, so removing the last photo restores text cards.
-export function storyPhotos(scope, campus, section, cards, glassDraft = false) {
+// Inferred choices stay local to the style and never overwrite staff selections.
+export function storyPhotos(scope, campus, section, cards, style = 'glass') {
   const media = new Map(campus.media.filter((m) => !m.hidden).map((m) => [m.id, m]))
-  const scenery = glassDraft && {
+  const scenery = style === 'glass' && {
     tips: { change: 'reception' },
     nearby: { bus: campus.hero },
     feedback: scope === 'pajulahti' ? { report: '33' } : { feedback: 'v41', report: 'v35' },
   }
   const images = new Map(
     cards.map((card) => {
-      const id = card.photo || card.backdrop || scenery[section.id]?.[card.id]
+      const id = card.photo || card.backdrop || scenery?.[section.id]?.[card.id]
       return [card.id, media.get(id)]
     }),
   )

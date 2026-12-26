@@ -374,7 +374,7 @@ function DayAgenda({ source, schedule, buttons, extra, defaultOpen, plan, clock 
 }
 
 export function Dining({ s }) {
-  const { date, now, lang, t, c, u, design, glassDraft } = useGuide()
+  const { date, now, lang, t, c, u, design, style } = useGuide()
   const expanded = s.layout === 'schedule'
   const source = expanded
     ? c.pages.find((p) => p.id === 'home')?.sections.find((i) => i.layout === 'today')
@@ -420,7 +420,7 @@ export function Dining({ s }) {
         <div className="dining-head">
           {expanded ? <h3>{u('today')}</h3> : <h2>{u('today')}</h2>}
           <span>
-            {glassDraft && <Icon name="CalendarDays" size={18} />}
+            {style === 'glass' && <Icon name="CalendarDays" size={18} />}
             {day}
           </span>
         </div>
@@ -528,8 +528,8 @@ function GlassCaption({ children }) {
 }
 
 function Story({ item, image, event }) {
-  const { t, u, design, lang, scope, date: today, glassDraft } = useGuide()
-  const Caption = glassDraft && image ? GlassCaption : React.Fragment
+  const { t, u, design, lang, scope, date: today, style } = useGuide()
+  const Caption = style === 'glass' && image ? GlassCaption : React.Fragment
   const { link, badge: languageBadge } = guestLink(item.target, lang)
   const daily = item.times?.length ? t(timeOnDay(item, today)) : ''
   const hybridEvent = event && design === 'hybrid'
@@ -563,7 +563,7 @@ function Story({ item, image, event }) {
       className={
         'story' +
         (image ? ' scenic' : '') +
-        (item.icon === 'AlertCircle' && (!image || glassDraft) ? ' notice' : '')
+        (item.icon === 'AlertCircle' && (!image || style === 'glass') ? ' notice' : '')
       }
     >
       {image ? (
@@ -705,9 +705,9 @@ function StoryList({ section, items, images, close, select }) {
 }
 
 export function Stories({ s, selectedCard }) {
-  const { t, u, date, lang, scope, c, design, glassDraft } = useGuide()
+  const { t, u, date, lang, scope, c, design, style } = useGuide()
   const items = onDate(s.items, date)
-  const images = storyPhotos(scope, c, s, items, glassDraft)
+  const images = storyPhotos(scope, c, s, items, style)
   const rail = useRef(null)
   const [listOpen, setListOpen] = useState(false)
   const closeList = useCallback(() => setListOpen(false), [])

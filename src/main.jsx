@@ -27,7 +27,7 @@ import { searchGuide } from './guideSearch'
 import { readPosition, positionGuide } from './readingPosition'
 import './visitor.css'
 import './hybrid.css'
-import './glass-draft.css'
+import './glass.css'
 const demo = import.meta.env.MODE === 'demo'
 const hybrid = guestDesign === 'hybrid'
 const OmaKlubi = demo && lazy(() => import('./OmaKlubi'))
@@ -36,12 +36,6 @@ const CampusMap = !demo && lazy(() => import('./Map'))
 const preview = !demo && location.pathname.startsWith('/preview')
 const base = demo ? import.meta.env.BASE_URL.slice(0, -1) : preview ? '/preview' : ''
 const campuses = ['pajulahti', 'kisakallio']
-const glassDraft = new URLSearchParams(location.search).get('ui') === 'glass'
-function campusPath(id, lang, suffix = '') {
-  const path = base + '/' + id + suffix + (demo ? '/?lang=' + lang : '')
-  if (!glassDraft) return path
-  return path + (path.includes('?') ? '&' : '?') + 'ui=glass'
-}
 const getLang = () =>
   guestLanguage(
     new URLSearchParams(location.search).get('lang') || (!preview && localStorage.getItem('guide.language')),
@@ -49,12 +43,15 @@ const getLang = () =>
 function current() {
   const path = location.pathname.slice(base.length).replace(/\/index\.html$/, '/')
   const [id, page = 'home', poi] = path.split('/').filter(Boolean)
+  const params = new URLSearchParams(location.search)
+  const ui = params.get('ui')
   return {
     id,
     page,
     poi,
     topic: location.hash.slice(1),
-    category: new URLSearchParams(location.search).get('category'),
+    category: params.get('category'),
+    ui: ui === 'classic' || ui === 'glass' ? ui : null,
   }
 }
 function Topography() {
@@ -93,16 +90,34 @@ function Brand() {
     />
   )
 }
+function StyleBanner() {
+  const { t, style, changeStyle } = useGuide()
+  return (
+    <div className="style-banner" role="group" aria-labelledby="style-label">
+      <span id="style-label">
+        <Icon name="Palette" size={18} />
+        {t({ fi: 'Ulkoasu', en: 'Style', sv: 'Utseende' })}
+      </span>
+      {['glass', 'classic'].map((value) => (
+        <button key={value} type="button" aria-pressed={style === value} onClick={() => changeStyle(value)}>
+          <Icon name="Check" size={16} strokeWidth={2.25} />
+          {value === 'glass' ? 'Glass' : 'Classic'}
+        </button>
+      ))}
+    </div>
+  )
+}
 function Selector({ data, choose, back }) {
-  const { t, u, lang, setLang, design } = useGuide()
+  const { t, u, lang, setLang, design, style, campusPath } = useGuide()
   return (
     <div
       className="selector"
       data-design={design}
       data-glass={design !== 'paper' || undefined}
-      data-draft={glassDraft || undefined}
+      data-style={style}
     >
       <Topography />
+      <StyleBanner />
       <header className="select-top">
         <Brand />
         <Lang {...{ lang, setLang }} label={u('language')} />
@@ -119,7 +134,7 @@ function Selector({ data, choose, back }) {
             return (
               <a
                 key={id}
-                href={campusPath(id, lang)}
+                href={campusPath(id)}
                 onClick={(e) => {
                   e.preventDefault()
                   choose(id)
@@ -362,7 +377,8 @@ function Guest() {
   const [route, setRoute] = useState(current),
     [lang, setLang] = useState(getLang),
     [switching, switchCampus] = useState(false)
-  const { id, page, poi, category, topic } = route
+  const { id, page, poi, category, topic, ui } = route
+  const style = ui || 'glass'
   const [now, setNow] = useState(() => new Date())
   const date = guestDate(now)
   useEffect(() => {
@@ -396,12 +412,19 @@ function Guest() {
     if (history.state?.parent === id) history.back()
     else go('page:home', { replace: true })
   }
+  // Keep plain links on the default design and carry explicit choices through
+  // deep links (including the map's own query) and browser history.
+  function campusPath(campus, suffix = '') {
+    const path = base + '/' + campus + suffix + (demo ? '/?lang=' + lang : '')
+    if (!ui) return path
+    return path + (path.includes('?') ? '&' : '?') + 'ui=' + ui
+  }
   function href(target) {
     const [kind, key] = target.split(':')
-    if (kind === 'topic') return campusPath(id, lang) + '#' + key
-    if (!demo && kind === 'place') return campusPath(id, lang, '/map/' + key)
-    if (!demo && kind === 'category') return campusPath(id, lang, '/map?category=' + key)
-    return campusPath(id, lang, key === 'home' ? '' : '/' + key)
+    if (kind === 'topic') return campusPath(id) + '#' + key
+    if (!demo && kind === 'place') return campusPath(id, '/map/' + key)
+    if (!demo && kind === 'category') return campusPath(id, '/map?category=' + key)
+    return campusPath(id, key === 'home' ? '' : '/' + key)
   }
   // Repeated taps on the active tab take the guest to the top without
   // stacking duplicate destinations ahead of the previous screen.
@@ -417,7 +440,7 @@ function Guest() {
     guide.then(setData).catch(() => setError(true))
     const last = !preview && localStorage.getItem('guide.campus')
     if (!demo && location.pathname === '/' && campuses.includes(last))
-      navigate(campusPath(last, lang), { replace: true })
+      navigate(campusPath(last), { replace: true })
     const previousRestoration = history.scrollRestoration
     history.scrollRestoration = 'manual'
     const pop = () => {
@@ -448,16 +471,24 @@ function Guest() {
   }, [id])
   function changeLanguage(next) {
     if (next === lang) return
-    pending.current = { saved: readPosition(), translating: true }
+    pending.current = { saved: readPosition(), keepFocus: true }
     setLang(next)
+  }
+  function changeStyle(next) {
+    if (next === style) return
+    const url = new URL(location.href)
+    url.searchParams.set('ui', next)
+    history.replaceState(history.state, '', url)
+    pending.current = { saved: readPosition(), keepFocus: true }
+    setRoute(current())
   }
   useLayoutEffect(() => {
     if (!data || !c || switching) return
-    const { saved, translating, focusSearch } = pending.current
+    const { saved, keepFocus, focusSearch } = pending.current
     pending.current = {}
     const surface = hybrid ? scroller.current : window
     const cancel = positionGuide(surface, saved, topic)
-    if (!translating) {
+    if (!keepFocus) {
       const result =
         saved?.result &&
         Array.from(document.querySelectorAll('[data-result]')).find(
@@ -510,7 +541,9 @@ function Guest() {
     date,
     now,
     design: guestDesign,
-    glassDraft,
+    style,
+    changeStyle,
+    campusPath,
     poi,
     category,
     openSelector: () => switchCampus(true),
@@ -530,21 +563,22 @@ function Guest() {
           data={data}
           choose={(next) => {
             if (next === id) switchCampus(false)
-            else navigate(campusPath(next, lang, club ? '/oma-klubi' : ''))
+            else navigate(campusPath(next, club ? '/oma-klubi' : ''))
           }}
           back={switching ? () => switchCampus(false) : null}
         />
       ) : (
         <div
           data-design={context.design}
-          data-draft={glassDraft || undefined}
+          data-style={style}
           data-campus={id}
           data-page={page}
           data-glass={context.design !== 'paper' || undefined}
           className={'guide ' + (isMap ? 'map-page' : home ? 'home-page' : 'sub-page')}
         >
-          {glassDraft && <Topography />}
+          {style === 'glass' && <Topography />}
           <div className="guest-content" ref={scroller}>
+            {home && <StyleBanner />}
             <Header />
             <main id="main" tabIndex="-1" key={id + page}>
               {home && item ? (

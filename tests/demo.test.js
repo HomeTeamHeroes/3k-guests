@@ -136,12 +136,14 @@ test(`Phone demos support direct links, switching, events, navigation and refres
     for (const lang of ['fi', 'en', 'sv']) {
       const home = site + id + '/?lang=' + lang
       await page.goto(home)
-      await page.locator('.home-page[data-design="hybrid"] .welcome').waitFor()
+      await page.locator('.home-page[data-style="glass"] .welcome').waitFor()
+      const styles = page.getByRole('group', { name: { fi: 'Ulkoasu', en: 'Style', sv: 'Utseende' }[lang] })
+      assert.equal(await styles.getByRole('button', { pressed: true }).innerText(), 'Glass')
       const palette = await page.locator('.guide').evaluate((el) => {
         const style = getComputedStyle(el)
         return ['--accent', '--wash', '--bright', '--deep'].map((key) => style.getPropertyValue(key).trim())
       })
-      assert.deepEqual(palette, ['#00647b', '#e0f3f7', '#8ce2f7', '#064664'])
+      assert.deepEqual(palette, ['#00394d', '#e0f3f7', '#8ce2f7', '#052d42'])
       assert.equal(await page.locator('html').getAttribute('lang'), lang)
       const greeting = page.locator('.greeting')
       assert.equal(
@@ -160,7 +162,7 @@ test(`Phone demos support direct links, switching, events, navigation and refres
           const style = getComputedStyle(el)
           return [style.fontWeight, style.color, style.fontSize]
         })
-      assert.deepEqual(bodyStyle, ['500', 'rgb(48, 73, 105)', '17px'])
+      assert.deepEqual(bodyStyle, ['450', 'rgb(255, 255, 255)', '16px'])
       const photoHeight = async (id) =>
         page
           .locator('#topic-' + id + ' .story > .photo')
@@ -180,9 +182,8 @@ test(`Phone demos support direct links, switching, events, navigation and refres
       for (const selector of ['#topic-nearby [data-card="bus"]', '#topic-feedback [data-card="report"]']) {
         const story = page.locator(selector)
         const icon = await story.locator('.story-icon').boundingBox()
-        const title = await story.locator('h3').boundingBox()
-        assert.ok(icon.x + icon.width <= title.x, 'Icon precedes the title')
-        assert.ok(icon.y < title.y + title.height && title.y < icon.y + icon.height, 'Shared heading row')
+        const title = await story.locator('.glass-caption h3').boundingBox()
+        assert.ok(icon.y + icon.height <= title.y, 'Icon stays on the photo above the caption')
       }
       await page.locator('.stay-rows a[href*="/wifi/"]').waitFor()
       await page
@@ -213,6 +214,10 @@ test(`Phone demos support direct links, switching, events, navigation and refres
       assert.equal((await description.textContent()).match(/202[67]/g).length, 1)
       assert.match(await dates.first().innerText(), /202[67]/)
       assert.equal(await dates.first().locator('strong').innerText(), id === 'pajulahti' ? '23–28' : '22–24')
+      assert.equal(await weight('#topic-events .event-date strong'), '500')
+      await page.locator('#topic-events .show-stories').tap()
+      assert.equal(await weight('dialog[open] .event-date strong'), '500')
+      await page.keyboard.press('Escape')
       assert.equal(page.url(), home + '#events')
       await page.goBack()
       await page.waitForURL(home)
@@ -270,9 +275,15 @@ test(`Phone demos support direct links, switching, events, navigation and refres
         { fi: 'Avoinna', en: 'Open now', sv: 'Öppet nu' }[lang],
       )
       const currentMeal = page.locator('.dining-line:has(.meal-status.is-open)')
-      assert.equal(
-        await currentMeal.evaluate((el) => getComputedStyle(el).backgroundColor),
-        'rgb(226, 247, 243)',
+      assert.deepEqual(
+        await currentMeal
+          .locator('.meal-status')
+          .evaluate((el) => [
+            getComputedStyle(el).backgroundColor,
+            getComputedStyle(el, '::before').backgroundColor,
+            getComputedStyle(el).fontWeight,
+          ]),
+        ['rgba(0, 0, 0, 0)', 'rgb(104, 239, 199)', '500'],
       )
       await page.getByText(guide.shared.ui.week[lang]).tap()
       await page
@@ -337,7 +348,7 @@ test(`Phone demos support direct links, switching, events, navigation and refres
   assert.deepEqual(errors, [])
 })
 
-test('Glass preview stays opt-in across navigation, language and campus changes', async (t) => {
+test('Glass defaults and explicit style choices survive navigation, language and campus changes', async (t) => {
   const { page, site, errors } = await phone(t)
   async function checkGlassText() {
     const labels = await page
@@ -354,21 +365,79 @@ test('Glass preview stays opt-in across navigation, language and campus changes'
       assert.equal(shadow, 'none', label)
     }
   }
-  await page.goto(site + 'pajulahti/?lang=fi&ui=glass')
-  await page.locator('[data-draft] #topic-nearby .glass-caption').waitFor()
+  await page.goto(site + '?lang=fi')
+  await page.locator('.selector[data-style="glass"] .campus-card').first().tap()
+  await page.locator('[data-style="glass"] #topic-nearby .glass-caption').first().waitFor()
   await checkGlassText()
+  const choice = (name) => page.locator('.style-banner').getByRole('button', { name })
+  await choice('Classic').tap()
+  await page.waitForURL(site + 'pajulahti/?lang=fi&ui=classic')
+  assert.equal(await choice('Classic').getAttribute('aria-pressed'), 'true')
+  assert.equal(await page.locator('.glass-caption').count(), 0)
+  const story = page.locator('[data-card="bus"]')
+  const icon = await story.locator('.story-icon').boundingBox()
+  const title = await story.locator('h3').boundingBox()
+  assert.ok(
+    icon.x + icon.width <= title.x && icon.y < title.y + title.height && title.y < icon.y + icon.height,
+  )
   await page.locator('.shortcuts a[href*="/services/"]').tap()
-  await page.locator('.directory').waitFor()
+  await page.locator('[data-style="classic"] .directory').waitFor()
+  assert.equal(await page.locator('.style-banner').count(), 0)
   await page.locator('.languages [lang="sv"]').tap()
   await page.locator('.campus-switch').tap()
   await page.locator('.campus-card[href*="/kisakallio/"]').tap()
+  await page.waitForURL(site + 'kisakallio/?lang=sv&ui=classic')
+  await page.reload()
+  await page.locator('.home-page[data-style="classic"]').waitFor()
+  await choice('Glass').tap()
   await page.waitForURL(site + 'kisakallio/?lang=sv&ui=glass')
   await page.reload()
-  await page.locator('[data-draft] #topic-feedback .glass-caption').first().waitFor()
+  await page.locator('[data-style="glass"] #topic-feedback .glass-caption').first().waitFor()
   await checkGlassText()
+  await page.goBack()
+  await page.locator('[data-style="classic"] .directory').waitFor()
   await page.goto(site + 'kisakallio/?lang=sv')
-  await page.locator('.welcome').waitFor()
-  assert.equal(await page.locator('[data-draft], .glass-caption').count(), 0)
+  await page.locator('[data-style="glass"] .welcome').waitFor()
+  assert.deepEqual(errors, [])
+})
+
+test('Compact Glass controls and meal labels fit without clipping in each language', async (t) => {
+  const { page, site, errors } = await phone(t)
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.clock.setFixedTime(new Date('2026-12-26T12:31:00Z'))
+  for (const id of campuses) {
+    for (const lang of ['fi', 'en', 'sv']) {
+      await page.goto(site + id + '/?lang=' + lang)
+      const status = page.locator('.meal-preview .meal-status')
+      await status.waitFor()
+      await page.evaluate(() => document.fonts.ready)
+      const label = await status.evaluate((node) => {
+        const style = getComputedStyle(node)
+        return [style.color, style.fontWeight, style.fontSize, style.textShadow, style.backgroundColor]
+      })
+      assert.deepEqual(label, ['rgb(255, 255, 255)', '500', '14px', 'none', 'rgba(0, 0, 0, 0)'])
+      const meal = await page.locator('.meal-preview').boundingBox()
+      assert.ok(meal.y + meal.height <= (await page.locator('.tabs').boundingBox()).y, id + ' ' + lang)
+      const small = await page
+        .locator(
+          '.style-banner button, .languages button, .shortcuts a, .tabs a, .dining-actions summary, .stories-title button',
+        )
+        .evaluateAll((buttons) =>
+          buttons.filter((el) => el.offsetHeight < 44 || el.offsetWidth < 44).map((el) => el.outerHTML),
+        )
+      assert.deepEqual(small, [])
+      await page.locator('.contents-link').tap()
+      await page.locator('.directory .tiles').waitFor()
+      const fits = await page.locator('.directory .tiles').evaluate(
+        (grid) =>
+          [...grid.children].every((tile) => {
+            const box = tile.getBoundingClientRect()
+            return box.width <= grid.clientWidth && box.left >= 0 && box.right <= innerWidth
+          }) && grid.scrollWidth <= grid.clientWidth,
+      )
+      assert.ok(fits, id + ' ' + lang + ' service grid')
+    }
+  }
   assert.deepEqual(errors, [])
 })
 

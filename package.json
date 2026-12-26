@@ -16,6 +16,7 @@
     "verify": "npm run build && npm test"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "^6.0.0",
     "@fontsource/barlow": "^5.2.0",
     "@fontsource/barlow-semi-condensed": "^5.2.0",
     "express": "^5.2.1",

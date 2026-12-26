@@ -469,14 +469,14 @@ test('Compact phones keep the daily meal above navigation and the landscape map 
   }
   await p.close()
 })
-test('Automatic slider photos respect visibility, dates, staff choices and text-only groups', () => {
+test('Classic slider photos respect visibility, dates, staff choices and text-only groups', () => {
   for (const scope of ['pajulahti', 'kisakallio']) {
     const campus = seed(scope)
     for (const day of ['2026-12-21', '2027-01-03']) {
       const home = campus.pages.find((page) => page.id === 'home')
       for (const section of home.sections.filter((s) => s.layout === 'carousel')) {
         const cards = onDate(section.items, day)
-        const images = storyPhotos(scope, campus, section, cards)
+        const images = storyPhotos(scope, campus, section, cards, 'classic')
         for (const card of cards) {
           const image = images.get(card.id)
           assert.equal(
@@ -493,7 +493,7 @@ test('Automatic slider photos respect visibility, dates, staff choices and text-
   const tips = doc.pages[0].sections.find((s) => s.id === 'tips')
   const notice = tips.items.find((i) => i.id === 'change')
   const named = tips.items.find((i) => i.photo)
-  const photos = (items) => storyPhotos('pajulahti', doc, tips, items).get(notice.id)
+  const photos = (items) => storyPhotos('pajulahti', doc, tips, items, 'classic').get(notice.id)
   assert.equal(photos([notice]), undefined)
   assert.equal(photos([{ ...notice, photo: '31' }, named]).id, '31')
   doc.media.find((m) => m.id === '45').hidden = true
@@ -501,17 +501,17 @@ test('Automatic slider photos respect visibility, dates, staff choices and text-
   doc.hero = ''
   assert.equal(photos([notice, named]).id, named.photo)
   assert.equal(
-    storyPhotos('pajulahti', doc, { ...tips, layout: 'features' }, [notice, named]).get(notice.id),
+    storyPhotos('pajulahti', doc, { ...tips, layout: 'features' }, [notice, named], 'classic').get(notice.id),
     undefined,
   )
   assert.ok(!notice.photo)
 })
 
-test('All illustrated sliders show a photo on every visible card in both languages', async () => {
+test('Glass sliders show a photo on every visible card in all guest languages', async () => {
   const page = await session(390, 844)
   await page.clock.setFixedTime(new Date('2026-12-21T09:00:00Z'))
   for (const id of ['pajulahti', 'kisakallio']) {
-    for (const lang of ['fi', 'en']) {
+    for (const lang of ['fi', 'en', 'sv']) {
       await page.goto('/' + id + '?lang=' + lang + '#tips')
       await page.locator('#topic-tips .story-rail').waitFor()
       await page.evaluate(() => document.fonts.ready)
@@ -519,7 +519,7 @@ test('All illustrated sliders show a photo on every visible card in both languag
         const cards = page.locator('#topic-' + group + ' .story')
         const count = await cards.count()
         assert.ok(count > 1)
-        assert.equal(await cards.locator('img').count(), group === 'nearby' ? 0 : count)
+        assert.equal(await cards.locator('img').count(), count)
       }
       if (id === 'pajulahti') {
         const card = page.locator('[data-card="change"]')

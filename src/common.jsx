@@ -175,7 +175,7 @@ export function Icon({ name, size = 21, ...props }) {
 const staffLanguages = { fi: 'FI · Suomi', en: 'EN · English' }
 const languages = { ...staffLanguages, sv: 'SV · Svenska' }
 export const guestLanguage = (code) => (Object.hasOwn(languages, code) ? code : 'fi')
-// The guest theme is independent of campus and language.
+// Both guest styles share the hybrid layout, navigation and language controls.
 export const guestDesign = 'hybrid'
 export const standardLogo = (design = guestDesign) =>
   import.meta.env.BASE_URL + (design === 'paper' ? 'images/logo-color.svg' : 'images/logo.svg')
