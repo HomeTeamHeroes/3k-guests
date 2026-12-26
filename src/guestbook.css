@@ -556,8 +556,135 @@
 .regular-hours > b {
   margin-bottom: 2px;
 }
-.regular-hours .hours-note {
+.activity-week {
+  --today-bg: #daf6f5;
+  --today-edge: #007074;
+  --alert-label: #884300;
+  --alert-bg: #fff3dd;
+  width: calc(100% + 14px);
+  margin: 4px -7px 14px;
+  padding-inline: 7px;
+  border-block: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.35;
+  scroll-margin-block: calc(var(--head-height) + 10px) 12px;
+}
+.gym-access .activity-week {
+  margin-block: 10px 0;
+  border-bottom: 0;
+}
+.gym-access:has(.activity-week) dd + dt {
+  margin-top: 0;
+}
+.activity-week summary {
+  display: grid;
+  grid-template-columns: 17px minmax(0, 1fr) 18px;
+  align-items: center;
+  gap: 7px;
+  list-style: none;
+  min-height: 56px;
+  padding-block: 10px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.activity-week summary:active {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+.activity-week summary::-webkit-details-marker {
+  display: none;
+}
+.activity-week summary:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.activity-week summary > svg {
+  color: var(--accent);
+}
+.activity-week summary > svg:first-child {
+  align-self: start;
+  margin-top: 2px;
+}
+.activity-week[open] summary > svg:last-child {
+  transform: rotate(180deg);
+}
+.activity-week summary b {
+  font-size: 16px;
+}
+.activity-week summary small {
+  display: block;
+  margin-top: 2px;
   font-size: 14px;
+  color: var(--tone);
+  font-variant-numeric: tabular-nums;
+}
+.activity-days {
+  list-style: none;
+  margin: 0 -7px;
+  padding: 0 0 6px;
+}
+.activity-days li {
+  /* Match the clock and calendar rows above, including the 24px icon gutter. */
+  padding: 9px 7px 9px 31px;
+}
+.activity-days li + li {
+  border-top: 1px solid var(--line);
+}
+.activity-days .hours-label {
+  white-space: nowrap;
+}
+.activity-days .hours-row {
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 8px;
+}
+.activity-week .hours-note {
+  font-size: 14px;
+}
+.activity-week > .hours-note {
+  display: block;
+  padding: 4px 0 12px 24px;
+}
+.activity-flags,
+.activity-week .exception-label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.activity-flags {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: 3px;
+  color: var(--today-edge);
+}
+.activity-week .exception-label {
+  color: var(--alert-label);
+}
+.activity-week summary .exception-label {
+  margin-top: 4px;
+}
+.activity-days .is-exception {
+  background: var(--alert-bg);
+}
+.activity-days li[aria-current='date'] {
+  background: var(--today-bg);
+  box-shadow: inset 3px 0 var(--today-edge);
+  border-radius: 9px;
+}
+.activity-days li[aria-current='date'],
+.activity-days li[aria-current='date'] + li {
+  border-color: transparent;
+}
+.sliding .story-rail:has(.activity-week[open]) {
+  align-items: flex-start;
+}
+.book-slot:has(+ .book-slot .activity-week[open]),
+.book-slot:has(.activity-week[open]) + .book-slot {
+  align-self: start;
 }
 .week-panel {
   container-type: inline-size;

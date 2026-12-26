@@ -927,6 +927,15 @@
   font-weight: 500;
   line-height: 1.4;
 }
+[data-style='glass'] .activity-week {
+  --today-bg: #46ddce24;
+  --today-edge: #94f5e1;
+  --alert-label: #ffda99;
+  --alert-bg: #ffe2aa0d;
+}
+[data-style='glass'] .activity-week summary > svg {
+  color: var(--ice);
+}
 [data-style='glass'] .story-link {
   color: white;
   border: 1px solid #abefff8f;

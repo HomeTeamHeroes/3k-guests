@@ -1,7 +1,7 @@
 import React from 'react'
-import { weekFrom, weeklyHours } from './guestDay'
+import { onDate, timeOnDay, weekdayFormat, weekFrom, weekRange, weeklyHours } from './guestDay'
 import { activityDescriptions } from './activityDescriptions'
-import { useGuide } from './common'
+import { Icon, useGuide } from './common'
 
 // Only separate an access note from an actual time. Keep staff-written
 // closures and booking instructions (including any middle dots) intact.
@@ -94,47 +94,125 @@ const notes = {
   },
 }
 
-// These are the recurring slots described in the card, separate from today's
-// date-specific opening or closure. Group equal slots, e.g. Tue, Thu and Sat.
-function regularSlots(times, date, lang, t) {
-  const slots = new Map()
-  for (const { first, last, value } of weeklyHours({ times }, weekFrom(date, lang), t)) {
-    if (!parts(value).time) continue
-    if (!slots.has(value)) slots.set(value, [])
-    slots.get(value).push(last ? first + '–' + last : first)
-  }
-  return Array.from(slots, ([value, days]) => ({ value, label: days.join(', ') }))
+// A one-line booking instruction is useful as a hint, not as seven identical days.
+export function hasActivityWeek(item, t) {
+  if (!item.times?.length) return false
+  return (
+    item.times.some((entry) => parts(t(entry)).time) ||
+    new Set(item.times.map(t)).size > 1 ||
+    Object.keys(item.exceptions || {}).length > 0
+  )
 }
 
-export function ActivityDescription({ item, body }) {
-  const { t, date, lang } = useGuide()
+const exceptionLabel = { fi: 'Poikkeus', en: 'Exception', sv: 'Avvikelse' }
+
+function ActivityDays({ item, week }) {
+  const { date: today, lang, t, u } = useGuide()
+  const format = weekdayFormat(lang)
+  const days = week.map(({ date }) => {
+    const visible = onDate([item], date).length > 0
+    const value = visible && t(timeOnDay(item, date))
+    return {
+      date,
+      exception: visible && !!item.exceptions?.[date],
+      value: value || t({ fi: 'Ei ilmoitettu', en: 'Not listed', sv: 'Ingen uppgift' }),
+      ...parts(value || ''),
+    }
+  })
+  // Keep different restrictions on their day. A shared room-key or booking
+  // requirement only needs to be read once.
+  const timed = days.filter((day) => day.time)
+  const commonNote = timed.length > 1 && timed.every((day) => day.note === timed[0].note) && timed[0].note
+  return (
+    <>
+      <ol className="activity-days">
+        {days.map(({ date, value, time, exception }) => (
+          <li
+            key={date}
+            className={exception ? 'is-exception' : undefined}
+            aria-current={date === today ? 'date' : undefined}
+          >
+            {(date === today || exception) && (
+              <span className="activity-flags">
+                {date === today && <span>{u('today')}</span>}
+                {exception && (
+                  <span className="exception-label">
+                    <Icon name="AlertCircle" size={15} />
+                    {t(exceptionLabel)}
+                  </span>
+                )}
+              </span>
+            )}
+            <HoursRow
+              label={<time dateTime={date}>{format.format(new Date(date))}</time>}
+              value={commonNote && time ? time : value}
+            />
+          </li>
+        ))}
+      </ol>
+      {commonNote && <span className="hours-note">{commonNote}</span>}
+    </>
+  )
+}
+
+export function ActivityWeek({ item, open, setWeek }) {
+  const { date, lang, t, scroller } = useGuide()
+  const week = weekFrom(date, lang)
+  function toggle(event) {
+    event.preventDefault()
+    const panel = event.currentTarget.parentElement
+    const top = panel.getBoundingClientRect().top
+    setWeek(open ? null : item.id)
+    requestAnimationFrame(() => {
+      if (!panel.isConnected) return
+      // The carousel shares spare height with its photo. Keep the summary
+      // under the user's finger as the photo resizes, then reveal the rows.
+      const surface = scroller.current
+      surface.scrollTop += panel.getBoundingClientRect().top - top
+      if (!open) panel.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    })
+  }
+  return (
+    <details className="activity-week" open={open}>
+      <summary onClick={toggle}>
+        <Icon name="CalendarDays" size={17} />
+        <span>
+          <b>{t({ fi: 'Viikon aukioloajat', en: 'Weekly opening hours', sv: 'Veckans öppettider' })}</b>
+          <span className="sr-only"> · {t(item.title)}</span>
+          <small>{weekRange(week, lang)}</small>
+          {!open && item.exceptions?.[date] && (
+            <span className="exception-label">
+              <Icon name="AlertCircle" size={15} />
+              {t({ fi: 'Poikkeus tänään', en: 'Exception today', sv: 'Avvikelse i dag' })}
+            </span>
+          )}
+        </span>
+        <Icon name="ChevronDown" size={18} />
+      </summary>
+      {open && <ActivityDays item={item} week={week} />}
+    </details>
+  )
+}
+
+export function ActivityDescription({ item, body, weekly }) {
+  const { t, lang } = useGuide()
   const original = activityDescriptions[item.id]
   // Swedish guest copy is generated from the English field.
   const field = lang === 'sv' ? 'en' : lang
   if (!item.times?.length || !original || item.body?.[field] !== original[field]) return <p>{body}</p>
-  const booking = item.id === 'sauna'
-  const slots = booking
-    ? [
-        {
-          label: t({ fi: 'Ma–pe', en: 'Mon–Fri', sv: 'Mån–fre' }),
-          value: t({ fi: '9.00–16.00', en: '09:00–16:00', sv: '09.00–16.00' }),
-        },
-      ]
-    : regularSlots(item.times, date, lang, t)
-  if (!slots.length) return <p>{body}</p>
-  return (
-    <>
-      <div className="regular-hours">
-        <b>
-          {booking
-            ? t({ fi: 'Tiedustelut', en: 'Booking enquiries', sv: 'Bokningsförfrågningar' })
-            : t({ fi: 'Vakiovuorot', en: 'Regular sessions', sv: 'Ordinarie tider' })}
-        </b>
-        {slots.map((slot) => (
-          <HoursRow key={slot.label} {...slot} />
-        ))}
-      </div>
-      <p>{t(notes[item.id])}</p>
-    </>
-  )
+  // The private sauna lists enquiry hours only. They are not sauna sessions.
+  if (item.id === 'sauna')
+    return (
+      <>
+        <div className="regular-hours">
+          <b>{t({ fi: 'Tiedustelut', en: 'Booking enquiries', sv: 'Bokningsförfrågningar' })}</b>
+          <HoursRow
+            label={t({ fi: 'Ma–pe', en: 'Mon–Fri', sv: 'Mån–fre' })}
+            value={t({ fi: '9.00–16.00', en: '09:00–16:00', sv: '09.00–16.00' })}
+          />
+        </div>
+        <p>{t(notes.sauna)}</p>
+      </>
+    )
+  return <p>{weekly ? t(notes[item.id]) : body}</p>
 }

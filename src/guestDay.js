@@ -60,6 +60,22 @@ export function dayPlan(campus, date, t) {
   return { activities, events, reception }
 }
 export const guestLocale = (lang) => ({ fi: 'fi-FI', en: 'en-GB', sv: 'sv-FI' })[lang]
+export function weekdayFormat(lang) {
+  return new Intl.DateTimeFormat(guestLocale(lang), {
+    weekday: 'short',
+    day: 'numeric',
+    month: lang === 'fi' ? 'numeric' : 'short',
+    timeZone: 'UTC',
+  })
+}
+export function weekRange(week, lang) {
+  return new Intl.DateTimeFormat(guestLocale(lang), {
+    day: 'numeric',
+    month: lang === 'fi' ? 'numeric' : 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).formatRange(new Date(week[0].date), new Date(week[6].date))
+}
 export function weekFrom(day, lang) {
   const dayName = new Intl.DateTimeFormat(guestLocale(lang), {
     weekday: 'short',

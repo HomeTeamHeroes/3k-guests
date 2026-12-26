@@ -763,11 +763,54 @@ test('Opening hours share left labels and right times in the agenda, cards, acti
           assert.equal(await gym.locator('dd:first-of-type .hours-value').count(), 1)
           assert.equal(await gym.locator('dd:last-of-type .hours-value').count(), 0)
         }
+        const slide = page.locator('#topic-activities .story-dots [data-slide="' + card + '"]')
+        await slide.tap()
+        await page.locator('#topic-activities [data-slide="' + card + '"][aria-current]').waitFor()
+        const panel = page.locator('[data-card="' + card + '"] .activity-week')
+        const toggle = panel.locator('summary')
+        assert.equal(await panel.getAttribute('open'), null)
+        assert.equal(
+          await toggle.locator('b').innerText(),
+          { fi: 'Viikon aukioloajat', en: 'Weekly opening hours', sv: 'Veckans öppettider' }[lang],
+        )
+        assert.match(await toggle.locator('small').innerText(), /21.*27.*2026/)
+        await toggle.tap()
+        await panel.locator('li[aria-current="date"]').waitFor()
+        assert.deepEqual(
+          await panel.locator('time').evaluateAll((nodes) => nodes.map((n) => n.dateTime)),
+          Array.from({ length: 7 }, (_, i) => '2026-12-' + (21 + i)),
+        )
+        const today = panel.locator('li[aria-current="date"]')
+        assert.equal(await today.locator('time').getAttribute('datetime'), '2026-12-26')
+        assert.ok((await today.innerText()).includes(guide.shared.ui.today[lang]))
+        if (id === 'pajulahti') {
+          const exceptions = panel.locator('.is-exception')
+          assert.equal(await exceptions.count(), 2)
+          assert.deepEqual(
+            await exceptions.locator('time').evaluateAll((nodes) => nodes.map((n) => n.dateTime)),
+            ['2026-12-21', '2026-12-22'],
+          )
+          assert.equal(
+            await exceptions.first().locator('.exception-label').innerText(),
+            { fi: 'Poikkeus', en: 'Exception', sv: 'Avvikelse' }[lang],
+          )
+          assert.match(await exceptions.first().innerText(), /vuosihuollon|maintenance|underhåll/)
+        } else {
+          assert.equal(await panel.locator('.is-exception').count(), 0)
+          assert.match(await today.innerText(), /sauna lämmin|heated sauna|varm bastu/i)
+          assert.match(
+            await panel.locator('li').first().innerText(),
+            /pukuhuoneet|changing rooms|omklädningsrum/i,
+          )
+        }
         for (const width of [320, 390, 768]) {
           await page.setViewportSize({ width, height: 844 })
           await checkRows('.day-agenda .dining-line, .day-list .hours-row', 7)
           await checkRows('[data-card="' + card + '"] .hours-row:has(.hours-value)', 3)
+          assert.ok(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
         }
+        await toggle.tap()
+        await panel.locator('li').first().waitFor({ state: 'hidden' })
         await page.setViewportSize({ width: 320, height: 640 })
         await page.locator('#topic-activities .show-stories').tap()
         await checkRows('.story-list .hours-row:has(.hours-value)', 3)
@@ -785,6 +828,50 @@ test('Opening hours share left labels and right times in the agenda, cards, acti
       }
     }
   }
+  assert.deepEqual(errors, [])
+})
+
+test('An activity exception can be today, including across New Year, language and style switches', async (t) => {
+  const { page, site, errors } = await phone(t)
+  await page.setViewportSize({ width: 320, height: 620 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  // It is already Thursday, 31 December in Helsinki.
+  await page.clock.setFixedTime(new Date('2026-12-30T22:30:00Z'))
+  await page.goto(site + 'pajulahti/?lang=fi')
+  await page.locator('.style-dismiss').tap()
+  const section = page.locator('#topic-activities')
+  const panel = section.locator('[data-card="saunas"] .activity-week')
+  const toggle = panel.locator('summary')
+  assert.equal(await toggle.locator('.exception-label').innerText(), 'Poikkeus tänään')
+  await toggle.press('Enter')
+  const current = panel.locator('li[aria-current="date"].is-exception')
+  assert.equal(await current.locator('time').getAttribute('datetime'), '2026-12-31')
+  assert.equal(await current.locator('.hours-value').innerText(), '19.00–00.00')
+  assert.equal(await panel.locator('time').first().getAttribute('datetime'), '2026-12-28')
+  assert.equal(await panel.locator('time').last().getAttribute('datetime'), '2027-01-03')
+  await page.locator('.languages [lang="en"]').tap()
+  assert.equal(await current.locator('.hours-value').innerText(), '19:00–00:00')
+  assert.match(await current.innerText(), /Today[\s\S]*Exception/)
+  await page.locator('.style-palette').tap()
+  await page.getByRole('menuitemradio', { name: 'Classic' }).tap()
+  await page.locator('[data-style="classic"] .activity-week[open]').waitFor()
+  await page.locator('.languages [lang="sv"]').tap()
+  assert.match(await current.innerText(), /I dag[\s\S]*Avvikelse/)
+  await toggle.press('Space')
+  assert.equal(await panel.getAttribute('open'), null)
+  assert.equal(await toggle.locator('.exception-label').innerText(), 'Avvikelse i dag')
+  await toggle.tap()
+  await section.locator('[data-slide="gym"]').tap()
+  await section.locator('[data-slide="gym"][aria-current]').waitFor()
+  assert.equal(await section.locator('.activity-week[open]').count(), 0)
+  const gym = section.locator('[data-card="gym"]')
+  await gym.locator('.activity-week summary').tap()
+  assert.equal(await gym.locator('dd:first-of-type .activity-days li').count(), 7)
+  assert.equal(await gym.locator('dd:last-of-type .activity-week').count(), 0)
+  assert.equal(
+    await section.locator('[data-card="lake"] .activity-week, [data-card="ice"] .activity-week').count(),
+    0,
+  )
   assert.deepEqual(errors, [])
 })
 

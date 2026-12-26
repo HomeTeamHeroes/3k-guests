@@ -1,7 +1,17 @@
 import React, { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { Action, Photo, Icon, useGuide, guestLink } from './common'
-import { dayHighlight, dayPlan, guestLocale, helsinkiClock, onDate, timeOnDay, weekFrom } from './guestDay'
-import { ActivityDescription, HoursRow, WeekPeriods } from './Hours'
+import {
+  dayHighlight,
+  dayPlan,
+  guestLocale,
+  helsinkiClock,
+  onDate,
+  timeOnDay,
+  weekdayFormat,
+  weekFrom,
+  weekRange,
+} from './guestDay'
+import { ActivityDescription, ActivityWeek, hasActivityWeek, HoursRow, WeekPeriods } from './Hours'
 import { finnishGyms } from './activityDescriptions'
 import { storyPhotos } from './storyPhotos'
 import { cardAnswer } from './guideSearch'
@@ -373,15 +383,6 @@ function AgendaItem({ card, topic }) {
   )
 }
 
-function weekdayFormat(lang) {
-  return new Intl.DateTimeFormat(guestLocale(lang), {
-    weekday: 'short',
-    day: 'numeric',
-    month: lang === 'fi' ? 'numeric' : 'short',
-    timeZone: 'UTC',
-  })
-}
-
 export function Dining({ s }) {
   const { date, now, lang, t, c, u, design, style } = useGuide()
   const expanded = s.layout === 'schedule'
@@ -477,12 +478,6 @@ export function Dining({ s }) {
 function WeeklyDining({ times, dayFormat }) {
   const { date, lang, t, u, design } = useGuide()
   const week = weekFrom(date, lang)
-  const range = new Intl.DateTimeFormat(guestLocale(lang), {
-    day: 'numeric',
-    month: lang === 'fi' ? 'numeric' : 'short',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).formatRange(new Date(week[0].date), new Date(week[6].date))
   const hybrid = design === 'hybrid'
   const Panel = hybrid ? 'details' : 'div'
   const Heading = hybrid ? 'summary' : 'h3'
@@ -491,7 +486,7 @@ function WeeklyDining({ times, dayFormat }) {
       <Heading>
         <span>
           {u('week')}
-          <small>{range}</small>
+          <small>{weekRange(week, lang)}</small>
         </span>
         {hybrid && <Icon name="ChevronDown" size={18} />}
       </Heading>
@@ -528,7 +523,7 @@ function GlassCaption({ children }) {
   return <div className="glass-caption">{children}</div>
 }
 
-function Story({ item, image, event }) {
+function Story({ item, image, event, weekOpen, setWeek }) {
   const { t, u, design, lang, scope, date: today, style } = useGuide()
   const Caption = style === 'glass' && image ? GlassCaption : React.Fragment
   const { link, badge: languageBadge } = guestLink(item.target, lang)
@@ -551,6 +546,9 @@ function Story({ item, image, event }) {
       <Icon name="Clock" size={16} />
       <HoursRow label={u('today')} value={hours} />
     </span>
+  )
+  const weekly = setWeek && hasActivityWeek(item, t) && (
+    <ActivityWeek item={item} open={weekOpen} setWeek={setWeek} />
   )
   const date = hybridEvent && eventDate(body, lang)
   const badge = date && (
@@ -593,14 +591,18 @@ function Story({ item, image, event }) {
             <dd>
               {time}
               {gyms[2]}
+              {weekly}
             </dd>
             <dt>{gyms[3]}</dt>
             <dd>{gyms[4]}</dd>
           </dl>
         ) : (
-          time
+          <>
+            {time}
+            {weekly}
+          </>
         )}
-        {!gyms && body && !date && <ActivityDescription item={item} body={body} />}
+        {!gyms && body && !date && <ActivityDescription item={item} body={body} weekly={!!weekly} />}
         {date && (
           <p>
             <span className="sr-only">{date.prefix}</span>
@@ -709,12 +711,18 @@ export function Stories({ s, selectedCard }) {
   const images = storyPhotos(scope, c, s, items, style)
   const rail = useRef(null)
   const [listOpen, setListOpen] = useState(false)
+  const [week, setWeek] = useState(null)
   const closeList = useCallback(() => setListOpen(false), [])
   const [index, setIndex] = useState(0)
   const current = useRef(0)
   const cardIndex = items.findIndex((i) => i.id === selectedCard)
   const slider = items.length > 1 && s.layout === 'carousel'
   const hasList = slider && (s.id === 'activities' || s.id === 'events')
+  // Keep the disclosure on language and style changes, but never let a
+  // previous slide's expanded week dictate the height of the next card.
+  useLayoutEffect(() => {
+    setWeek(null)
+  }, [index])
   function selectCard(i) {
     setListOpen(false)
     move(i, 'instant')
@@ -828,7 +836,14 @@ export function Stories({ s, selectedCard }) {
         }}
       >
         {items.map((i) => (
-          <Story key={i.id} item={i} image={images.get(i.id)} event={s.id === 'events'} />
+          <Story
+            key={i.id}
+            item={i}
+            image={images.get(i.id)}
+            event={s.id === 'events'}
+            weekOpen={week === i.id}
+            setWeek={s.id === 'activities' ? setWeek : null}
+          />
         ))}
       </div>
     </section>
