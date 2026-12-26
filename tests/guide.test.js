@@ -246,12 +246,16 @@ test('Event cards link to individual event pages in Finnish and English', async 
         .evaluateAll((links) => links.map((a) => a.href))
       assert.equal(new Set(urls).size, id === 'pajulahti' ? 5 : 2)
       for (const url of urls)
-        assert.match(url, /^https:\/\/www\.kolmekampusta\.fi\/fi\/tapahtumat\/[a-z\d-]+$/)
+        assert.match(url, /^https:\/\/www\.kolmekampusta\.fi\/(?:fi\/tapahtumat|en\/events)\/[a-z\d-]+$/)
+      if (id === 'kisakallio' && lang === 'en')
+        assert.ok(
+          urls.includes('https://www.kolmekampusta.fi/en/events/motor-skills-acquisition-conference-2027'),
+        )
       if (id === 'pajulahti')
         assert.ok(urls.includes('https://www.kolmekampusta.fi/fi/tapahtumat/pajulahden-joulu'))
       assert.equal(
         await section.locator('[data-card="calendar"] a').getAttribute('href'),
-        'https://www.kolmekampusta.fi/fi/tulevat-tapahtumat',
+        'https://www.kolmekampusta.fi/' + (lang === 'fi' ? 'fi/tulevat-tapahtumat' : 'en/upcoming-events'),
       )
     }
   }

@@ -6,6 +6,7 @@ import { validate, published } from '../model.js'
 import { addSwedish } from '../scripts/localize.js'
 import { dayHighlight, dayPlan, timeOnDay, weekFrom, weeklyHours } from '../src/guestDay.js'
 import { searchGuide } from '../src/guideSearch.js'
+import { guestDestination } from '../src/guestLinks.js'
 
 const en = (v) => v?.en || ''
 const home = (c, id) => c.pages.find((p) => p.id === 'home').sections.find((s) => s.id === id).items
@@ -13,6 +14,52 @@ function results(c, query, date, t = en) {
   const directory = c.pages.find((p) => p.id === 'services').sections.find((s) => s.layout === 'directory')
   return searchGuide(c, directory, query, date, t)
 }
+
+test('Reviewed links prefer the guest language and keep unrelated staff URLs intact', () => {
+  const shop = 'https://kauppa.kolmekampusta.fi/'
+  const site = 'https://www.kolmekampusta.fi/'
+  const hire = (id) => home(seed(id), 'activities').find((row) => row.id === 'hire').target
+  for (const [id, expected] of [
+    ['pajulahti', shop + 'en/?campus=pajulahti'],
+    ['kisakallio', site + 'en/leisure/activities/equipment-and-field-rental'],
+  ]) {
+    const url = hire(id)
+    assert.equal(guestDestination(url, 'fi').target, url)
+    for (const lang of ['en', 'sv'])
+      assert.deepEqual(guestDestination(url, lang), { target: expected, hrefLang: 'en' })
+  }
+  const pdf = home(seed('pajulahti'), 'rooms').find((row) => row.id === 'extras').target
+  assert.deepEqual(guestDestination(pdf, 'sv'), { target: pdf, hrefLang: 'fi' })
+  for (const target of [
+    'page:home',
+    'tel:123',
+    hire('pajulahti') + '&day=1',
+    site + 'fi/kampukset/pajulahti#custom',
+    'https://example.org/fi/sample',
+  ])
+    assert.deepEqual(guestDestination(target, 'sv'), { target })
+})
+
+test('Event descriptions refresh only on unchanged starter events', () => {
+  for (const [campus, id, old, updated] of [
+    ['pajulahti', 'aqua', '18–22 Jan 2027 · Pajulahti', /60\+/],
+    ['kisakallio', 'camp', '22–24 Feb 2027 · Winter break camp', /one-on-one/],
+  ]) {
+    for (const change of ['none', 'text', 'date', 'link']) {
+      const guide = seed(campus)
+      const event = home(guide, 'events').find((row) => row.id === id)
+      event.body.en = change === 'text' ? 'Staff guest programme' : old
+      if (change === 'date') event.until = '2027-03-30'
+      if (change === 'link') event.target = 'https://example.org/custom'
+      const before = structuredClone(event)
+      upgradeGuestbook(guide)
+      if (change === 'none') {
+        assert.match(event.body.en, updated)
+        assert.equal(event.body.fi, before.body.fi)
+      } else assert.deepEqual(event, before)
+    }
+  }
+})
 
 test('Common search terms lead to the relevant page or dated answer in all three languages', () => {
   for (const id of ['pajulahti', 'kisakallio']) {

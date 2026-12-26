@@ -1,5 +1,5 @@
 import React, { useLayoutEffect, useRef, useState } from 'react'
-import { Action, Icon, Photo, useGuide } from './common'
+import { Action, Icon, Photo, useGuide, guestLink } from './common'
 import { guestLocale } from './guestDay'
 import { clubCopy } from './clubCopy'
 import './club.css'
@@ -93,6 +93,7 @@ function Sheet({ title, close, children }) {
 
 export default function OmaKlubi({ motif, official }) {
   const { c, scope, lang, t, date, photo, scroller } = useGuide()
+  const { link, badge } = guestLink(official, lang)
   const copy = clubCopy(lang)
   const [demo, setDemo] = useState(readDemo)
   const [sheet, show] = useState('')
@@ -292,9 +293,9 @@ export default function OmaKlubi({ motif, official }) {
           <p>{copy.account}</p>
         </section>
       )}
-      <a className="club-official" href={official}>
-        {copy.official} <Icon name="ArrowUpRight" size={17} />
-      </a>
+      <Action className="club-official" {...link}>
+        {copy.official} {badge} <Icon name="ArrowUpRight" size={17} />
+      </Action>
       {sheet === 'member' && (
         <Sheet close={close} title={copy.yourCard}>
           <MemberCard motif={motif} copy={copy} />

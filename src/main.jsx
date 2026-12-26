@@ -14,6 +14,7 @@ import {
   Lang,
   Photo,
   Action,
+  guestLink,
   request,
   useGuide,
   guestDesign,
@@ -249,11 +250,13 @@ function SearchResults({ query, search, list }) {
           {list.map((i) => {
             const img = photo(i.photo)
             const detail = i.answer || t(i.body)
+            const { link, badge } = guestLink(i.target, lang)
             return (
-              <Action key={i.id} target={i.target} className="guide-result" data-result={i.id}>
+              <Action key={i.id} {...link} className="guide-result" data-result={i.id}>
                 {img ? <Photo image={img} alt="" /> : <Icon name={i.icon || 'Info'} size={23} />}
                 <span>
                   <strong>{t(i.title)}</strong>
+                  {badge}
                   {detail && <small>{detail}</small>}
                 </span>
                 <Icon name={i.target?.startsWith('http') ? 'ArrowUpRight' : 'ChevronRight'} size={18} />
@@ -316,13 +319,15 @@ function Section({ s, selectedCard }) {
           {list.map((i) => {
             const img = photo(i.photo)
             const tile = ['photos', 'directory'].includes(s.layout)
+            const { link, badge } = guestLink(i.target, lang)
             return (
-              <Action key={i.id} className="tile" target={i.target} data-result={isDir ? i.id : undefined}>
+              <Action key={i.id} className="tile" {...link} data-result={isDir ? i.id : undefined}>
                 {img && <Photo image={img} alt={isDir ? '' : t(img.title)} />}
                 <span className="tile-name">
                   <Icon name={i.icon} size={s.layout === 'quick' ? 24 : 21} />
                   <span>
                     <strong>{t(i.title)}</strong>
+                    {badge}
                     {t(i.body) && <small>{t(i.body)}</small>}
                   </span>
                 </span>

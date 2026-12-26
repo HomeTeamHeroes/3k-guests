@@ -1,5 +1,5 @@
 import React, { useCallback, useLayoutEffect, useRef, useState } from 'react'
-import { Action, Photo, Icon, useGuide } from './common'
+import { Action, Photo, Icon, useGuide, guestLink } from './common'
 import {
   dayHighlight,
   dayPlan,
@@ -20,23 +20,27 @@ function Backdrop({ id, priority = false }) {
   return img ? <Photo image={img} priority={priority} alt="" /> : null
 }
 function Buttons({ items, shortcuts = false }) {
-  const { t, u } = useGuide()
+  const { t, u, lang } = useGuide()
   if (!items.length) return null
   return (
     <div className={shortcuts ? 'shortcuts' : 'book-buttons'}>
-      {items.map((i) => (
-        <Action
-          key={i.id}
-          target={i.target}
-          aria-label={t(i.title)}
-          aria-description={t(i.body) || undefined}
-        >
-          <span>
-            <Icon name={i.icon} size={shortcuts ? 28 : 21} strokeWidth={1.65} />
-          </span>
-          {shortcuts && i.target === 'page:map' && t(i.title) === 'Avaa kartta' ? u('map') : t(i.title)}
-        </Action>
-      ))}
+      {items.map((i) => {
+        const { link, badge, language } = guestLink(i.target, lang)
+        return (
+          <Action
+            key={i.id}
+            {...link}
+            aria-label={t(i.title)}
+            aria-description={[t(i.body), language].filter(Boolean).join(' · ') || undefined}
+          >
+            <span>
+              <Icon name={i.icon} size={shortcuts ? 28 : 21} strokeWidth={1.65} />
+            </span>
+            {shortcuts && i.target === 'page:map' && t(i.title) === 'Avaa kartta' ? u('map') : t(i.title)}
+            {badge}
+          </Action>
+        )
+      })}
     </div>
   )
 }
@@ -516,21 +520,9 @@ function eventDate(body, lang) {
   }
 }
 
-function FinnishDestination({ target }) {
-  const { lang } = useGuide()
-  if (lang === 'fi' || !target.includes('/fi/')) return null
-  return (
-    <>
-      <span className="link-language" aria-hidden="true">
-        FI
-      </span>
-      <span className="sr-only">{lang === 'en' ? 'in Finnish' : 'på finska'}</span>
-    </>
-  )
-}
-
 function Story({ item, image, event }) {
   const { t, u, design, lang, scope, date: today } = useGuide()
+  const { link, badge: languageBadge } = guestLink(item.target, lang)
   const daily = item.times?.length ? t(timeOnDay(item, today)) : ''
   const hybridEvent = event && design === 'hybrid'
   const body = t(item.body)
@@ -606,11 +598,11 @@ function Story({ item, image, event }) {
         </p>
       )}
       {item.target && (
-        <Action className="story-link" target={item.target}>
+        <Action className="story-link" {...link}>
           {t(item.cta) || u('more')}
           {gyms && <span className="sr-only"> · {gyms[3]}</span>}
           {hybridEvent && <span className="sr-only"> · {t(item.title)}</span>}
-          {hybridEvent && <FinnishDestination target={item.target} />}
+          {languageBadge}
           <Icon size={16} name={item.target.startsWith('http') ? 'ArrowUpRight' : 'ArrowRight'} />
         </Action>
       )}
@@ -655,6 +647,7 @@ function StoryList({ section, items, images, close, select }) {
           const badge = events && eventDate(body, lang)
           const detail = events ? body.slice(badge?.prefix.length || 0) : cardAnswer(item, date, t)
           const external = events && item.target?.startsWith('http')
+          const destination = guestLink(item.target, lang)
           const content = (
             <>
               {badge ? (
@@ -675,7 +668,7 @@ function StoryList({ section, items, images, close, select }) {
                 {detail && <small>{detail}</small>}
               </span>
               <span className="list-direction">
-                {external && <FinnishDestination target={item.target} />}
+                {external && destination.badge}
                 <Icon name={external ? 'ArrowUpRight' : 'ChevronRight'} size={18} />
               </span>
             </>
@@ -683,7 +676,7 @@ function StoryList({ section, items, images, close, select }) {
           return (
             <li key={item.id}>
               {external ? (
-                <Action target={item.target}>{content}</Action>
+                <Action {...destination.link}>{content}</Action>
               ) : (
                 <button type="button" onClick={() => select(index)}>
                   {content}

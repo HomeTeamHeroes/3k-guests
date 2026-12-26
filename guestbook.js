@@ -54,7 +54,10 @@ function events(p) {
         event(
           'volleyball',
           t('Lentopalloleiri koululaisille', 'School holiday volleyball camp'),
-          ['28.–30.12.2026 · 3.–6. luokat', '28–30 Dec 2026 · Grades 3–6'],
+          [
+            '28.–30.12.2026 · 3.–6. luokat',
+            '28–30 Dec 2026 · Setting and attacking drills for pupils in grades 3–6.',
+          ],
           '2026-12-28',
           '2026-12-30',
           'v66',
@@ -63,7 +66,10 @@ function events(p) {
         event(
           'swimming',
           t('Jani Sievisen uintileiri', 'Swimming camp with Jani Sievinen'),
-          ['9.–10.1.2027 · Aikuisille', '9–10 Jan 2027 · Adults'],
+          [
+            '9.–10.1.2027 · Aikuisille',
+            '9–10 Jan 2027 · Individual coaching for adult swimmers of all levels.',
+          ],
           '2027-01-09',
           '2027-01-10',
           63,
@@ -72,7 +78,10 @@ function events(p) {
         event(
           'aqua',
           t('AquaFiilis'),
-          ['18.–22.1.2027 · Pajulahti', '18–22 Jan 2027 · Pajulahti'],
+          [
+            '18.–22.1.2027 · Pajulahti',
+            '18–22 Jan 2027 · Water workouts and sauna evenings for guests aged 60+.',
+          ],
           '2027-01-18',
           '2027-01-22',
           70,
@@ -81,7 +90,10 @@ function events(p) {
         event(
           'winter',
           t('Talven perhepaketti', 'Winter family break'),
-          ['20.–28.2.2027 · Talvilomaviikko', '20–28 Feb 2027 · School holidays'],
+          [
+            '20.–28.2.2027 · Talvilomaviikko',
+            '20–28 Feb 2027 · Outdoor activities and swimming for the whole family.',
+          ],
           '2027-02-20',
           '2027-02-28',
           'v0',
@@ -92,7 +104,10 @@ function events(p) {
         event(
           'camp',
           t('STC Shooting Camp'),
-          ['22.–24.2.2027 · Hiihtolomaleiri', '22–24 Feb 2027 · Winter break camp'],
+          [
+            '22.–24.2.2027 · Hiihtolomaleiri',
+            '22–24 Feb 2027 · Learn to beat a defender in one-on-one basketball.',
+          ],
           '2027-02-22',
           '2027-02-24',
           'v61',
@@ -101,7 +116,10 @@ function events(p) {
         event(
           'conference',
           t('Motor Skills Acquisition Conference'),
-          ['17.–19.3.2027 · Kisakallio', '17–19 Mar 2027 · Kisakallio'],
+          [
+            '17.–19.3.2027 · Kisakallio',
+            '17–19 Mar 2027 · Talks and demonstrations on motor learning.',
+          ],
           '2027-03-17',
           '2027-03-19',
           56,
@@ -476,7 +494,7 @@ function rooms(p) {
             'BookOpen',
             '',
             'https://cdn.digitalguest.com/pdf/Pajulahti/Lis%C3%A4palvelut%20mainos_hinnasto_2027.pdf',
-            t('Hinnasto (PDF)', 'Price list (PDF, FI)'),
+            t('Hinnasto (PDF)', 'Price list (PDF)'),
             dated('', '2027-12-31'),
           ),
         ]
@@ -584,6 +602,11 @@ function upgradeGuestCopy(guide, home, defaults, pajulahti) {
   const newHire = card(defaults, 'hire')
   if (pajulahti) {
     update(
+      card(section('rooms'), 'extras')?.cta,
+      'Price list (PDF, FI)',
+      t('Hinnasto (PDF)', 'Price list (PDF)'),
+    )
+    update(
       card(section('stay'), 'wifi')?.body,
       'Guest network details',
       t('Verkko ja yhteysohjeet', 'How to connect'),
@@ -606,6 +629,7 @@ function upgradeGuestCopy(guide, home, defaults, pajulahti) {
     )
     update(hire?.cta, 'Visit the shop', newHire.cta)
   } else {
+    update(card(section('tips'), 'rules')?.cta, 'Read rules (FI)', t('Lue säännöt', 'Read rules'))
     update(
       gym?.body,
       'Overnight guests can train free from 07:00 to 21:00, subject to group bookings. Ask reception about availability.',
@@ -618,7 +642,16 @@ function upgradeGuestCopy(guide, home, defaults, pajulahti) {
   }
 }
 
-// Upgrade the original bar on read, without rewriting stored drafts or history.
+const previousEventCopy = {
+  volleyball: '28–30 Dec 2026 · Grades 3–6',
+  swimming: '9–10 Jan 2027 · Adults',
+  aqua: '18–22 Jan 2027 · Pajulahti',
+  winter: '20–28 Feb 2027 · School holidays',
+  camp: '22–24 Feb 2027 · Winter break camp',
+  conference: '17–19 Mar 2027 · Kisakallio',
+}
+
+// Upgrade starter content on read, without rewriting stored drafts or history.
 export function upgradeGuestbook(guide) {
   upgradeArrivalDirections(guide)
   // Only backfill unchanged starter cards. An empty schedule or start date is an intentional edit.
@@ -655,11 +688,19 @@ export function upgradeGuestbook(guide) {
         if (
           !starter ||
           row.body?.fi !== starter.body.fi ||
-          row.body?.en !== starter.body.en ||
           row.title?.fi !== starter.title.fi ||
           row.title?.en !== starter.title.en
         )
           continue
+        if (
+          factory === events &&
+          row.target === starter.target &&
+          (row.eventStart === undefined || row.eventStart === starter.eventStart) &&
+          row.until === starter.until &&
+          row.body.en === previousEventCopy[row.id]
+        )
+          row.body.en = starter.body.en
+        if (row.body.en !== starter.body.en) continue
         if (starter.times && !row.times && !row.exceptions) {
           row.times = starter.times
           if (starter.exceptions) row.exceptions = starter.exceptions
@@ -926,7 +967,7 @@ export function guestbook(guide, id) {
             'BookOpen',
             '',
             site + '/kisakallion-kampuksen-jarjestyssaannot',
-            t('Lue säännöt', 'Read rules (FI)'),
+            t('Lue säännöt', 'Read rules'),
           ),
         ]),
   ])

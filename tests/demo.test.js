@@ -189,10 +189,20 @@ test(`Phone demos support direct links, switching, events, navigation and refres
         .locator('.shortcuts')
         .getByRole('link', { name: { fi: 'Tapahtumat', en: 'Events', sv: 'Evenemang' }[lang] })
         .tap()
-      assert.equal(
-        await page.locator('#topic-events .link-language').count(),
-        lang === 'fi' ? 0 : id === 'pajulahti' ? 6 : 3,
-      )
+      const finnishEvents = id === 'pajulahti' ? 5 : 1
+      const expectedBadges = lang === 'fi' ? [] : Array(finnishEvents).fill('FI')
+      if (lang === 'sv') expectedBadges.push(...(id === 'pajulahti' ? ['EN'] : ['EN', 'EN']))
+      assert.deepEqual(await page.locator('#topic-events .link-language').allTextContents(), expectedBadges)
+      const menuURL =
+        'https://www.kolmekampusta.fi/' +
+        (lang === 'fi' ? 'fi' : 'en') +
+        '/meista/tilat/ravintola-' +
+        (id === 'pajulahti' ? 'iso-kukkanen/pajulahden' : 'sport/kisakallion') +
+        '-ruokalista'
+      const dayMenu = page.locator('.dining-actions .book-buttons a')
+      assert.equal(await dayMenu.getAttribute('href'), menuURL)
+      assert.deepEqual(await dayMenu.locator('.link-language').allTextContents(), lang === 'sv' ? ['EN'] : [])
+      if (lang === 'sv') assert.match(await dayMenu.getAttribute('aria-description'), /på engelska/)
       const dates = page.locator('#topic-events .event-date')
       await dates.first().waitFor()
       assert.equal(await dates.count(), id === 'pajulahti' ? 5 : 2)
@@ -233,7 +243,11 @@ test(`Phone demos support direct links, switching, events, navigation and refres
         url.searchParams.get('destination'),
         id === 'pajulahti' ? 'Pajulahdentie 167, 15560 Nastola' : 'Kaarina Karin tie 4, 08360 Lohja',
       )
-      assert.ok(await rows.last().getAttribute('href'))
+      const bus =
+        id === 'pajulahti'
+          ? 'https://www.lsl.fi/' + (lang === 'fi' ? '' : 'in-english/')
+          : 'https://www.matkahuolto.fi/' + (lang === 'fi' ? '' : lang)
+      assert.equal(await rows.last().getAttribute('href'), bus)
       assert.equal(await page.locator('a[href*="/map/"]').count(), 0)
       await page.goBack()
       await page.locator('.welcome').waitFor()
@@ -249,6 +263,7 @@ test(`Phone demos support direct links, switching, events, navigation and refres
         exact: true,
       })
       const y = await menu.boundingBox()
+      assert.equal(await menu.getAttribute('href'), menuURL)
       assert.ok(y.y + y.height < (await page.locator('.tabs').boundingBox()).y)
       assert.equal(
         await page.locator('.meal-status').innerText(),
@@ -281,7 +296,7 @@ test(`Phone demos support direct links, switching, events, navigation and refres
       await page.locator('.guide-result[data-result="tips/parking"]').waitFor()
       await search.fill('')
       await open(home + '#events')
-      const links = page.locator('#topic-events a[href*="/fi/tapahtumat/"]')
+      const links = page.locator('#topic-events a:is([href*="/fi/tapahtumat/"],[href*="/en/events/"])')
       await links.first().waitFor()
       assert.equal(await links.count(), id === 'pajulahti' ? 5 : 2)
       assert.equal(page.url(), home + '#events')
@@ -362,9 +377,14 @@ test('Bottom bar keeps four readable links and opens the right membership view o
         campus + 'help/' + suffix,
         campus + 'oma-klubi/' + suffix,
       ])
-      const website = 'https://www.kolmekampusta.fi/fi/kampukset/' + id
+      const website =
+        'https://www.kolmekampusta.fi/' + (lang === 'fi' ? 'fi/kampukset/' + id : 'en/' + id + '-campus')
       const external = page.locator('a[href="' + website + '"]')
       assert.equal(await external.count(), 1)
+      assert.deepEqual(
+        await external.locator('.link-language').allTextContents(),
+        lang === 'sv' ? ['EN'] : [],
+      )
       assert.ok(await external.locator(':scope > svg').isVisible())
       const websiteTitle = await external.innerText()
       assert.match(websiteTitle, /verkkosivut|website|webbplats/i)
@@ -475,7 +495,11 @@ test('English and Swedish gym cards keep the time and action with the right venu
         )
         assert.ok((await gym.locator('dd').first().innerText()).includes(time))
         assert.match(await gym.locator('dd').last().innerText(), /separate ticket|Separat biljett/)
-        assert.match(await action.getAttribute('href'), /paarakennuksen-kuntosalin/)
+        assert.match(await action.getAttribute('href'), /en\/tuote\/main-building-gym-single-visit\//)
+        assert.deepEqual(
+          await action.locator('.link-language').allTextContents(),
+          lang === 'sv' ? ['EN'] : [],
+        )
       } else {
         assert.match(await gym.locator('.activity-time').innerText(), /group bookings|gruppbokningar/)
         assert.match(await action.getAttribute('href'), /^tel:/)
@@ -732,7 +756,14 @@ test('Show all lists match the visible carousels, open activities and keep offic
         } else {
           const urls = (locator) => locator.evaluateAll((links) => links.map((a) => a.href))
           assert.deepEqual(await urls(dialog.locator('a')), await urls(section.locator('article a')))
-          assert.equal(await dialog.locator('.link-language').count(), lang === 'fi' ? 0 : await rows.count())
+          assert.deepEqual(
+            await dialog.locator('.link-language').allTextContents(),
+            await section.locator('article .link-language').allTextContents(),
+          )
+          assert.deepEqual(
+            await rows.locator('small').allTextContents(),
+            await section.locator('article p').evaluateAll((ps) => ps.map((p) => p.lastChild.textContent)),
+          )
           assert.equal(await dialog.locator('.event-date').count(), (await rows.count()) - 1)
           await page.keyboard.press('Escape')
           await dialog.waitFor({ state: 'hidden' })

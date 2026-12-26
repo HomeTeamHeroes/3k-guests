@@ -1,4 +1,5 @@
 import React, { createContext, useContext } from 'react'
+import { guestDestination } from './guestLinks'
 import {
   ArrowRight,
   ArrowLeft,
@@ -218,6 +219,25 @@ export function Lang({ lang, setLang, label = 'Kieli / Language', staff = false 
       ))}
     </div>
   )
+}
+// Keep the link and its visible and spoken language cues in sync.
+export function guestLink(target, lang) {
+  const link = guestDestination(target, lang)
+  const code = link.hrefLang
+  if (!code || lang === code) return { link }
+  const language = code === 'en' ? 'på engelska' : lang === 'sv' ? 'på finska' : 'in Finnish'
+  return {
+    link,
+    language,
+    badge: (
+      <>
+        <span className="link-language" aria-hidden="true">
+          {code.toUpperCase()}
+        </span>
+        <span className="sr-only"> {language}</span>
+      </>
+    ),
+  }
 }
 export function Action({ target, children, button = false, focusSearch = false, ...props }) {
   const { go, href } = useGuide()

@@ -349,6 +349,17 @@
   border-radius: 5px;
   padding: 3px 5px;
 }
+:is(.tile-name, .guide-result, .dining-actions, .club-official) .link-language {
+  display: inline-block;
+  vertical-align: middle;
+  color: var(--accent);
+  background: var(--wash);
+  border-color: var(--line);
+  font-weight: 600;
+}
+:is(.tile-name, .guide-result) .link-language {
+  margin-inline-start: 6px;
+}
 [data-design='hybrid'] .book-dining > .book-buttons {
   margin-top: 15px;
 }
@@ -776,6 +787,9 @@
   font-size: 18px;
   line-height: 1.15;
   overflow-wrap: anywhere;
+}
+.guide-result strong:has(+ .link-language) {
+  display: inline;
 }
 .guide-result small {
   margin-top: 4px;
