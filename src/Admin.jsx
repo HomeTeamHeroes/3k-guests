@@ -16,14 +16,15 @@ import './admin.css'
 import SurveyAdmin from './SurveyAdmin'
 import AssistantEdits, { useSnapshots } from './AssistantEdits'
 
-function Login({ setup, onSuccess, a, campus }) {
+function Login({ setup, onSuccess, a, campus, named }) {
+  const [username, setUsername] = useState('')
   const [password, setPassword] = useState(''),
     [code, setCode] = useState(''),
     [error, fail] = useState('')
   async function login(e) {
     e.preventDefault()
     try {
-      await request('login', { password, code })
+      await request('login', { password, code, ...(named && { username }) })
       onSuccess()
     } catch (err) {
       fail(
@@ -45,6 +46,24 @@ function Login({ setup, onSuccess, a, campus }) {
             ? a('Luo ylläpitotili', 'Set up staff access')
             : a('Ylläpidon kirjautuminen', 'Staff sign in')}
         </h1>
+        {named && (
+          <>
+            <Field
+              label={a('Käyttäjätunnus', 'Username')}
+              autoComplete="username"
+              value={username}
+              onChange={setUsername}
+              required
+            />
+            <Field
+              label={a('Asennuskoodi ensimmäisellä kirjautumiskerralla', 'Setup code for first sign-in')}
+              type="password"
+              autoComplete="one-time-code"
+              value={code}
+              onChange={setCode}
+            />
+          </>
+        )}
         {setup && (
           <>
             <p>
@@ -127,9 +146,11 @@ function Preview({ scope, a, close, lang }) {
     </dialog>
   )
 }
-function Studio({ a, lang, expired, campus }) {
+function Studio({ a, lang, expired, campus, publish = true, surveys = true }) {
   const [scope, setScope] = useState('pajulahti'),
-    [section, setSection] = useState(location.pathname.startsWith('/admin/surveys') ? 'surveys' : 'pages')
+    [section, setSection] = useState(
+      surveys && location.pathname.startsWith('/admin/surveys') ? 'surveys' : 'pages',
+    )
   const [state, setState] = useState(null),
     [dirty, mark] = useState(false),
     [busy, lock] = useState(false)
@@ -299,7 +320,7 @@ function Studio({ a, lang, expired, campus }) {
           ['categories', 'Layers', a('Karttamerkit', 'Map legend'), Categories],
           ['media', 'Image', a('Kuvat', 'Media'), Media],
           ['codes', 'Grid2X2', a('QR-koodit', 'QR codes'), Codes],
-          ['surveys', 'Mail', a('Osallistujat ja kyselyt', 'Guests and surveys')],
+          ...(surveys ? [['surveys', 'Mail', a('Osallistujat ja kyselyt', 'Guests and surveys')]] : []),
         ]),
     ...(canReview ? [['assistant', 'SquarePen', a('Avustajan muutokset', 'Assistant edits')]] : []),
     ['history', 'History', a('Versiohistoria', 'History')],
@@ -393,14 +414,16 @@ function Studio({ a, lang, expired, campus }) {
                       <Icon name="Save" size={18} />
                       {a('Tallenna luonnos', 'Save draft')}
                     </button>
-                    <button
-                      className="primary"
-                      disabled={!doc || busy || stale}
-                      onClick={() => send('publish')}
-                    >
-                      <Icon name="Upload" size={18} />
-                      {a('Julkaise', 'Publish')}
-                    </button>
+                    {publish && (
+                      <button
+                        className="primary"
+                        disabled={!doc || busy || stale}
+                        onClick={() => send('publish')}
+                      >
+                        <Icon name="Upload" size={18} />
+                        {a('Julkaise', 'Publish')}
+                      </button>
+                    )}
                   </div>
                 </div>
                 <div className="status" role="status">
@@ -520,9 +543,21 @@ export default function Admin() {
       ) : (
         session &&
         (session.logged ? (
-          <Studio {...{ a, lang }} campus={session.campus} expired={reload} />
+          <Studio
+            {...{ a, lang }}
+            campus={session.campus}
+            publish={session.publish}
+            surveys={session.surveys}
+            expired={reload}
+          />
         ) : (
-          <Login a={a} setup={session.setup} campus={session.campus} onSuccess={reload} />
+          <Login
+            a={a}
+            named={session.named}
+            setup={session.setup}
+            campus={session.campus}
+            onSuccess={reload}
+          />
         ))
       )}
     </div>

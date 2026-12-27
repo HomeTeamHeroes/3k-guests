@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { provisionStaff } from '../postgres/staff.js'
 import { randomBytes } from 'node:crypto'
 import pg from 'pg'
 import { migrateGuide } from '../postgres/migrate.js'
@@ -63,5 +66,8 @@ export async function guideFixture() {
     db.close()
     await pg?.close()
   }
-  return { server, db, guideStore, owner, pg, close }
+  const credentials = pg
+    ? await provisionStaff(owner, 'add', 'test.publisher', 'publisher', true)
+    : { code: readFileSync(join(process.env.DATA_DIR, 'admin-setup.txt'), 'utf8').trim() }
+  return { server, db, guideStore, owner, pg, close, credentials }
 }

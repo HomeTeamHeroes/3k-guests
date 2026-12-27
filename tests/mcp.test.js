@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -20,7 +20,7 @@ process.env.HOST = '127.0.0.1'
 process.env.PORT = '0'
 process.env.SECURE_COOKIE = '0'
 delete process.env.SURVEY_SMTP_HOST
-const { server, owner, close } = await guideFixture()
+const { server, owner, close, credentials } = await guideFixture()
 if (!server.listening) await once(server, 'listening')
 const origin = 'http://127.0.0.1:' + server.address().port
 const entry = join(import.meta.dirname, '../scripts/content-mcp.js')
@@ -136,11 +136,10 @@ async function connect(key, kind) {
 }
 
 before(async () => {
-  const code = readFileSync(join(dir, 'admin-setup.txt'), 'utf8').trim()
   const login = await fetch(origin + '/api/login', {
     headers: staff,
     method: 'POST',
-    body: JSON.stringify({ code, password: randomUUID() }),
+    body: JSON.stringify({ ...credentials, password: randomUUID() }),
   })
   assert.equal(login.status, 200)
   staff.cookie = login.headers.get('set-cookie').split(';')[0]

@@ -60,7 +60,7 @@ export function postgresStore({ url, id, environment, operator = false }) {
       await client.query('SET LOCAL search_path = pg_catalog, guide, pg_temp')
       const sql = statements(client)
       const match = await sql.get(
-        `SELECT 1 FROM guide.identity WHERE id=? AND environment=? AND schema_version=1
+        `SELECT 1 FROM guide.identity WHERE id=? AND environment=? AND schema_version=2
         AND (runtime_role=current_user)=? AND (SELECT count(*) FROM guide.docs)=2`,
         id,
         environment,
