@@ -1,0 +1,19 @@
+{
+  "name": "pajulahti-neon-poc",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "fixture": "node scripts/fixture.js"
+  },
+  "dependencies": {
+    "@vercel/functions": "^4.0.8",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4"
+  }
+}

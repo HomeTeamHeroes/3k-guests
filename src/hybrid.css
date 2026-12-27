@@ -48,6 +48,17 @@
   overflow: auto;
   padding-bottom: 24px;
 }
+/* The scroll area already excludes the dock and bottom inset. Count the top
+   inset as padding so the home layout responds to the usable height too. */
+@media (max-width: 730px) {
+  .home-page[data-design='hybrid'] .guest-content {
+    container: guest-home / size;
+    padding-top: var(--top);
+  }
+  .home-page[data-design='hybrid'] .style-banner {
+    margin-top: calc(-1 * var(--top));
+  }
+}
 [data-design='hybrid'] .tabs {
   position: static;
   border: 0;
@@ -624,7 +635,15 @@
     padding-inline: 6px;
   }
 }
-@media (max-height: 740px) and (max-width: 730px) {
+/* Give a dining notice room above the next meal without moving the action row into the dock. */
+@container guest-home (max-height: 780px) {
+  [data-page='home']:has(.meal-note) .welcome-inner {
+    min-height: 0;
+    gap: 12px;
+    padding-block: calc(var(--head-height) + 2px) 32px;
+  }
+}
+@container guest-home (max-height: 720px) {
   [data-design='hybrid'] .welcome-inner {
     gap: 14px;
     min-height: 0;
@@ -642,47 +661,92 @@
   [data-design='hybrid'] .dining-actions {
     margin-top: 2px;
   }
-}
-@media (max-height: 700px) and (max-width: 730px) {
-  [data-design='hybrid'][data-page='home']:has(.meal-note) .greeting {
+  [data-page='home']:has(.meal-note) .greeting[aria-hidden] {
     display: none;
   }
-  [data-design='hybrid'][data-page='home'] .meal-note {
-    font-size: 14px;
-    padding: 6px 10px;
-    margin-bottom: 7px;
+  [data-page='home']:has(.meal-note) .stay-card {
+    padding-block: 8px 0;
   }
-  [data-design='hybrid'][data-page='home'] .dining-head {
+  .layout-today:has(.meal-note) .meal-preview {
+    min-height: 60px;
+  }
+  .layout-today:has(.meal-note) .meal-caption > span {
+    display: none;
+  }
+}
+@container guest-home (max-height: 640px) {
+  [data-style='classic'][data-page='home'] .dining-head {
     margin-bottom: 6px;
   }
   [data-design='hybrid'] .stay-times {
     padding-bottom: 8px;
   }
-  [data-design='hybrid'][data-page='home']:has(.meal-note) .meal-preview {
-    min-height: 60px;
+  /* Share the first row with the date. Extra notices can still wrap or stack. */
+  .layout-today .dining-panel:has(.meal-note) {
+    display: grid;
+    grid-template-columns: fit-content(35%) minmax(0, 1fr);
+    align-items: center;
+    column-gap: 6px;
   }
-  [data-design='hybrid'][data-page='home']:has(.meal-note) .meal-caption > span {
+  .layout-today .dining-panel:has(.meal-note) .dining-head {
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
+    text-align: center;
+    padding-bottom: 0;
+    margin-bottom: 5px;
+  }
+  .layout-today .dining-panel:has(.meal-note) .dining-head svg {
     display: none;
   }
-}
-/* Keep the time visible above the dock even at 320 × 568. */
-@media (max-width: 730px) and (max-height: 620px) {
-  [data-design='hybrid'] .welcome-inner {
-    gap: 8px;
+  .layout-today .dining-panel .meal-note {
+    grid-column: 2;
+    font-size: 14px;
+    padding: 5px 6px;
+    gap: 4px;
+    margin-bottom: 5px;
   }
-  [data-design='hybrid'] .greeting,
+  .layout-today :is(.meal-preview, .dining-actions, .day-highlight, .day-next) {
+    grid-column: 1 / -1;
+  }
+  [data-page='home']:has(.meal-note) .welcome-inner {
+    gap: 6px;
+  }
+  [data-page='home']:has(.meal-note) .book-grid {
+    margin-top: 5px;
+  }
+}
+@container guest-home (max-height: 575px) {
   [data-design='hybrid'] .meal-caption > span {
     display: none;
   }
   [data-design='hybrid'] .meal-preview {
     min-height: 62px;
   }
-  [data-design='hybrid'] .meal-preview .photo {
+  [data-style='classic'] .meal-preview .photo {
     width: 62px;
   }
+  [data-page='home']:has(.meal-note) .stay-card {
+    padding-top: 5px;
+  }
+  [data-page='home']:has(.meal-note) .stay-times {
+    padding-bottom: 4px;
+  }
+  .layout-today:has(.meal-note) .meal-preview {
+    min-height: 0;
+  }
+}
+/* Keep the time visible above the dock even at 320 × 568. */
+@container guest-home (max-height: 540px) {
   [data-design='hybrid'] .meal-preview > strong {
     font-variant-numeric: tabular-nums;
     font-size: 17px;
+  }
+  [data-style='classic'] .layout-today:has(.meal-note) .meal-caption {
+    padding-top: 4px;
+  }
+  [data-style='classic'] .layout-today:has(.meal-note) .meal-preview > strong {
+    padding-bottom: 4px;
   }
 }
 /* The unfiltered service directory keeps the photo grid. */

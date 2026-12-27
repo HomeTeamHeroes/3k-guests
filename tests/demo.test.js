@@ -624,6 +624,82 @@ test('Compact Glass controls and meal labels fit without clipping in each langua
   assert.deepEqual(errors, [])
 })
 
+test('Today keeps the next meal above the bottom bar and both controls tappable on compact phones', async (t) => {
+  const { page, site, errors } = await phone(t)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const screens = [
+    [390, 844],
+    [390, 844, 47, 34], // Top and bottom safe areas in a full-screen viewport
+    [375, 812, 44, 34],
+    [375, 667],
+    [360, 640],
+    [320, 640],
+    [320, 568],
+  ]
+  for (const [id, time] of [
+    ['pajulahti', '2026-12-27T20:45:00Z'], // Tomorrow's breakfast and a multi-line event
+    ['kisakallio', '2026-12-27T20:45:00Z'],
+    ['pajulahti', '2026-12-23T09:00:00Z'], // Schedule change above the meal
+  ]) {
+    await page.clock.setFixedTime(new Date(time))
+    for (const style of ['glass', 'classic']) {
+      for (const lang of ['fi', 'en', 'sv']) {
+        await page.goto(site + id + '/?lang=' + lang + '&ui=' + style)
+        await page.locator('.meal-preview').waitFor()
+        await page.evaluate(() => document.fonts.ready)
+        for (const [width, height, top = 0, bottom = 0] of screens) {
+          await page.setViewportSize({ width, height })
+          const label = [id, time, style, lang, width, height, top, bottom].join(' ')
+          const result = await page.evaluate(({ top, bottom }) => {
+            const style = document.querySelector('.guide').style
+            style.setProperty('--top', top + 'px')
+            style.setProperty('--safe', bottom + 'px')
+            const bar = document.querySelector('.tabs').getBoundingClientRect()
+            const meal = document.querySelector('.meal-preview').getBoundingClientRect()
+            const row = document.querySelector('.dining-actions')
+            if (innerHeight === 568) row.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+            // A regular Playwright tap would auto-scroll, masking a bottom bar interception.
+            const hits = [...row.querySelectorAll('summary, .book-buttons a')].map((button) => {
+              const { x, width, bottom } = button.getBoundingClientRect()
+              return button.contains(document.elementFromPoint(x + width / 2, bottom - 1))
+            })
+            return { mealVisible: meal.bottom <= bar.top, hits }
+          }, { top, bottom })
+          assert.deepEqual(result, { mealVisible: true, hits: [true, true] }, label)
+        }
+        await page.locator('.day-details summary').tap()
+        await page.locator('.day-details[open] .day-agenda').waitFor()
+      }
+    }
+  }
+  assert.deepEqual(errors, [])
+})
+
+test('Carousel dots keep full touch targets and stay on screen on both campuses', async (t) => {
+  const { page, site, errors } = await phone(t)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  for (const id of campuses) {
+    for (const style of ['glass', 'classic']) {
+      await page.goto(site + id + '/?lang=sv&ui=' + style)
+      const activities = page.locator('#topic-activities .story-dots')
+      await activities.waitFor()
+      for (const width of [390, 320]) {
+        await page.setViewportSize({ width, height: 640 })
+        const fits = await page.locator('.story-dots button').evaluateAll((buttons) =>
+          buttons.every((button) => {
+            const { width, height, left, right } = button.getBoundingClientRect()
+            return width >= 44 && height >= 44 && left >= 0 && right <= innerWidth
+          }),
+        )
+        assert.ok(fits, [id, style, width].join(' '))
+      }
+      await activities.locator('button').last().tap()
+      await activities.locator('button:last-child[aria-current]').waitFor()
+    }
+  }
+  assert.deepEqual(errors, [])
+})
+
 test('Bottom bar keeps four readable links and opens the right membership view on both campuses', async (t) => {
   const { page, site, errors } = await phone(t)
   const labels = {
