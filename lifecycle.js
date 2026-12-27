@@ -31,7 +31,7 @@ export function installLifecycle({ app, server, db, storage, lease, guideStore =
     const requests = new Promise((resolve) => server.close(resolve))
     closing = Promise.all([requests, pending]).then(async () => {
       await guideStore.close?.()
-      db.close()
+      db?.close()
       lease?.close()
     })
     return closing

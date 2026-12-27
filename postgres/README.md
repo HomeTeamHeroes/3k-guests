@@ -19,11 +19,17 @@ Use a separate empty staging database. For Neon use a private Frankfurt staging 
 3. In a separate operator shell, set the same ID and environment and use `GUIDE_OPERATOR_URL` for a login with schema usage, read access to identity and docs, and select, insert and revocation privileges on content_keys. Use the [key CLI](../README.md) to issue a fresh Pajulahti key and revoke it after testing. Never give the assistant a database login or staff cookie.
 4. Save a draft, preview it, check the guest copy in a separate session, publish, and restore an earlier revision to draft. Verify that staff can undo assistant changes and that an overlapping edit blocks undo.
 
-Every guide transaction checks the environment, schema version, database identity, login and scope count on the checked-out connection. The app runtime can publish through the staff routes. The Content API exposes only scoped reads and targeted draft writes. Stays, activities, surveys, coupons, Klubi and uploaded files still depend on local storage. Do not expose this rehearsal as a hosted server. A protected Vercel deployment against pooled Neon, production migration and recovery are separate checks.
+Every guide transaction checks the environment, schema version, database identity, login and scope count on the checked-out connection. The app runtime can publish through the staff routes. The Content API exposes only scoped reads and targeted draft writes. Uploads still depend on local storage. Do not expose this rehearsal as a hosted server. A protected Vercel deployment against pooled Neon, production migration and recovery are separate checks.
+
+## Guest workflows
+
+The PostgreSQL rehearsal runs all 16 application tables without a SQLite file. The default migration still excludes customer records. To rehearse the full import on a new database, use `npm run guide:migrate -- path/to/fictional.sqlite --fictional-guests` with a disposable fictional fixture only. This copies Pajulahti stays, plans, programmes, campaigns, invitations, tags and coupons plus the shared Klubi roster, including access hashes. Use a fixture without any real members. Login sessions are excluded. The optional import retains survey links and answers, so keep the new database private.
+
+The [survey tests](../tests/surveys.test.js) race imports, activity plan saves, campaign confirmations and submissions. The [coupon tests](../tests/coupons.test.js) exercise public, participant and member offers and code rotation. PostgreSQL releases immediately due test invitations to the private outbox when a staff member confirms the campaign. Future invitations wait for the scheduled worker in step 5. SMTP remains disabled.
 
 ## Staff access
 
-Fresh installations use schema version 2. For a version 1 staging rehearsal, stop the app, take a backup, then use the original migration shell with the expected `GUIDE_PG_ID` and run `npm run guide:migrate -- --upgrade`. The migration checks the identity, environment, role and original version. Existing staff passwords, setup codes and sessions from SQLite are excluded.
+Fresh installations use schema version 3. For a version 1 or 2 staging rehearsal, stop the app, take a backup, then use the original migration shell with the expected `GUIDE_PG_ID` and run `npm run guide:migrate -- --upgrade`. This creates empty guest tables and keeps existing PostgreSQL accounts and guide records. The migration checks the identity, environment, role and original version. Existing staff passwords, setup codes and sessions from SQLite are excluded.
 
 Use the operator shell with `GUIDE_OPERATOR_URL`, `GUIDE_PG_ENV=staging` and `GUIDE_PG_ID`. A staff operator needs schema usage, read access to identity and docs, select, insert and update on auth, and select and delete on sessions. Use a separate role from the Content API key operator. The following examples use fictional accounts.
 

@@ -24,11 +24,35 @@ const tables = [
   ],
 ]
 
+// Explicit opt-in for a fictional, single-campus rehearsal. Never copy active login sessions.
+const guests = [
+  ['programmes', 'campus,code,title,body,url,visible,planner', 'campus'],
+  ['stays', 'id,campus,name,email,"checkIn","checkOut",code,access', 'campus', 'id'],
+  ['activity_plans', 'stay,entries', '(SELECT campus FROM stays WHERE id=stay)'],
+  ['stay_tags', 'stay,tags', '(SELECT campus FROM stays WHERE id=stay)'],
+  ['campaigns', 'id,campus,settings,created', 'campus', 'id'],
+  [
+    'invitations',
+    'id,campaign,stay,code,"checkOut",mode,due,status,title,token,expires,processed,answers,responded',
+    '(SELECT campus FROM campaigns WHERE id=campaign)',
+    'id',
+  ],
+  ['klubi_members', 'id,name,email,tags,"accessHash"', "'pajulahti'", 'id'],
+  ['coupons', 'id,campus,rule', 'campus', 'id'],
+]
+
+async function installGuests(client, role) {
+  await client.query(readFileSync(new URL('./guests.sql', import.meta.url), 'utf8'))
+  await client.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON guide.programmes,guide.stays,guide.visit_sessions,
+    guide.activity_plans,guide.campaigns,guide.invitations,guide.klubi_members,guide.klubi_sessions,
+    guide.stay_tags,guide.coupons TO ${pg.escapeIdentifier(role)}`)
+}
+
 // Source opened read-only. Copy one consistent SQLite snapshot, never sessions or credentials for staff.
-async function copyGuide(sql, source) {
+async function copyGuide(sql, source, includeGuests) {
   source.exec('BEGIN')
   try {
-    for (const [table, columns, scope, identity] of tables) {
+    for (const [table, columns, scope, identity] of includeGuests ? [...tables, ...guests] : tables) {
       const rows = source.prepare(`SELECT ${columns} FROM ${table} WHERE ${scope} IN ('shared','pajulahti')`)
       const placeholders = columns
         .split(',')
@@ -56,7 +80,7 @@ async function installStaff(client, role) {
     GRANT SELECT,INSERT,UPDATE,DELETE ON guide.login_limits TO ${login}`)
 }
 
-export async function migrateGuide({ url, environment, role, source, upgrade }) {
+export async function migrateGuide({ url, environment, role, source, upgrade, includeGuests = false }) {
   if (!['staging', 'test'].includes(environment) || !/^[a-z][a-z0-9_]{0,62}$/.test(role ?? ''))
     throw new Error('Expected private environment and restricted runtime login')
   const client = new pg.Client(postgresConfig(url))
@@ -74,13 +98,14 @@ export async function migrateGuide({ url, environment, role, source, upgrade }) 
       throw new Error('Use a separate restricted runtime login')
     if (upgrade) {
       const current = await sql.get(
-        'SELECT 1 FROM guide.identity WHERE environment=? AND id=? AND runtime_role=? AND schema_version=1 FOR UPDATE',
+        'SELECT schema_version FROM guide.identity WHERE environment=? AND id=? AND runtime_role=? AND schema_version IN (1,2) FOR UPDATE',
         environment,
         upgrade,
         role,
       )
       if (!current) throw new Error('Unexpected identity or schema')
-      await installStaff(client, role)
+      if (current.schema_version === 1) await installStaff(client, role)
+      await installGuests(client, role)
       await client.query('COMMIT')
       return upgrade
     }
@@ -92,7 +117,9 @@ export async function migrateGuide({ url, environment, role, source, upgrade }) 
       environment,
       role,
     )
-    if (source) await copyGuide(sql, source)
+    await installStaff(client, role)
+    await installGuests(client, role)
+    if (source) await copyGuide(sql, source, includeGuests)
     else
       for (const scope of ['shared', 'pajulahti']) {
         const doc = validate(scope, seed(scope))
@@ -116,12 +143,11 @@ export async function migrateGuide({ url, environment, role, source, upgrade }) 
     if (rows.length !== 2) throw new Error('Missing guide or publication history')
     const login = pg.escapeIdentifier(role)
     await client.query(`GRANT USAGE ON SCHEMA guide TO ${login};
-      GRANT SELECT ON ALL TABLES IN SCHEMA guide TO ${login};
+      GRANT SELECT ON guide.identity,guide.docs,guide.content_keys,guide.history,guide.draft_snapshots TO ${login};
       GRANT UPDATE(draft,live,version) ON guide.docs TO ${login};
       GRANT INSERT(doc,created,content) ON guide.history TO ${login};
       GRANT INSERT(doc,version,created,"keyId",author,original,changes,"changeCount"),
         UPDATE(status,"closedAt","closedVersion") ON guide.draft_snapshots TO ${login}`)
-    await installStaff(client, role)
     await client.query('COMMIT')
     return id
   } catch (error) {
@@ -136,12 +162,14 @@ if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
   let source
   try {
     const { GUIDE_MIGRATION_URL: url, GUIDE_RUNTIME_ROLE: role } = process.env
-    if (!url || process.argv.length !== 3) throw new Error('Expected --sample or a frozen SQLite file')
+    const includeGuests = process.argv[3] === '--fictional-guests'
+    if (!url || process.argv.length !== (includeGuests ? 4 : 3))
+      throw new Error('Expected --sample or a frozen SQLite file')
     const upgrade = process.argv[2] === '--upgrade' && process.env.GUIDE_PG_ID
     if (process.argv[2] === '--upgrade' && !upgrade) throw new Error('Missing database identity')
     if (!upgrade && process.argv[2] !== '--sample')
       source = new DatabaseSync(process.argv[2], { readOnly: true })
-    const id = await migrateGuide({ url, environment: 'staging', role, source, upgrade })
+    const id = await migrateGuide({ url, environment: 'staging', role, source, upgrade, includeGuests })
     console.log('Set GUIDE_PG_ID=' + id)
   } catch {
     console.error('Guide migration failed. Check source, empty target, environment and runtime role.')

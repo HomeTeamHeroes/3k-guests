@@ -7,7 +7,7 @@ import { migrateGuide } from '../postgres/migrate.js'
 import { postgresConfig, postgresStore } from '../postgres/store.js'
 
 // Only create and drop our own randomly named resources on a loopback test server.
-export async function freshPostgres(source) {
+export async function freshPostgres(source, includeGuests = false) {
   const admin = new URL(process.env.GUIDE_TEST_POSTGRES)
   if (admin.hostname !== '127.0.0.1' || admin.pathname !== '/postgres' || admin.search)
     throw new Error('Tests require a disposable loopback PostgreSQL cluster')
@@ -35,7 +35,7 @@ export async function freshPostgres(source) {
     admin.pathname = '/' + name
     const url = admin.href
     const environment = 'test'
-    const id = await migrateGuide({ url, role: name, environment, source })
+    const id = await migrateGuide({ url, role: name, environment, source, includeGuests })
     owner = postgresStore({ url, id, environment, operator: true })
     admin.username = name
     admin.password = password
@@ -46,7 +46,7 @@ export async function freshPostgres(source) {
   }
 }
 
-export async function guideFixture() {
+export async function guideFixture({ demo = false } = {}) {
   const pg = process.env.GUIDE_TEST_POSTGRES ? await freshPostgres() : null
   for (const key of [
     'GUIDE_OPERATOR_URL',
@@ -63,11 +63,13 @@ export async function guideFixture() {
     server.close()
     server.closeAllConnections()
     await guideStore.close?.()
-    db.close()
+    db?.close()
     await pg?.close()
   }
-  const credentials = pg
-    ? await provisionStaff(owner, 'add', 'test.publisher', 'publisher', true)
-    : { code: readFileSync(join(process.env.DATA_DIR, 'admin-setup.txt'), 'utf8').trim() }
+  const credentials = demo
+    ? null
+    : pg
+      ? await provisionStaff(owner, 'add', 'test.publisher', 'publisher', true)
+      : { code: readFileSync(join(process.env.DATA_DIR, 'admin-setup.txt'), 'utf8').trim() }
   return { server, db, guideStore, owner, pg, close, credentials }
 }

@@ -1,10 +1,11 @@
+import { rejected } from './guestRoutes.js'
 import { randomBytes } from 'node:crypto'
 import { z } from 'zod'
 import { digest, secret } from './surveyQueue.js'
 import { couponInput, memberInput, tags } from './couponModel.js'
 import { wallet } from './couponRules.js'
 
-export function installCoupons({ app, db, staff, currentVisit, campusOnly, fail, cookies, transaction }) {
+export function installCouponTables(db) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS klubi_members (
       id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE,
@@ -21,131 +22,182 @@ export function installCoupons({ app, db, staff, currentVisit, campusOnly, fail,
     );
     CREATE INDEX IF NOT EXISTS campus_coupons ON coupons(campus);
   `)
-  const run = (q, ...args) => db.prepare(q).run(...args)
-  const get = (q, ...args) => db.prepare(q).get(...args)
-  const readCoupons = (campus) =>
-    db
-      .prepare('SELECT id,rule FROM coupons WHERE campus=? ORDER BY id DESC')
-      .all(campus)
-      .map(({ id, rule }) => ({ ...JSON.parse(rule), id }))
-  const readMembers = () =>
-    db
-      .prepare('SELECT id,name,email,tags FROM klubi_members ORDER BY name')
-      .all()
-      .map((row) => ({ ...row, tags: JSON.parse(row.tags) }))
+}
+
+export function installCoupons({ app, db, staff, currentVisit, campusOnly, cookies, routes }) {
+  const { read, write, update } = routes
+  if (db) installCouponTables(db)
+
+  const readCoupons = async (sql, campus) =>
+    (await sql.all('SELECT id,rule FROM coupons WHERE campus=? ORDER BY id DESC', campus)).map(
+      ({ id, rule }) => ({ ...JSON.parse(rule), id }),
+    )
+  const readMembers = async (sql) =>
+    (await sql.all('SELECT id,name,email,tags FROM klubi_members ORDER BY name')).map((row) => ({
+      ...row,
+      tags: JSON.parse(row.tags),
+    }))
   const path = '/api/offers/:campus'
   const cookie = cookies.prefix + 'klubi'
   const options = cookies.options
   const pattern = new RegExp('(?:^|; *)' + cookie + '=([a-f0-9]{64})')
   const session = (req) => digest(req.headers.cookie?.match(pattern)?.[1] || '')
   const attempts = new Map()
-  app.get(path, campusOnly, (req, res) => {
-    const member = get(
-      'SELECT m.name,m.tags FROM klubi_members m JOIN klubi_sessions s ON m.id=s.member WHERE s.key=? AND s.expires>?',
-      session(req),
-      Date.now(),
-    )
-    if (member) member.tags = JSON.parse(member.tags)
-    const visit = currentVisit(req)
-    const stay =
-      visit &&
-      get('SELECT s.code,t.tags FROM stays s LEFT JOIN stay_tags t ON s.id=t.stay WHERE s.id=?', visit.id)
-    if (stay) stay.tags = JSON.parse(stay.tags || '[]')
-    res.json(
-      wallet(readCoupons(req.params.campus), member, stay, !!get('SELECT 1 FROM klubi_members LIMIT 1')),
-    )
-  })
-  app.post(path + '/login', campusOnly, (req, res) => {
-    const now = Date.now()
-    const ip = req.socket.remoteAddress
-    for (const [key, r] of attempts) if (r.until <= now) attempts.delete(key)
-    const record = attempts.get(ip) || { count: 0, until: now + 300000 }
-    if (record.count >= 12) return fail(res, 429, 'rate')
-    const { email, access } = z
-      .object({
-        email: z.string().trim().toLowerCase().max(254).email(),
-        access: z.string().trim().toLowerCase().max(64),
-      })
-      .parse(req.body)
-    const member = get('SELECT id FROM klubi_members WHERE email=? AND accessHash=?', email, digest(access))
-    if (!member) {
+  app.get(
+    path,
+    campusOnly,
+    read(async (sql, req) => {
+      const member = await sql.get(
+        'SELECT m.name,m.tags FROM klubi_members m JOIN klubi_sessions s ON m.id=s.member WHERE s.key=? AND s.expires>?',
+        session(req),
+        Date.now(),
+      )
+      if (member) member.tags = JSON.parse(member.tags)
+      const visit = await currentVisit(sql, req)
+      const stay =
+        visit &&
+        (await sql.get(
+          'SELECT s.code,t.tags FROM stays s LEFT JOIN stay_tags t ON s.id=t.stay WHERE s.id=?',
+          visit.id,
+        ))
+      if (stay) stay.tags = JSON.parse(stay.tags || '[]')
+      return wallet(
+        await readCoupons(sql, req.params.campus),
+        member,
+        stay,
+        !!(await sql.get('SELECT 1 FROM klubi_members LIMIT 1')),
+      )
+    }),
+  )
+  app.post(
+    path + '/login',
+    campusOnly,
+    write(async (sql, req) => {
+      const now = Date.now()
+      const ip = req.socket.remoteAddress
+      for (const [key, r] of attempts) if (r.until <= now) attempts.delete(key)
+      const record = attempts.get(ip) || { count: 0, until: now + 300000 }
+      if (record.count >= 12) return rejected(429, 'rate')
+      const { email, access } = z
+        .object({
+          email: z.string().trim().toLowerCase().max(254).email(),
+          access: z.string().trim().toLowerCase().max(64),
+        })
+        .parse(req.body)
+
       record.count++
       attempts.set(ip, record)
-      return fail(res, 403, 'unavailable')
-    }
-    const key = secret()
-    const duration = 86400000
-    run('DELETE FROM klubi_sessions WHERE expires<=? OR key=?', now, session(req))
-    run('INSERT INTO klubi_sessions VALUES(?,?,?)', digest(key), member.id, now + duration)
-    res.cookie(cookie, key, { ...options, maxAge: duration }).json({ ok: true })
-  })
-  app.post(path + '/logout', campusOnly, (req, res) => {
-    run('DELETE FROM klubi_sessions WHERE key=?', session(req))
-    res.clearCookie(cookie, options).json({ ok: true })
-  })
-
-  // These routes are registered after the common staff-only guard in installSurveys.
-  app.post(staff + '/tags/:id', (req, res) => {
-    const values = tags.parse(req.body.tags)
-    if (!get('SELECT 1 FROM stays WHERE id=? AND campus=?', req.params.id, req.params.campus))
-      return fail(res, 404, 'missing')
-    run(
-      'INSERT INTO stay_tags VALUES(?,?) ON CONFLICT(stay) DO UPDATE SET tags=excluded.tags',
-      req.params.id,
-      JSON.stringify(values),
-    )
-    res.json({ ok: true })
-  })
-  app.post(staff + '/member', (req, res) => {
-    const { id, name, email, tags } = memberInput.parse(req.body)
-    const existing = get('SELECT id FROM klubi_members WHERE email=?', email)
-    if (existing && existing.id !== id) return fail(res, 409, 'duplicate')
-    const values = JSON.stringify(tags)
-    if (id) {
-      // Changing an address requires a new membership and a fresh code.
-      if (
-        !run('UPDATE klubi_members SET name=?,tags=? WHERE id=? AND email=?', name, values, id, email).changes
+      const member = await sql.get(
+        'SELECT id FROM klubi_members WHERE email=? AND "accessHash"=?' + sql.lock,
+        email,
+        digest(access),
       )
-        return fail(res, 409, 'changed')
-      return res.json({ id })
-    }
-    const access = randomBytes(8).toString('hex')
-    const created = run(
-      'INSERT INTO klubi_members(name,email,tags,accessHash) VALUES(?,?,?,?)',
-      name,
-      email,
-      values,
-      digest(access),
-    )
-    res.json({ id: created.lastInsertRowid, access })
-  })
-  app.post(staff + '/rotate/:id', (req, res) => {
-    const access = randomBytes(8).toString('hex')
-    const changed = transaction(() => {
-      run('DELETE FROM klubi_sessions WHERE member=?', req.params.id)
-      return run('UPDATE klubi_members SET accessHash=? WHERE id=?', digest(access), req.params.id).changes
-    })
-    if (!changed) return fail(res, 404, 'missing')
-    res.json({ access })
-  })
-  app.post(staff + '/remove-member/:id', (req, res) => {
-    run('DELETE FROM klubi_members WHERE id=?', req.params.id)
-    res.json({ ok: true })
-  })
-  app.post(staff + '/coupon', (req, res) => {
-    const { id, ...coupon } = couponInput.parse(req.body)
-    const values = JSON.stringify(coupon)
-    if (!id)
-      return res.json({
-        id: run('INSERT INTO coupons(campus,rule) VALUES(?,?)', req.params.campus, values).lastInsertRowid,
-      })
-    if (!run('UPDATE coupons SET rule=? WHERE campus=? AND id=?', values, req.params.campus, id).changes)
-      return fail(res, 409, 'changed')
-    res.json({ id })
-  })
-  app.post(staff + '/remove-coupon/:id', (req, res) => {
-    run('DELETE FROM coupons WHERE campus=? AND id=?', req.params.campus, req.params.id)
-    res.json({ ok: true })
-  })
-  return (campus) => ({ coupons: readCoupons(campus), members: readMembers() })
+      if (!member) return rejected(403, 'unavailable')
+      record.count--
+      const key = secret()
+      const duration = 86400000
+      await sql.run('DELETE FROM klubi_sessions WHERE expires<=? OR key=?', now, session(req))
+      await sql.run('INSERT INTO klubi_sessions VALUES(?,?,?)', digest(key), member.id, now + duration)
+      return (res) => res.cookie(cookie, key, { ...options, maxAge: duration }).json({ ok: true })
+    }),
+  )
+  app.post(
+    path + '/logout',
+    campusOnly,
+    write(async (sql, req) => {
+      await sql.run('DELETE FROM klubi_sessions WHERE key=?', session(req))
+      return (res) => res.clearCookie(cookie, options).json({ ok: true })
+    }),
+  )
+
+  // Registered after the common staff-only guard in installSurveys.
+  app.post(
+    staff + '/tags/:id',
+    update(async (sql, req) => {
+      const values = tags.parse(req.body.tags)
+      if (!(await sql.get('SELECT 1 FROM stays WHERE id=? AND campus=?', req.params.id, req.params.campus)))
+        return rejected(404, 'missing')
+      await sql.run(
+        'INSERT INTO stay_tags VALUES(?,?) ON CONFLICT(stay) DO UPDATE SET tags=excluded.tags',
+        req.params.id,
+        JSON.stringify(values),
+      )
+      return { ok: true }
+    }),
+  )
+  app.post(
+    staff + '/member',
+    update(async (sql, req) => {
+      const { id, name, email, tags } = memberInput.parse(req.body)
+      const existing = await sql.get('SELECT id FROM klubi_members WHERE email=?', email)
+      if (existing && existing.id !== id) return rejected(409, 'duplicate')
+      const values = JSON.stringify(tags)
+      if (id) {
+        if (
+          !(await sql.run(
+            'UPDATE klubi_members SET name=?,tags=? WHERE id=? AND email=?',
+            name,
+            values,
+            id,
+            email,
+          ))
+        )
+          return rejected(409, 'changed')
+        return { id }
+      }
+      const access = randomBytes(8).toString('hex')
+      const created = await sql.get(
+        'INSERT INTO klubi_members(name,email,tags,"accessHash") VALUES(?,?,?,?) RETURNING id',
+        name,
+        email,
+        values,
+        digest(access),
+      )
+      return { id: created.id, access }
+    }),
+  )
+  app.post(
+    staff + '/rotate/:id',
+    update(async (sql, req) => {
+      const access = randomBytes(8).toString('hex')
+      // Lock the member before invalidating sessions so a concurrent login cannot survive rotation.
+      const changed = await sql.run(
+        'UPDATE klubi_members SET "accessHash"=? WHERE id=?',
+        digest(access),
+        req.params.id,
+      )
+      if (!changed) return rejected(404, 'missing')
+      await sql.run('DELETE FROM klubi_sessions WHERE member=?', req.params.id)
+      return { access }
+    }),
+  )
+  app.post(
+    staff + '/remove-member/:id',
+    update(async (sql, req) => {
+      await sql.run('DELETE FROM klubi_members WHERE id=?', req.params.id)
+      return { ok: true }
+    }),
+  )
+  app.post(
+    staff + '/coupon',
+    update(async (sql, req) => {
+      const { id, ...coupon } = couponInput.parse(req.body)
+      const values = JSON.stringify(coupon)
+      if (!id)
+        return sql.get('INSERT INTO coupons(campus,rule) VALUES(?,?) RETURNING id', req.params.campus, values)
+      if (
+        !(await sql.run('UPDATE coupons SET rule=? WHERE campus=? AND id=?', values, req.params.campus, id))
+      )
+        return rejected(409, 'changed')
+      return { id }
+    }),
+  )
+  app.post(
+    staff + '/remove-coupon/:id',
+    update(async (sql, req) => {
+      await sql.run('DELETE FROM coupons WHERE campus=? AND id=?', req.params.campus, req.params.id)
+      return { ok: true }
+    }),
+  )
+  return async (sql, campus) => ({ coupons: await readCoupons(sql, campus), members: await readMembers(sql) })
 }

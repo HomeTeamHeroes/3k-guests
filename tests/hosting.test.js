@@ -270,8 +270,8 @@ test('Queue drain finishes only the active delivery and a paused restore leaves 
     mode: 'smtp',
   }
   const now = new Date('2026-02-01T10:00Z')
-  const preview = queue.schedule('pajulahti', settings, undefined, now)
-  queue.schedule('pajulahti', settings, preview.fingerprint, now)
+  const preview = await queue.schedule('pajulahti', settings, undefined, now)
+  await queue.schedule('pajulahti', settings, preview.fingerprint, now)
   const status = () =>
     db
       .prepare('SELECT status FROM invitations ORDER BY id')
