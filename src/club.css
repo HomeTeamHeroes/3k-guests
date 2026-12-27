@@ -239,10 +239,17 @@
   height: 61px;
   border-radius: 12px;
 }
-.club-row b {
-  display: block;
+.club-row b,
+.club-booking > svg:first-child {
   font-size: 18px;
   line-height: 1.2;
+}
+.club-row b {
+  display: block;
+}
+.club-booking > svg:first-child {
+  align-self: start;
+  height: 1lh;
 }
 .club-row span > span {
   display: block;
@@ -513,7 +520,8 @@
     padding: 10px;
     gap: 8px;
   }
-  .club-row b {
+  .club-row b,
+  .club-booking > svg:first-child {
     font-size: 16px;
   }
   .club-row span > span {

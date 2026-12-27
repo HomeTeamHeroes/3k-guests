@@ -154,6 +154,11 @@
 .survey-admin .survey-row[aria-pressed='true'] {
   color: #116076;
 }
+.survey-row > span:has(> svg) {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
 .survey-admin .item-tools {
   gap: 8px;
 }
