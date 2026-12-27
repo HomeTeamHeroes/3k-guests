@@ -218,6 +218,7 @@ export function Members({ a, data, run, notify }) {
                 {a('Uusi koodi', 'Replace code')}
               </button>
               <button
+                className="tool"
                 aria-label={a('Poista jäsen', 'Remove member') + ' · ' + m.email}
                 onClick={async () => {
                   if (

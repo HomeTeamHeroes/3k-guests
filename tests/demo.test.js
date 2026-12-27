@@ -125,6 +125,70 @@ async function phone(t) {
   return { page, site, errors }
 }
 
+test('Guest icons follow the first line of the label even when a status or description wraps', async (t) => {
+  const { page, site, errors } = await phone(t)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.clock.setFixedTime(new Date('2026-12-27T11:28:00Z'))
+  const check = async (selector) => {
+    await page.evaluate(() => document.fonts.ready)
+    const offsets = await page.locator(selector).evaluateAll((rows) => {
+      const center = (rect) => rect.top + rect.height / 2
+      const firstLine = (element) => {
+        const range = new Range()
+        range.selectNodeContents(element)
+        return center(range.getClientRects()[0])
+      }
+      return rows.map((row) => {
+        const label = row.querySelector('.meal-label, b, .hours-label')
+        const line = firstLine(label)
+        const icon = row.querySelector(':scope > svg')
+        const time = row.querySelector(':scope > b')
+        return {
+          text: label.textContent,
+          icon: Math.abs(center(icon.getBoundingClientRect()) - line),
+          time: time ? Math.abs(firstLine(time) - line) : 0,
+          overflow: row.scrollWidth - row.clientWidth,
+        }
+      })
+    })
+    assert.ok(offsets.length, selector)
+    for (const row of offsets) {
+      assert.ok(
+        row.icon <= 1.5 && row.time <= 1.5 && row.overflow <= 1,
+        [page.url(), page.viewportSize().width, JSON.stringify(row)].join(' '),
+      )
+    }
+  }
+  const screens = [
+    [320, 568],
+    [360, 690],
+    [390, 844],
+    [1024, 768],
+  ]
+  for (const id of campuses) {
+    for (const lang of ['fi', 'en', 'sv']) {
+      for (const style of ['glass', 'classic']) {
+        const query = '?lang=' + lang + '&ui=' + style
+        await page.goto(site + id + '/dining/' + query)
+        await page.locator('.dining-line .meal-status').waitFor()
+        for (const [width, height] of screens) {
+          await page.setViewportSize({ width, height })
+          await check('.dining-line')
+        }
+        await page.setViewportSize({ width: 320, height: 640 })
+        await page.addStyleTag({
+          content: '.dining-line, .dining-line .meal-status { font-size: 18px !important }',
+        })
+        await check('.dining-line')
+        await page.goto(site + id + '/' + query)
+        await page.locator('.day-details summary').tap()
+        await check('.day-agenda .dining-line, .day-list a, .activity-time')
+      }
+    }
+  }
+  assert.deepEqual(errors, [])
+})
+
 test(`Phone demos support direct links, switching, events, navigation and refresh under ${base}`, async (t) => {
   const { page, site, errors } = await phone(t)
   const weight = (selector) =>
@@ -935,6 +999,11 @@ test('An activity exception can be today, including across New Year, language an
 
 test('Compact home, arrival, Today and the dated week work in all guest languages', async (t) => {
   const { page, site, errors } = await phone(t)
+  const diningLabels = {
+    fi: 'Kysy ruokailusta ravintolasta',
+    en: 'Ask the restaurant about meals',
+    sv: 'Fråga restaurangen om måltider',
+  }
   await page.clock.setFixedTime(new Date('2026-12-25T08:00:00Z'))
   await page.emulateMedia({ reducedMotion: 'reduce' })
   for (const id of campuses) {
@@ -967,7 +1036,12 @@ test('Compact home, arrival, Today and the dated week work in all guest language
       if (id === 'pajulahti') {
         assert.equal(await page.locator('.week-exception time[datetime="2026-12-23"]').count(), 2)
       }
-      await page.locator('.dining-help[href^="tel:"]').waitFor()
+      const diningHelp = page.locator('.dining-help')
+      assert.equal(await diningHelp.innerText(), diningLabels[lang])
+      assert.equal(
+        await diningHelp.getAttribute('href'),
+        id === 'pajulahti' ? 'tel:+358447755370' : 'tel:+358505296514',
+      )
       await page.locator('.week-panel summary').evaluate((el) => el.scrollIntoView({ block: 'start' }))
       await page.locator('.guest-head.scrolled').waitFor()
       await save('week')

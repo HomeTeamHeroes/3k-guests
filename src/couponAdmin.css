@@ -11,7 +11,7 @@
   gap: 6px;
 }
 .tag-field button {
-  min-height: 40px;
+  min-height: 44px;
   padding: 7px 15px;
   border-radius: 22px;
   border: 1px solid #b9cddd;
@@ -34,9 +34,6 @@
   margin-top: 3px;
 }
 .coupon-admin-row [data-state] {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
   padding: 6px 12px;
   border-radius: 18px;
   background: var(--mist);

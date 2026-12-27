@@ -224,7 +224,7 @@
 }
 .tool {
   color: var(--tone);
-  min-width: 40px;
+  min-width: 44px;
   border-radius: 9px;
   padding: 4px;
 }
@@ -304,7 +304,8 @@
   flex: 1;
 }
 .icon-select > svg {
-  margin: 0 4px 11px;
+  height: 44px;
+  margin-inline: 4px;
 }
 .map-options {
   border-bottom: 1px solid var(--line);
@@ -525,9 +526,6 @@
   }
   .edit-point .bi {
     grid-template-columns: 1fr;
-  }
-  .tool {
-    min-width: 38px;
   }
   .editor-stage .map-board {
     height: 372px;
