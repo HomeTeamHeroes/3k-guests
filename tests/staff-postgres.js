@@ -37,10 +37,8 @@ function cookieOf(res) {
 
 test('Operator setup is single-use, mandatory and bound to the named account', async () => {
   assert.equal(existsSync(join(dir, 'admin-setup.txt')), false)
-  assert.equal(
-    db.prepare("SELECT count(*) AS n FROM sqlite_master WHERE name IN ('auth','sessions')").get().n,
-    0,
-  )
+  assert.equal(db, null)
+  assert.equal(existsSync(join(dir, 'guide.sqlite')), false)
   await assert.rejects(provisionStaff(guideStore, 'add', 'other', 'publisher'), { code: '42501' })
   await assert.rejects(
     guideStore.write((sql) => sql.run('UPDATE auth SET publish=true')),

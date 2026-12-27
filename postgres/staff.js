@@ -66,11 +66,14 @@ export function staffAccounts(store, staffCookie, options, fail) {
     next()
   }
   // A queued edit must still be authorized after the document lock becomes available.
-  const authorize = (req) => async (sql) => {
-    const staff = await lookup(sql, req, true)
-    if (!staff) return { status: 401, error: 'login' }
-    if (req.params.action === 'publish' && !staff.publish) return { status: 403, error: 'forbidden' }
-  }
+  const authorize =
+    (req, surveys = false) =>
+    async (sql) => {
+      const staff = await lookup(sql, req, true)
+      if (!staff) return { status: 401, error: 'login' }
+      if ((req.params.action === 'publish' && !staff.publish) || (surveys && !staff.surveys))
+        return { status: 403, error: 'forbidden' }
+    }
 
   async function login(req, res) {
     const { password, code, username: name } = req.body || {}

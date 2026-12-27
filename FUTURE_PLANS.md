@@ -4,15 +4,15 @@ Launch the guide at **`opas.kolmekampusta.fi`** with a **Pajulahti** pilot, then
 
 ## Pajulahti launch progress
 
-**2 of 10 steps merged into `main`** as of 27 December 2026. Step 3 is in progress. Steps 4–10 are pending.
+**3 of 10 steps implemented in rehearsal.** The [tracker on `main`](https://github.com/HomeTeamHeroes/3k-guests/blob/main/FUTURE_PLANS.md#pajulahti-launch-progress) counts only merged implementations. A change visible only on `review` still needs its PR checks and merge. **Next is step 4, private image uploads.**
 
-**Customer launch is pending.** The [private rehearsal](postgres/README.md) tests guide editing, the Content API and Codex on SQLite and PostgreSQL. Named staff accounts work in the PostgreSQL rehearsal. The public demos still use sample data.
+**Customer launch is pending.** The [private rehearsal](postgres/README.md) covers the guide, named staff accounts and guest workflows on disposable PostgreSQL. The public demos still use sample data. Hosted verification, real guest imports and email delivery are pending.
 
-| Step | Deliverable | Work status | Merged into `main` | Remaining work |
+| Step | Deliverable | Work status | Merge into `main` and checks | Remaining work |
 | --- | --- | --- | --- | --- |
 | 1 | Guide content, staff editing and Content API | Complete in rehearsal | [PR #8](https://github.com/HomeTeamHeroes/3k-guests/pull/8) · [Tests passed](https://github.com/HomeTeamHeroes/3k-guests/actions/runs/52178021899) | Verify draft isolation, publishing and undo on protected Vercel and Neon staging. |
 | 2 | Named staff accounts, sessions and permissions | Complete in rehearsal | [PR #9](https://github.com/HomeTeamHeroes/3k-guests/pull/9) · [Tests passed](https://github.com/HomeTeamHeroes/3k-guests/actions/runs/52179647738) | Add multifactor authentication and test login limits behind the hosted proxy in step 8. |
-| 3 | Events, stays, activities, surveys, coupons and Klubi | **In progress** | — | Migrate guest records to PostgreSQL and test access boundaries with fictional stays. |
+| 3 | Events, stays, activities, surveys, coupons and Klubi | Complete in rehearsal | [PR #11](https://github.com/HomeTeamHeroes/3k-guests/pull/11) · [Checks](https://github.com/HomeTeamHeroes/3k-guests/pull/11/checks) | Verify concurrent guest access, imports and reporting on protected staging. Scheduled processing follows in step 5. |
 | 4 | Private image uploads | Pending | — | Move images to Vercel Blob and verify draft and published access. |
 | 5 | Scheduled surveys | Pending | — | Replace the server timer and test missed and duplicate runs in the test outbox. |
 | 6 | Public caching and costs | Pending | — | Refresh public content on publication, exclude private responses and measure usage. |
@@ -21,7 +21,7 @@ Launch the guide at **`opas.kolmekampusta.fi`** with a **Pajulahti** pilot, then
 | 9 | Production deployment | Pending | — | After approval, deploy to `opas.kolmekampusta.fi` and check HTTPS and QR links. |
 | 10 | Staff training and Pajulahti pilot | Pending | — | Rehearse a stay with staff and review feedback before adding Kisakallio. |
 
-The [roadmap on `main`](https://github.com/HomeTeamHeroes/3k-guests/blob/main/FUTURE_PLANS.md#pajulahti-launch-progress) records merged work. [Open pull requests](https://github.com/HomeTeamHeroes/3k-guests/pulls) show changes awaiting review.
+[Open pull requests](https://github.com/HomeTeamHeroes/3k-guests/pulls) show changes awaiting review.
 
 <!-- Update this tracker with every step. Record completed work, remaining checks, the PR and the next step. Count only steps merged on main and verify the tracker there after each merge. Confirm the live deployment separately. -->
 

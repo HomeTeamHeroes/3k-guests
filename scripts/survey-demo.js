@@ -37,8 +37,8 @@ export async function installDemo({ app, db, queue, transaction, startSession })
       })
     })
     for (const settings of campaigns) {
-      const preview = queue.schedule('pajulahti', settings, undefined, start)
-      queue.schedule('pajulahti', settings, preview.fingerprint, start)
+      const preview = await queue.schedule('pajulahti', settings, undefined, start)
+      await queue.schedule('pajulahti', settings, preview.fingerprint, start)
     }
     await queue.tick(start)
     const invites = db.prepare("SELECT id FROM invitations WHERE status='ready' ORDER BY id").all()

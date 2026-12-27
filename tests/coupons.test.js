@@ -5,6 +5,13 @@ import { couponInput } from '../couponModel.js'
 import { instant, eligible, status } from '../couponRules.js'
 import { sampleCoupons, sampleMember } from '../scripts/couponSamples.js'
 import { readStays } from '../surveyModel.js'
+import { guideFixture } from './guide-fixture.js'
+import { guestDate } from '../src/guestDay.js'
+import { event } from '../scripts/surveySamples.js'
+import { randomUUID } from 'node:crypto'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
 
 test('Helsinki publication windows include the start, exclude the end and support no expiry', () => {
   const base = sampleCoupons()[0]
@@ -44,15 +51,25 @@ test('Audience checks keep event and member tags separate, with case-insensitive
   assert.equal(eligible({ ...c, event: 'OTHER', tags: [] }, member, stay), false)
 })
 
-process.argv.push('--survey-demo')
-process.env.SURVEY_DEMO_PORT = '0'
-const { server, db } = await import('../server.js')
+const dir = mkdtempSync(join(tmpdir(), 'coupons-'))
+Object.assign(process.env, { HOST: '127.0.0.1', PORT: '0', DATA_DIR: dir, SECURE_COOKIE: '0' })
+delete process.env.SURVEY_SMTP_HOST
+if (!process.env.GUIDE_TEST_POSTGRES) {
+  process.argv.push('--survey-demo')
+  process.env.SURVEY_DEMO_PORT = '0'
+}
+const {
+  server,
+  owner,
+  close,
+  pg,
+  credentials: staffAccount,
+} = await guideFixture({ demo: !process.env.GUIDE_TEST_POSTGRES })
 if (!server.listening) await once(server, 'listening')
 const host = 'http://127.0.0.1:' + server.address().port
-after(() => {
-  server.close()
-  server.closeAllConnections()
-  db.close()
+after(async () => {
+  await close()
+  rmSync(dir, { recursive: true, force: true })
 })
 async function api(url, body, cookie = '', status = 200) {
   const res = await fetch(host + '/api/' + url, {
@@ -71,9 +88,28 @@ async function check(cookie, expected) {
   assert.doesNotMatch(JSON.stringify(data), /tags|business|vip|staff|JOULU26|audience|accessHash|AAMU5/i)
 }
 test('Only staff can see or change tags and scheduling. Guest, member and public offers are isolated', async () => {
-  await check('', ['KAHVI15'])
-  const auth = (await api('demo/admin', {})).cookie
+  const auth = pg
+    ? (await api('login', { ...staffAccount, password: randomUUID() })).cookie
+    : (await api('demo/admin', {})).cookie
   const admin = (path, body, status) => api(staff + path, body, auth, status)
+  let member = sampleMember
+  if (pg) {
+    for (const coupon of sampleCoupons()) await admin('/coupon', coupon)
+    const saved = await admin('/member', sampleMember)
+    member = { ...sampleMember, access: saved.data.access }
+    await admin('/programme', event)
+    const day = guestDate()
+    await admin('/import', {
+      csv:
+        'name,email,checkIn,checkOut,eventCode,tags\nAino,aino@example.com,' +
+        day +
+        ',' +
+        day +
+        ',JOULU26,vip',
+      save: true,
+    })
+  }
+  await check('', ['KAHVI15'])
   const snapshot = (await admin('')).data
   assert.equal(snapshot.coupons.length, 5)
   assert.doesNotMatch(JSON.stringify(snapshot.members), /access/i)
@@ -89,9 +125,10 @@ test('Only staff can see or change tags and scheduling. Guest, member and public
   await admin('/tags/' + aino.id, { tags: ['STAFF'] })
   await check(visit, ['KAHVI15', 'LOUNAS10'])
   await api(offers + '/login', { email: sampleMember.email, access: 'wrong' }, '', 403)
-  const klubi = (await api(offers + '/login', sampleMember)).cookie
+  const klubi = (await api(offers + '/login', member)).cookie
   await check(klubi, ['KAHVI15', 'KLUBI2', 'LOUNAS10'])
-  assert.deepEqual((await api('offers/kisakallio', null, klubi)).data.offers, [])
+  if (pg) await api('offers/kisakallio', null, klubi, 404)
+  else assert.deepEqual((await api('offers/kisakallio', null, klubi)).data.offers, [])
   const rule = sampleCoupons()[0]
   const added = (await admin('/coupon', { ...rule, audience: 'member', tags: ['VIP'], code: 'MEMBERONLY' }))
     .data
@@ -115,6 +152,9 @@ test('Only staff can see or change tags and scheduling. Guest, member and public
   await admin('/remove-member/' + newMember.id, {})
   await check(renewed, ['KAHVI15'])
   await admin('/remove/' + aino.id, {})
-  assert.equal(db.prepare('SELECT count(*) AS n FROM stay_tags WHERE stay=?').get(aino.id).n, 0)
+  assert.equal(
+    (await owner.read((sql) => sql.get('SELECT count(*) AS n FROM stay_tags WHERE stay=?', aino.id))).n,
+    0,
+  )
   await check(visit, ['KAHVI15'])
 })

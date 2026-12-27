@@ -68,8 +68,8 @@ if (!storage) {
   assertLocalStorage(data)
   mkdirSync(up, { recursive: true })
 }
-const db = storage?.db ?? new DatabaseSync(demo ? ':memory:' : join(data, 'guide.sqlite'))
-db.exec('PRAGMA journal_mode=WAL')
+const db = pgMode ? null : (storage?.db ?? new DatabaseSync(demo ? ':memory:' : join(data, 'guide.sqlite')))
+db?.exec('PRAGMA journal_mode=WAL')
 if (!pgMode)
   db.exec(`
  CREATE TABLE IF NOT EXISTS auth (id INTEGER PRIMARY KEY, hash TEXT, salt TEXT, setup TEXT);
@@ -305,6 +305,8 @@ function startSession(req, res) {
 const queue = installSurveys({
   app,
   db,
+  store: guideStore,
+  authorize: accounts?.authorize,
   server,
   logged,
   fail,

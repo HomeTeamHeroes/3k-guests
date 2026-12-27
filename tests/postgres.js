@@ -7,6 +7,8 @@ import { postgresStore } from '../postgres/store.js'
 import { sqliteStore } from '../guideStore.js'
 import { createGuideDocuments } from '../guideDocuments.js'
 import { installDraftSnapshots } from '../draftSnapshots.js'
+import { createQueue } from '../surveyQueue.js'
+import { installCouponTables } from '../coupons.js'
 import {
   installContentKeys,
   createContentKey,
@@ -43,13 +45,60 @@ test('Import preserves exact payloads, authors, versions and revocations, then c
   await revokeContentKey(sqlite, key.id)
   const revoked = db.prepare('SELECT revoked FROM content_keys WHERE id=?').get(key.id).revoked
   const old = await createContentKey(sqlite, 'Do not carry over', { draftWrite: true })
-  const target = await freshPostgres(db)
+  createQueue(db, null, null, { paused: true })
+  installCouponTables(db)
+  db.exec(`
+    INSERT INTO programmes VALUES('pajulahti','EVENT','Camp','{}','',1,NULL);
+    INSERT INTO stays VALUES(41,'pajulahti','Test','test@example.org','2027-01-01','2027-01-02','EVENT','abcdef123456');
+    INSERT INTO stays VALUES(42,'kisakallio','Other','other@example.org','2027-01-01','2027-01-02','OTHER','abcdef654321');
+    INSERT INTO visit_sessions VALUES('expired',41,1999999999999);
+    INSERT INTO activity_plans VALUES(41,'[]'),(42,'[]');
+    INSERT INTO stay_tags VALUES(41,'["team"]'),(42,'["other"]');
+    INSERT INTO campaigns VALUES(22,'pajulahti','{}',1800000000000);
+    INSERT INTO invitations(id,campaign,stay,code,checkOut,mode,due,status,title)
+      VALUES(25,22,41,'EVENT','2027-01-02','local','2027-01-03T10:00','scheduled','Camp');
+    INSERT INTO klubi_members VALUES(19,'Test','member@example.org','[]','fictional');
+    INSERT INTO klubi_sessions VALUES('ignored',19,1999999999999);
+    INSERT INTO coupons VALUES(55,'pajulahti','{}'),(56,'kisakallio','{}')
+  `)
+  const target = await freshPostgres(db, true)
   const store = postgresStore({ url: target.runtime, id: target.id, environment: 'test' })
   t.after(async () => {
     await store.close()
     await target.close()
   })
   const docs = createGuideDocuments(store)
+  for (const [table, where] of [
+    ['programmes', 'true'],
+    ['stays', 'id=41'],
+    ['activity_plans', 'stay=41'],
+    ['stay_tags', 'stay=41'],
+    ['campaigns', 'true'],
+    ['invitations', 'true'],
+    ['klubi_members', 'true'],
+    ['coupons', 'id=55'],
+    ['visit_sessions', 'false'],
+    ['klubi_sessions', 'false'],
+    ['sessions', 'false'],
+    ['auth', 'false'],
+  ]) {
+    const expected =
+      where === 'false'
+        ? []
+        : db
+            .prepare(`SELECT * FROM ${table} WHERE ${where}`)
+            .all()
+            .map((row) => ({ ...row }))
+    assert.deepEqual(await store.read((sql) => sql.all(`SELECT * FROM ${table}`)), expected, table)
+  }
+  assert.equal(
+    (
+      await store.write((sql) =>
+        sql.get("INSERT INTO coupons(campus,rule) VALUES('pajulahti','{}') RETURNING id"),
+      )
+    ).id,
+    56,
+  )
   for (const [table, where, order] of [
     ['docs', "id<>'kisakallio'", 'id'],
     ['history', "doc<>'kisakallio'", 'rev'],
@@ -123,6 +172,9 @@ test('Offline upgrade checks the original identity and keeps guide versions inta
   // Recreate version 1 inside this disposable test database only.
   await target.owner.write(async (sql) => {
     await sql.run('DROP TABLE guide.sessions,guide.auth,guide.login_limits')
+    await sql.run(
+      'DROP TABLE guide.programmes,guide.stays,guide.visit_sessions,guide.activity_plans,guide.campaigns,guide.invitations,guide.klubi_members,guide.klubi_sessions,guide.stay_tags,guide.coupons',
+    )
     await sql.run('UPDATE guide.identity SET schema_version=1')
   })
   await assert.rejects(migrateGuide({ ...params, upgrade: randomUUID() }), /Unexpected identity/)

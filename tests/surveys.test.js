@@ -12,6 +12,7 @@ import nodemailer from 'nodemailer'
 import { createQueue, smtp } from '../surveyQueue.js'
 import { readStays, dueTime, localMinute } from '../surveyModel.js'
 import { guestDate } from '../src/guestDay.js'
+import { guideFixture } from './guide-fixture.js'
 import { summarize, resultsCsv } from '../src/surveyStats.js'
 
 const dir = mkdtempSync(join(tmpdir(), 'survey-test-'))
@@ -20,13 +21,11 @@ process.env.PORT = '0'
 process.env.SECURE_COOKIE = '0'
 process.env.HOST = '127.0.0.1'
 delete process.env.SURVEY_SMTP_HOST
-const { server, db } = await import('../server.js')
+const { server, owner, close, pg, credentials: account } = await guideFixture()
 if (!server.listening) await once(server, 'listening')
 const host = 'http://127.0.0.1:' + server.address().port
-after(() => {
-  server.close()
-  server.closeAllConnections()
-  db.close()
+after(async () => {
+  await close()
   rmSync(dir, { recursive: true, force: true })
 })
 const settings = {
@@ -105,14 +104,14 @@ test('Helsinki calendar scheduling, durable snapshots, offline catch-up and sing
   const before = new Date('2026-12-27T07:59Z')
   const due = new Date('2026-12-27T08:00Z')
   const preview = (form) => queue.schedule('pajulahti', form, undefined, before)
-  const old = preview(settings)
+  const old = await preview(settings)
   add.run('b@example.com')
-  assert.equal(queue.schedule('pajulahti', settings, old.fingerprint, before), null)
+  assert.equal(await queue.schedule('pajulahti', settings, old.fingerprint, before), null)
   for (const mode of ['local', 'smtp']) {
     const form = { ...settings, mode }
-    assert.equal(preview(form).count, 2)
-    assert.ok(queue.schedule('pajulahti', form, preview(form).fingerprint, before))
-    assert.equal(preview(form).skipped, 2)
+    assert.equal((await preview(form)).count, 2)
+    assert.ok(await queue.schedule('pajulahti', form, (await preview(form)).fingerprint, before))
+    assert.equal((await preview(form)).skipped, 2)
   }
   await queue.tick(before)
   const status = () =>
@@ -188,11 +187,13 @@ test('The standard server has no demo data, reset or sign-in shortcut', async ()
 })
 const cookieOf = (res) => res.headers.get('set-cookie').split(';')[0]
 test('Private programmes, isolated stays, protected imports, revocation and single-use survey submissions', async () => {
-  const base = 'surveys/kisakallio'
+  const campus = pg ? 'pajulahti' : 'kisakallio'
+  const other = pg ? 'visit/kisakallio' : 'visit/pajulahti'
+  const base = 'surveys/' + campus
   for (const url of ['', '/outbox/1', '/access/1', '/import', '/campaign']) {
     assert.equal((await api(base + url, ['/import', '/campaign'].includes(url) ? {} : undefined)).status, 401)
   }
-  const login = await api('login', { code: readFileSync(join(dir, 'admin-setup.txt'), 'utf8'), password })
+  const login = await api('login', { ...account, password })
   const auth = cookieOf(login)
   const staff = async (path = '', body, status = 200) => {
     const res = await api(base + path, body, auth)
@@ -206,7 +207,10 @@ test('Private programmes, isolated stays, protected imports, revocation and sing
   await staff('/import', { csv: csv + '\nBad,invalid,2026-01-01,2026-02-01,NO', save: true }, 422)
   await staff('/import', { csv, save: false })
   assert.equal((await staff()).stays.length, 0)
-  assert.equal((await staff('/import', { csv: csv + expired + future, save: true })).count, 3)
+  const imports = await Promise.all(
+    [1, 2].map(() => staff('/import', { csv: csv + expired + future, save: true })),
+  )
+  assert.deepEqual(imports.map((r) => r.count).sort(), [0, 3])
   assert.equal((await staff('/import', { csv, save: true })).skipped, 1)
   const p = {
     code: 'CAMP',
@@ -219,7 +223,7 @@ test('Private programmes, isolated stays, protected imports, revocation and sing
   await staff('/programme', p)
   const publicGuide = JSON.stringify(await (await api('guide')).json())
   assert.doesNotMatch(publicGuide, /Only for campers|test@example.com/)
-  const visit = 'visit/kisakallio'
+  const visit = 'visit/' + campus
   assert.deepEqual(await (await api(visit)).json(), { enabled: true })
   const { stays } = await staff()
   for (const { email, id } of stays.filter((p) => p.email !== 'test@example.com')) {
@@ -230,7 +234,7 @@ test('Private programmes, isolated stays, protected imports, revocation and sing
   const { access } = await staff('/access/' + id)
   const credentials = { email: ' Test@Example.com ', access }
   assert.equal((await api(visit, { email: credentials.email })).status, 403)
-  assert.equal((await api('visit/pajulahti', credentials)).status, 403)
+  assert.equal((await api(other, credentials)).status, pg ? 404 : 403)
   const visitor = cookieOf(await api(visit, credentials))
   assert.equal((await (await api(visit, undefined, visitor)).json()).programme.body.fi, p.body.fi)
   const myProgramme = async () => (await (await api(visit, undefined, visitor)).json()).programme
@@ -254,7 +258,7 @@ test('Private programmes, isolated stays, protected imports, revocation and sing
   const row = { id: 'walk', day, time: '09:00' }
   const update = { version: plan.version, entries: [row] }
   assert.equal((await api(visit + '/plan', update)).status, 403)
-  assert.equal((await api('visit/pajulahti/plan', update, visitor)).status, 403)
+  assert.equal((await api(other + '/plan', update, visitor)).status, pg ? 404 : 403)
   for (const entries of [
     [{ ...row, id: 'other' }],
     [{ ...row, day: '2001-01-01' }],
@@ -264,7 +268,8 @@ test('Private programmes, isolated stays, protected imports, revocation and sing
   ]) {
     assert.equal((await api(visit + '/plan', { ...update, entries }, visitor)).status, 422)
   }
-  assert.equal((await api(visit + '/plan', update, visitor)).status, 200)
+  const edits = await Promise.all([1, 2].map(() => api(visit + '/plan', update, visitor)))
+  assert.deepEqual(edits.map((r) => r.status).sort(), [200, 409])
   assert.equal((await api(visit + '/plan', update, visitor)).status, 409)
   assert.deepEqual((await myProgramme()).planner.entries, [row])
   await staff('/programme', { ...p, planner: { ...planner, enabled: false } })
@@ -272,7 +277,8 @@ test('Private programmes, isolated stays, protected imports, revocation and sing
   assert.equal((await api(visit + '/plan', update, visitor)).status, 403)
   await staff('/programme', { ...p, planner })
   assert.deepEqual((await myProgramme()).planner.entries, [row])
-  assert.deepEqual(await (await api('visit/pajulahti', undefined, visitor)).json(), { enabled: false })
+  if (pg) assert.equal((await api(other, undefined, visitor)).status, 404)
+  else assert.deepEqual(await (await api(other, undefined, visitor)).json(), { enabled: false })
   await staff('/programme', { ...p, visible: false })
   assert.deepEqual(await (await api(visit, undefined, visitor)).json(), { enabled: false })
   await staff('/programme', p)
@@ -281,7 +287,11 @@ test('Private programmes, isolated stays, protected imports, revocation and sing
   async function schedule() {
     const preview = await staff('/campaign', { settings: form })
     assert.equal(preview.immediate, 2)
-    return staff('/campaign', { settings: form, confirmation: preview.fingerprint })
+    const confirmations = await Promise.all(
+      [1, 2].map(() => api(base + '/campaign', { settings: form, confirmation: preview.fingerprint }, auth)),
+    )
+    assert.deepEqual(confirmations.map((r) => r.status).sort(), [200, 409])
+    return confirmations.find((r) => r.ok).json()
   }
   const scheduled = await schedule()
   const link = async (i) => (await staff('/outbox/' + i.id)).path.split('#')[1]
@@ -291,16 +301,28 @@ test('Private programmes, isolated stays, protected imports, revocation and sing
   const second = await schedule()
   const item = (await staff()).invitations.find((i) => i.campaign === second.id && i.stay === id)
   const token = await link(item)
-  assert.deepEqual(await (await api('survey', { token })).json(), { campus: 'Kisakallio', title: p.title })
+  assert.deepEqual(await (await api('survey', { token })).json(), {
+    campus: pg ? 'Pajulahti' : 'Kisakallio',
+    title: p.title,
+  })
   const answers = { overall: 4, recommend: 0 }
   assert.equal((await api('survey', { token, answers: { ...answers, overall: 8 } })).status, 422)
   const results = await Promise.all([api('survey', { token, answers }), api('survey', { token, answers })])
   assert.deepEqual(results.map((r) => r.status).sort(), [200, 409])
   await staff('/remove/' + id, {})
-  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM activity_plans WHERE stay=?').get(id).n, 0)
+  assert.equal(
+    (await owner.read((sql) => sql.get('SELECT COUNT(*) AS n FROM activity_plans WHERE stay=?', id))).n,
+    0,
+  )
   assert.equal((await api('survey', { token })).status, 404)
   assert.deepEqual(await (await api(visit, undefined, visitor)).json(), { enabled: true })
   assert.equal((await staff()).invitations.find((i) => i.id === item.id).answers.overall, 4)
+  if (pg)
+    await owner.write(async (sql) => {
+      // The following browser test needs a fresh Pajulahti cohort in the single-campus fixture.
+      for (const table of ['invitations', 'campaigns', 'stays', 'programmes'])
+        await sql.run('DELETE FROM ' + table)
+    })
 })
 
 const chrome =
@@ -345,6 +367,7 @@ test('Staff import, programme, invitation, mobile guest form and reporting in se
   await btn(admin, 'EN · English').click()
   const tokenPath = join(dir, 'admin-setup.txt')
   const setup = existsSync(tokenPath)
+  if (pg) await field('Username').fill(account.username)
   if (setup) await field('Setup code').fill(readFileSync(tokenPath, 'utf8').trim())
   await field('Password').fill(password)
   await btn(admin, setup ? 'Create account' : 'Sign in').click()

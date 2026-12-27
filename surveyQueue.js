@@ -1,3 +1,4 @@
+import { sqliteStore } from './guideStore.js'
 import { randomBytes, createHash } from 'node:crypto'
 import nodemailer from 'nodemailer'
 import { z } from 'zod'
@@ -32,6 +33,54 @@ export function smtp(env) {
   })
   return ({ email, subject, body, path }) =>
     transport.sendMail({ from, to: email, subject, text: body + origin + path })
+}
+
+export const messageQuery = `SELECT c.campus,c.settings,s.name,s.email,s."checkIn",s."checkOut",s.code,i.title,i.token
+      FROM invitations i JOIN campaigns c ON c.id=i.campaign JOIN stays s ON s.id=i.stay WHERE i.id=?`
+
+export function invitationMessage(row) {
+  const settings = JSON.parse(row.settings)
+  return {
+    email: row.email,
+    ...renderMail(settings, row, campuses[row.campus], row.title),
+    path: '/survey?lang=' + settings.lang + '#' + row.token,
+  }
+}
+
+// Caller serializes campaign confirmation with imports, edits and cancellations.
+export async function scheduleInvitations(sql, campus, settings, confirmation, now = new Date()) {
+  const { code, from, until, mode } = settings
+  const people = await sql.all(
+    `SELECT s.*,p.title,i.id AS previous FROM stays s
+        LEFT JOIN programmes p ON p.campus=s.campus AND p.code=s.code
+        LEFT JOIN invitations i ON i.stay=s.id AND i.mode=? AND i.status<>'cancelled'
+        WHERE s.campus=? AND (?='*' OR s.code=?) AND s."checkOut">=? AND (?='' OR s."checkOut"<=?)
+        ORDER BY s."checkOut",s.id`,
+    mode,
+    campus,
+    code,
+    code,
+    from,
+    until,
+    until,
+  )
+  const { audience, preview } = campaignPlan(people, settings, now, campus, campuses[campus], digest)
+  if (!confirmation) return preview
+  if (!audience.length || confirmation !== preview.fingerprint) return null
+  const { id } = await sql.get(
+    'INSERT INTO campaigns(campus,settings,created) VALUES(?,?,?) RETURNING id',
+    campus,
+    JSON.stringify(settings),
+    now.getTime(),
+  )
+  for (let offset = 0; offset < audience.length; offset += 250) {
+    const group = audience.slice(offset, offset + 250)
+    await sql.run(
+      `INSERT INTO invitations(campaign,stay,code,"checkOut",mode,due,status,title) VALUES ${group.map(() => "(?,?,?,?,?,?,'scheduled',?)").join(',')}`,
+      ...group.flatMap((p) => [id, p.id, p.code, p.checkOut, mode, p.due, p.title || p.code]),
+    )
+  }
+  return { id }
 }
 
 export function createQueue(db, transaction, send, { paused = false, campus = null } = {}) {
@@ -80,53 +129,9 @@ export function createQueue(db, transaction, send, { paused = false, campus = nu
   const all = (q, ...args) => db.prepare(q).all(...args)
   const get = (q, ...args) => db.prepare(q).get(...args)
   const run = (q, ...args) => db.prepare(q).run(...args)
-  function message(id) {
-    const row = get(
-      `SELECT c.campus,c.settings,s.name,s.email,s.checkIn,s.checkOut,s.code,i.title,i.token
-      FROM invitations i JOIN campaigns c ON c.id=i.campaign JOIN stays s ON s.id=i.stay WHERE i.id=?`,
-      id,
-    )
-    const settings = JSON.parse(row.settings)
-    return {
-      email: row.email,
-      ...renderMail(settings, row, campuses[row.campus], row.title),
-      path: '/survey?lang=' + settings.lang + '#' + row.token,
-    }
-  }
-
-  // Bind confirmation to the exact snapshot, including edits and concurrent imports.
-  function schedule(campus, settings, confirmation, now = new Date()) {
-    return transaction(() => {
-      const { code, from, until, mode } = settings
-      const people = all(
-        `SELECT s.*,p.title,i.id AS previous FROM stays s
-        LEFT JOIN programmes p ON p.campus=s.campus AND p.code=s.code
-        LEFT JOIN invitations i ON i.stay=s.id AND i.mode=? AND i.status<>'cancelled'
-        WHERE s.campus=? AND (?='*' OR s.code=?) AND s.checkOut>=? AND (?='' OR s.checkOut<=?)
-        ORDER BY s.checkOut,s.id`,
-        mode,
-        campus,
-        code,
-        code,
-        from,
-        until,
-        until,
-      )
-      const { audience, preview } = campaignPlan(people, settings, now, campus, campuses[campus], digest)
-      if (!confirmation) return preview
-      if (!audience.length || confirmation !== preview.fingerprint) return null
-      const id = run(
-        'INSERT INTO campaigns (campus,settings,created) VALUES (?,?,?)',
-        campus,
-        JSON.stringify(settings),
-        now.getTime(),
-      ).lastInsertRowid
-      const add = db.prepare(`INSERT INTO invitations (campaign,stay,code,checkOut,mode,due,status,title)
-        VALUES (?,?,?,?,?,?,'scheduled',?)`)
-      for (const p of audience) add.run(id, p.id, p.code, p.checkOut, mode, p.due, p.title || p.code)
-      return { id }
-    })
-  }
+  const store = sqliteStore(db)
+  const schedule = (...args) => store.write((sql) => scheduleInvitations(sql, ...args))
+  const message = (id) => invitationMessage(get(messageQuery, id))
   let running
   let stopped = paused
   async function processBatch(now) {
