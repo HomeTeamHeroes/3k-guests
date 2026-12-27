@@ -4,4 +4,5 @@ dist-demo/
 tmp/
 data/
 .env*
+/.codex/config.toml
 *.log

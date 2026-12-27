@@ -1,8 +1,7 @@
 import { z } from 'zod'
 import { seed } from './seed.js'
-const text = z.string().max(8000),
-  title = z.object({ fi: text, en: text })
-const key = z.string().regex(/^[a-zA-Z0-9_-]{1,70}$/)
+import { contentId as key, contentText as text, contentDate as day } from './contentSchema.js'
+const title = z.object({ fi: text, en: text })
 const image = z.string().regex(/^\/(images\/[\w-]+\.(svg|webp)|uploads\/[\da-f-]+\.webp)$/)
 const url = z
   .url({ protocol: /^https?$/ })
@@ -19,7 +18,6 @@ const target = z.union([
   url,
   z.string().regex(/^(?:(?:page|place|category):[\w-]+|tel:\+?[0-9 ()-]+|mailto:[^\s@]+@[^\s@]+)$/),
 ])
-const day = z.union([z.iso.date(), z.literal('')])
 const link = item
   .extend({
     format: z.enum(['row', 'time', 'button']).optional(),
@@ -111,6 +109,7 @@ const campus = z.object({
 })
 const shared = z.object({
   ui: z.object(Object.fromEntries(Object.keys(seed('shared').ui).map((k) => [k, title]))),
+  showStyleBar: z.boolean().default(true),
   logo: image,
   brand: title,
 })

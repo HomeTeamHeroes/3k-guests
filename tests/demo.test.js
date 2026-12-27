@@ -465,79 +465,74 @@ test('Glass defaults and explicit style choices survive navigation, language and
   assert.deepEqual(errors, [])
 })
 
-test('Style selection and banner visibility persist independently across visits and campuses', async (t) => {
+test('The style bar ignores old dismissals and keeps the selected style across visits and campuses', async (t) => {
   const { page, site, errors } = await phone(t)
   await page.setViewportSize({ width: 320, height: 568 })
+  await page.addInitScript(() => localStorage.setItem('guide.styleBannerDismissed', 'true'))
   const banner = page.locator('.style-banner')
-  const button = (name) => page.getByRole('button', { name, exact: true })
-  const checkHidden = async (style) => {
-    await page.locator('[data-style="' + style + '"] .style-restore').waitFor()
-    assert.equal(await banner.count(), 0)
+  const choice = (name) => banner.getByRole('button', { name, exact: true })
+  const checkBar = async (style) => {
+    await page.locator('[data-style="' + style + '"] .style-banner').waitFor()
+    assert.equal(await banner.getByRole('button').count(), 2)
+    assert.equal(
+      await banner.locator('[aria-pressed="true"]').innerText(),
+      style === 'glass' ? 'Glass' : 'Classic',
+    )
+    assert.equal(await page.locator('.style-palette, .style-dismiss, .style-restore').count(), 0)
   }
   await page.goto(site + '?lang=sv')
-  await page.locator('.selector[data-style="glass"]').waitFor()
+  await checkBar('glass')
   await page.evaluate(() => document.fonts.ready)
   assert.equal((await banner.boundingBox()).height, 44)
-  await button('Classic').tap()
-  await button('Dölj utseendeväljaren').tap()
-  await checkHidden('classic')
+  await choice('Classic').press('Enter')
+  await checkBar('classic')
   await page.locator('.campus-card').first().tap()
   await page.locator('.languages [lang="fi"]').tap()
   await page.locator('.campus-title').tap()
-  await checkHidden('classic')
+  await checkBar('classic')
   await page.locator('.campus-card').last().tap()
   await page.waitForURL(site + 'kisakallio/?lang=fi&ui=classic')
   await page.reload()
-  await checkHidden('classic')
+  await checkBar('classic')
 
-  // A shared preview can override the style for that link without changing the saved choice.
+  // Opening a link with an explicit style leaves the guest's choice intact.
   await page.goto(site + 'pajulahti/?lang=sv&ui=glass')
-  await checkHidden('glass')
+  await checkBar('glass')
   await page.goto(site + 'kisakallio/services/?lang=en')
   await page.locator('[data-style="classic"] .directory').waitFor()
-  await page.locator('.tabs a').first().tap()
-  await checkHidden('classic')
-  const content = page.locator('.guest-content')
-  await content.evaluate((el) => (el.scrollTop = el.scrollHeight))
-  await button('Change style').tap()
-  const selected = page.locator('.style-menu [aria-checked="true"]:focus')
-  assert.equal(await selected.innerText(), 'Classic')
-  await page.getByRole('menuitemradio', { name: 'Glass' }).tap()
-  await checkHidden('glass')
-  assert.ok(await content.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight <= 1))
-  await page.goto(site + '?lang=fi')
-  await checkHidden('glass')
-  await page.locator('.style-palette').tap()
-  await page.getByRole('menuitemradio', { name: 'Classic' }).tap()
-  await page.locator('.campus-card').first().tap()
-  await checkHidden('classic')
-  await page.goto(site + '?lang=sv')
-  await checkHidden('classic')
-  await button('Byt utseende').tap()
-  assert.equal(await selected.innerText(), 'Classic')
   assert.equal(await banner.count(), 0)
+  await page.locator('.tabs a').first().tap()
+  await checkBar('classic')
+  await choice('Glass').tap()
+  await page.goto(site + '?lang=fi')
+  await checkBar('glass')
   assert.deepEqual(errors, [])
 })
 
-test('The palette opens a compact style menu without restoring the banner or moving the page', async (t) => {
+test('Mobile headers fit the full logo, search and language controls without a palette', async (t) => {
   const { page, site, errors } = await phone(t)
-  const palette = page.locator('.style-palette')
-  const close = page.locator('.style-dismiss')
-  const menu = page.getByRole('menu')
-  const checkPalette = async (label, style) => {
-    await palette.waitFor()
-    assert.equal(await palette.getAttribute('aria-label'), label)
-    assert.equal(await page.locator('.style-picker + .languages').count(), 1)
+  const checkHeader = async (label) => {
+    const header = page.locator('.guest-tools, .select-top')
+    await header.locator('.wordmark').evaluate((img) => img.decode())
+    assert.equal(await header.locator('.style-picker, .style-palette, .lucide-palette').count(), 0)
+    assert.equal(await header.locator('.languages button').count(), 3)
     for (const width of [430, 390, 375, 360, 320]) {
       await page.setViewportSize({ width, height: 640 })
-      const fits = await page.locator('.guest-tools, .select-top').evaluate((header) => {
+      const fits = await header.evaluate((header) => {
         const bounds = header.getBoundingClientRect()
+        const logo = header.querySelector('.wordmark')
+        const image = logo.getBoundingClientRect()
+        const naturalRatio = logo.naturalWidth / logo.naturalHeight
+        const fullLogo =
+          getComputedStyle(logo).objectFit === 'contain' ||
+          Math.abs(image.width / image.height - naturalRatio) < 0.05
+        if (!fullLogo || image.width < 100 || Math.abs(image.left - bounds.left) > 1) return false
         const buttons = [...header.querySelectorAll('button, a, .select-top > img')]
         let edge = bounds.left
         return buttons.every((button) => {
           const box = button.getBoundingClientRect()
           const fits =
-            box.left >= edge &&
+            box.left >= edge - 0.1 &&
             box.right <= bounds.right + 0.1 &&
             box.top >= bounds.top &&
             box.bottom <= bounds.bottom + 0.1 &&
@@ -548,53 +543,30 @@ test('The palette opens a compact style menu without restoring the banner or mov
       })
       assert.ok(fits, label + ' at ' + width + 'px')
     }
-    await palette.tap()
-    assert.equal(await palette.getAttribute('aria-expanded'), 'true')
-    assert.equal(await menu.locator('[aria-checked="true"]:focus').innerText(), style)
-    assert.equal(await close.count(), 0)
-    const box = await menu.boundingBox()
-    assert.ok(box.x >= 0 && box.x + box.width <= 320 && box.y + box.height <= 640)
-    for (const choice of await menu.getByRole('menuitemradio').all()) {
-      assert.ok((await choice.boundingBox()).height >= 44)
+    if (process.env.CAPTURE) {
+      mkdirSync('tmp', { recursive: true })
+      await page.screenshot({ path: 'tmp/header-' + label + '.png' })
     }
   }
   await page.goto(site + '?lang=fi')
-  await close.waitFor()
-  assert.equal(await palette.count(), 0)
-  await close.tap()
-  await checkPalette('Näytä ulkoasun valinta', 'Glass')
-  await page.getByRole('menuitemradio', { name: 'Classic' }).tap()
-  assert.equal(await palette.getAttribute('aria-expanded'), 'false')
+  await checkHeader('picker')
   await page.locator('.campus-card').first().tap()
+  await checkHeader('glass')
+  await page.locator('.style-banner').getByRole('button', { name: 'Classic' }).tap()
+  await page.locator('.home-page[data-style="classic"]').waitFor()
   await page.locator('.languages [lang="sv"]').tap()
   await page.locator('.guest-content').evaluate((el) => (el.scrollTop = 500))
   await page.locator('.guest-head.scrolled').waitFor()
-  await checkPalette('Visa utseendeväljaren', 'Classic')
-  const scrollTop = () => page.locator('.guest-content').evaluate((el) => el.scrollTop)
-  assert.equal(await scrollTop(), 500)
-  await page.keyboard.press('Escape')
-  await page.locator('.style-palette:focus').waitFor()
-  await page.keyboard.press('ArrowDown')
-  await page.keyboard.press('ArrowUp')
-  await page.keyboard.press('Enter')
-  await page.locator('.home-page[data-style="glass"]').waitFor()
-  await page.locator('.style-palette:focus').waitFor()
-  assert.equal(await scrollTop(), 500)
-  assert.equal(await page.locator('.style-banner, .style-menu').count(), 0)
+  await checkHeader('classic')
   await page.locator('.contents-link').tap()
+  await page.locator('.directory').waitFor()
   await page.locator('.languages [lang="en"]').tap()
-  await checkPalette('Show style selector', 'Glass')
-  await page.getByRole('menuitemradio', { name: 'Classic' }).tap()
-  await page.locator('[data-style="classic"] .directory').waitFor()
-  await palette.tap()
-  await page.locator('.tabs a').nth(1).tap()
-  await page.locator('[data-page="arrival"]').waitFor()
-  assert.equal(await page.locator('.style-banner, .style-menu').count(), 0)
-  assert.equal(await palette.getAttribute('aria-expanded'), 'false')
+  await checkHeader('services')
+  assert.equal(await page.locator('.style-banner').count(), 0)
   assert.deepEqual(errors, [])
 })
 
-test('When browser storage is blocked, the guide still supports style selection and dismissal', async (t) => {
+test('When browser storage is blocked, the guide still supports style selection', async (t) => {
   const { page, site, errors } = await phone(t)
   await page.addInitScript(() => {
     Object.defineProperty(window, 'localStorage', {
@@ -606,10 +578,9 @@ test('When browser storage is blocked, the guide still supports style selection 
   await page.goto(site + 'pajulahti/?lang=en')
   await page.locator('[data-style="glass"] .style-banner').waitFor()
   await page.getByRole('button', { name: 'Classic', exact: true }).tap()
-  await page.getByRole('button', { name: 'Hide style selector' }).tap()
   await page.locator('.campus-title').tap()
   await page.locator('.campus-card').last().tap()
-  await page.locator('.home-page[data-style="classic"] .style-restore').waitFor()
+  await page.locator('.home-page[data-style="classic"] .style-banner').waitFor()
   assert.deepEqual(errors, [])
 })
 
@@ -743,20 +714,14 @@ test('Bottom bar keeps four readable links and opens the right membership view o
 test('The weekly schedule aligns weekdays, exception dates and hours across meals in both styles', async (t) => {
   const { page, site, errors } = await phone(t)
   await page.clock.setFixedTime(new Date('2026-12-26T08:18:00Z'))
-  await page.goto(site + '?lang=fi')
-  await page.locator('.style-dismiss').tap()
   for (const id of campuses) {
     for (const lang of ['fi', 'en', 'sv']) {
-      await page.goto(site + id + '/dining/?lang=' + lang + '&ui=glass')
-      const panel = page.locator('.week-panel')
-      await panel.waitFor()
-      assert.equal(await panel.locator('summary .exception-label').count(), 0)
-      await page.locator('.week-panel summary').tap()
       for (const style of ['glass', 'classic']) {
-        if (style === 'classic') {
-          await page.locator('.style-palette').tap()
-          await page.getByRole('menuitemradio', { name: 'Classic' }).tap()
-        }
+        await page.goto(site + id + '/dining/?lang=' + lang + '&ui=' + style)
+        const panel = page.locator('.week-panel')
+        await panel.waitFor()
+        assert.equal(await panel.locator('summary .exception-label').count(), 0)
+        await panel.locator('summary').tap()
         await page.locator('[data-style="' + style + '"] .week-panel[open]').waitFor()
         const current = panel.locator('.week-period[aria-current="date"]')
         assert.deepEqual(
@@ -806,8 +771,6 @@ test('Dining shows one collapsed warning and marks each meal affected today in H
   const { page, site, errors } = await phone(t)
   await page.setViewportSize({ width: 320, height: 640 })
   await page.clock.setFixedTime(new Date('2026-12-22T22:15:00Z'))
-  await page.goto(site + 'pajulahti/?lang=fi')
-  await page.locator('.style-dismiss').tap()
   await page.goto(site + 'pajulahti/dining/?lang=fi')
   const panel = page.locator('.week-panel')
   const toggle = panel.locator('summary')
@@ -823,16 +786,16 @@ test('Dining shows one collapsed warning and marks each meal affected today in H
   for (const width of [320, 390, 430]) {
     await page.setViewportSize({ width, height: 640 })
     assert.ok(
-      await panel.locator('.week-period').evaluateAll((rows) =>
-        rows.every((row) => row.scrollWidth <= row.clientWidth + 1),
-      ),
+      await panel
+        .locator('.week-period')
+        .evaluateAll((rows) => rows.every((row) => row.scrollWidth <= row.clientWidth + 1)),
       'Meal times must fit next to dates at ' + width + 'px',
     )
   }
   await page.locator('.languages [lang="en"]').tap()
   assert.match(await changed.first().innerText(), /Today[\s\S]*Exception[\s\S]*No breakfast/)
-  await page.locator('.style-palette').tap()
-  await page.getByRole('menuitemradio', { name: 'Classic' }).tap()
+  await page.goto(site + 'pajulahti/dining/?lang=en&ui=classic')
+  await toggle.press('Enter')
   await page.locator('[data-style="classic"] .week-panel[open]').waitFor()
   await page.locator('.languages [lang="sv"]').tap()
   assert.match(await changed.first().innerText(), /I dag[\s\S]*Avvikelse[\s\S]*Ingen frukost/)
@@ -960,7 +923,6 @@ test('An activity exception can be today, including across New Year, language an
   // It is already Thursday, 31 December in Helsinki.
   await page.clock.setFixedTime(new Date('2026-12-30T22:30:00Z'))
   await page.goto(site + 'pajulahti/?lang=fi')
-  await page.locator('.style-dismiss').tap()
   const section = page.locator('#topic-activities')
   const panel = section.locator('[data-card="saunas"] .activity-week')
   const toggle = panel.locator('summary')
@@ -974,8 +936,7 @@ test('An activity exception can be today, including across New Year, language an
   await page.locator('.languages [lang="en"]').tap()
   assert.equal(await current.locator('.hours-value').innerText(), '19:00–00:00')
   assert.match(await current.innerText(), /Today[\s\S]*Exception/)
-  await page.locator('.style-palette').tap()
-  await page.getByRole('menuitemradio', { name: 'Classic' }).tap()
+  await page.locator('.style-banner').getByRole('button', { name: 'Classic' }).tap()
   await page.locator('[data-style="classic"] .activity-week[open]').waitFor()
   await page.locator('.languages [lang="sv"]').tap()
   assert.match(await current.innerText(), /I dag[\s\S]*Avvikelse/)

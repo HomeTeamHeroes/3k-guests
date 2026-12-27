@@ -53,7 +53,9 @@ The local demo listens only on 127.0.0.1. It uses in-memory SQLite, separate ses
 | Pajulahti | [FI](https://hometeamheroes.github.io/3k-guests/pajulahti/?lang=fi) | [EN](https://hometeamheroes.github.io/3k-guests/pajulahti/?lang=en) | [SV](https://hometeamheroes.github.io/3k-guests/pajulahti/?lang=sv) |
 | Kisakallio | [FI](https://hometeamheroes.github.io/3k-guests/kisakallio/?lang=fi) | [EN](https://hometeamheroes.github.io/3k-guests/kisakallio/?lang=en) | [SV](https://hometeamheroes.github.io/3k-guests/kisakallio/?lang=sv) |
 
-New guests at Pajulahti and Kisakallio start in Glass in Finnish, English and Swedish. The style banner above the campus picker and both home pages offers Glass and Classic. Select × to hide the banner. The palette beside the language selector then opens a compact Glass / Classic menu. **Change style** at the bottom of either home page or the campus picker opens the same menu. Switching styles keeps the banner hidden and preserves the current scroll position. Guest links use [reviewed destinations](src/guestLinks.js) in the selected language when available. Swedish falls back to English, then Finnish. An EN or FI badge identifies a different destination language. Check the actual page, campus and product before adding a translation. The [demo photo list](scripts/demo-photos.json) records the sources and translated descriptions of the extra images.
+New guests at Pajulahti and Kisakallio start in Glass in Finnish, English and Swedish. The style bar above the campus picker and both home pages offers Glass and Classic. The static demos show this bar by default. The guest header keeps the full logo, search and language controls together on mobile.
+
+Guest links use [reviewed destinations](src/guestLinks.js) in the selected language when available. Swedish falls back to English, then Finnish. An EN or FI badge identifies a different destination language. Check the actual page, campus and product before adding a translation. The [demo photo list](scripts/demo-photos.json) records the sources and translated descriptions of the extra images.
 
 The guest language selector includes FI, EN and SV on GitHub Pages, the Node server and draft previews. The [Swedish dictionary](scripts/sv.json) uses the English sample text as keys. The demo build checks for missing translations. The staff app still edits Finnish and English. New copy on the server falls back to English, then Finnish, until a Swedish translation is added to the dictionary.
 
@@ -94,6 +96,111 @@ Open [the campus picker](http://127.0.0.1:4173/), [Pajulahti](http://127.0.0.1:4
 
 On first start the server creates `data/guide.sqlite`, `data/uploads/` and a private, one-use code in `data/admin-setup.txt`. Only someone with access to that file can initialize the staff account. Paste the code into **Asennuskoodi / Setup code** at `/admin`, choose a password of at least 12 characters and store the password privately. Setup removes the code file. This version has one staff account and eight-hour sessions. To recover access, stop the server, run `npm run admin`, then restart. This invalidates the old password and all sessions and issues a new setup code. Content is preserved.
 
+## Content API for Pajulahti
+
+The Node app serves the pilot at `/api/content/v1`. It starts with no keys. The survey demo and static builds have no Content API. Staff still use their usual sign-in, preview and publication controls.
+
+The [Pajulahti MCP pilot](mcp/README.md) uses **Codex only**. Activation for Claude Code and GitHub Copilot is deferred. Codex uses a scoped Content API key to search guide content and prepare version-checked drafts. Staff retain control of publishing and recovery.
+
+### Manage connections on the server
+
+Start the updated app once to create the key table. Run these commands in the project directory with the same `DATA_DIR` as the server. They use the existing SQLite database without starting another web server or mail queue.
+
+```sh
+npm run content-key -- create "Published guide"
+npm run content-key -- create "Pajulahti reviewer" --draft --days 7
+npm run content-key -- create "Pajulahti editor" --draft-write --days 7
+npm run content-key -- list
+```
+
+Choose one key per connection. Keys expire after 30 days by default. Use `--days` to choose 1–90 days. The updated server preserves existing keys and keeps their permissions unchanged.
+
+| Create option | Permissions | Access |
+| --- | --- | --- |
+| Default | `content:read` | Read the published guide |
+| `--draft` | Also `draft:read` | Read the entire saved draft, including hidden and unreleased content |
+| `--draft-write` | Also `draft:read` and `draft:write` | Read, validate and edit the saved draft |
+
+The create command displays the bearer token once. Store it privately in the integration's secret store. Keep it out of source control, browser code, logs, chat and URLs. Only a hash is stored in SQLite. Give the integration access to the API only and keep the server filesystem, administration cookies and database private. Use HTTPS beyond loopback.
+
+To rotate a key, create its replacement, switch the client and revoke the old numeric ID from `list`. For example, `npm run content-key -- revoke 3` revokes key 3 immediately. Keys are independent of staff passwords and sessions. Revoking a key leaves other connections and staff access unchanged.
+
+### Read guide content
+
+Send `Authorization: Bearer <token>` on every request. Staff cookies cannot authorise these routes. This PowerShell example uses a token already supplied through the process environment.
+
+```powershell
+$base = 'http://127.0.0.1:4173/api/content/v1'
+$headers = @{ Authorization = "Bearer $env:GUIDE_CONTENT_TOKEN" }
+Invoke-RestMethod -Uri "$base/scopes" -Headers $headers
+Invoke-RestMethod -Uri "$base/pajulahti/live" -Headers $headers
+```
+
+| GET path | Permission | Response |
+| --- | --- | --- |
+| `/scopes` | Active key | `scopes` with the authorised campus ID and permissions |
+| `/pajulahti/live` | `content:read` | `scope` and `live`, matching the guest guide with Swedish fallback and photo restrictions |
+| `/pajulahti/draft` | `draft:read` | `scope`, the editable Finnish and English `draft` and its current integer `version` |
+
+### Edit the saved draft
+
+Only a key created with `--draft-write` can use these operations. Both take the same JSON body with `Content-Type: application/json`.
+
+| Method | Path | Effect |
+| --- | --- | --- |
+| POST | `/pajulahti/validate` | Check the version and the entire proposed batch without saving |
+| PATCH | `/pajulahti/draft` | Apply all changes in one version-checked save |
+
+Read the current draft first. Use its integer `version` and the IDs from the document. For example, if the draft is at version 12, this batch updates one English section title and one bilingual breakfast exception.
+
+```json
+{
+  "version": 12,
+  "changes": [
+    { "pageId": "home", "sectionId": "today", "field": "title", "value": { "en": "Today's meals" } },
+    {
+      "pageId": "home", "sectionId": "today", "itemId": "breakfast",
+      "field": "exceptions", "date": "2027-01-04",
+      "value": { "fi": "8.00–10.00", "en": "08:00–10:00" }
+    }
+  ]
+}
+```
+
+Use `pageId` for an existing page, add `sectionId` for a section and add both `sectionId` and `itemId` for a card. Text values accept `fi`, `en` or both. Omitted translations stay unchanged. For a new date exception or an optional field, the missing translation starts empty.
+
+| Field | Where it applies | Value |
+| --- | --- | --- |
+| `title`, `body` | Pages, sections and cards | Translated text |
+| `cta` | Linked carousel and feature cards | Translated button label |
+| `from`, `until` | Stay, Today, carousel and feature cards | ISO date or an empty string to clear |
+| `eventStart` | Event cards | ISO date or an empty string to clear |
+| `times` | Scheduled Today rows and activities | Translated text with `day` set to `daily` for a daily schedule or `mon` through `sun` for a weekly schedule |
+| `exceptions` | Scheduled Today rows and activities | Translated text with `date` set to the ISO date to add or update |
+
+Send 1–100 changes per batch, up to 256 KiB. Specify each field once per target and day or date. Whole documents, array positions, new cards, deletions, links, media, map edits and visibility toggles are outside this API. The server rejects oversized batches and drafts that would exceed the staff editor's 3 MiB submission limit with HTTP 413.
+
+Successful requests return `scope`, `version`, `saved` and a list of changed fields in `changes`. A patch that changes content advances the version once. Validation and unchanged patches return `saved: false` and leave the version alone. Staff saves, publications and restores use the same version counter.
+
+Older guides can show updated starter labels, navigation and schedules when read. Content API and MCP edits leave those defaults out of storage and write only the requested changes. If an edit needs a card or schedule that exists only in the displayed guide, or would affect another displayed field, validation and saving return HTTP 422 with `legacyConflict`. The whole batch stays unsaved. Staff can review the affected content in the editor before deciding whether to save the full draft.
+
+**If the server returns HTTP 409**, another save has changed the version. Read the draft again, review any overlap and rebuild the batch. Never retry by changing only the version. A successful validation does not reserve the draft.
+
+Save pending staff edits before asking a tool to edit. Only staff can review snapshots, undo changes, publish or restore. Integration keys also exclude private file downloads, other campuses, shared labels, guest records, surveys, coupons and email operations.
+
+Missing, invalid, expired and revoked keys return HTTP 401. Insufficient permissions or an unauthorised campus return 403. A missing target or route returns 404, an unsupported method 405 and an invalid batch 422. Any failure leaves the entire draft unchanged. Responses use `Cache-Control: no-store`. Run `node --test tests/content.test.js` to exercise the API and key commands in a temporary database.
+
+### Review and undo assistant edits
+
+Each Content API save that changes the Pajulahti draft records the exact stored draft JSON in a private snapshot. The save and snapshot commit together. Validation, unchanged requests and failed edits create no snapshots. Earlier snapshots retain the data captured at the time. The SQLite database and its backups contain unpublished content. Snapshots have no automatic expiry.
+
+1. In **Pajulahti**, open **Assistant edits / Avustajan muutokset**. If the editor reports a newer draft, copy any unsaved text before choosing **Reload draft**. Reloading requires confirmation when there are unsaved changes.
+2. Select an edit to see its API key label, Helsinki time, draft versions and the before and after values for each changed field and language. Use **Preview** to check the current saved draft as a guest would see it.
+3. To keep the edit, continue editing or publish when ready. To reverse it, save your own changes first, then choose **Undo changes / Kumoa muutokset** and confirm. Undo creates a new draft version. With no intervening edits, it restores the exact original draft in one step, even on older guides. If other edits remain, it preserves them, including changes to the other language. Guests see no change.
+4. If the draft version has changed, reload and review it again. If a changed value now differs, its target was removed or undo would make the draft invalid, the whole undo is blocked. Check the current values and correct the draft manually, or undo a newer overlapping assistant edit first.
+
+Publishing or restoring a publication closes the outstanding edits. Their comparisons remain available. **History** still restores a previous publication to the draft. To test the staff workflow and API together, run `npm run build` then `node --test tests/content.test.js tests/assistant-edits.test.js`.
+
 ## Guestbook
 
 Each campus home page opens with a welcome photo, check-in and checkout, reception, Wi-Fi and dining. Guests can swipe through cards, use the arrows and dots or press the left and right arrow keys on a carousel.
@@ -110,7 +217,9 @@ When the activities or events carousel has more than one card, **Näytä kaikki 
 
 ### Shared guest design
 
-To compare styles on the local Node server, open [Pajulahti](http://127.0.0.1:4173/pajulahti?lang=fi) or [Kisakallio](http://127.0.0.1:4173/kisakallio?lang=fi). The browser remembers the selected style and banner visibility separately across visits, campuses and languages on the same site. Links with `ui=classic` or `ui=glass` override the saved style for that link and subsequent navigation. Choosing a style in the banner or menu updates the saved preference. If browser storage is unavailable, the controls still work during the visit. Staff previews leave guest preferences untouched.
+To compare styles on the local Node server, open [Pajulahti](http://127.0.0.1:4173/pajulahti?lang=fi) or [Kisakallio](http://127.0.0.1:4173/kisakallio?lang=fi). The browser remembers the selected style across visits, campuses and languages. Links with `ui=classic` or `ui=glass` override the saved style for that link and subsequent navigation. If browser storage is unavailable, the controls still work during the visit. Staff previews leave guest preferences untouched.
+
+In the staff editor, choose **Shared content → Show style bar** (**Yhteinen sisältö → Näytä ulkoasupalkki**). This switch starts on. Use **Preview** to check the campus picker, then **Publish** to apply the setting to the picker and both campus home pages. Guests cannot dismiss the bar. Hiding it preserves existing style choices.
 
 The language selector changes the guest copy and local formatting. Both styles use the shared layout in `src/hybrid.css`. The style banner and Glass rules are in `src/glass.css`. The [design archive](design-archive/README.md) includes the previous Finnish glass design, English white design and the former green Kisakallio theme, with a mobile preview and instructions for reuse.
 
@@ -171,14 +280,52 @@ To enable real delivery through your own SMTP relay, set `SURVEY_SMTP_HOST`, `SU
 
 ## Hosting and backups
 
+### Rehearse Pajulahti hosting locally
+
+Ordinary `npm start`, `npm run dev` and the demos keep their existing local behavior with hosting variables unset. `GUIDE_ENV=staging` or `GUIDE_ENV=production` selects the single-campus server. `NODE_ENV=production` also selects production when `GUIDE_ENV` is absent. Both hosted modes require a built frontend, enforce secure cookies and reject development and demo flags.
+
+Use a private, empty directory for a new environment. The following PowerShell example creates an isolated local rehearsal. Use a fresh terminal so the hosting variables stay separate from the regular staff workspace.
+
+```powershell
+npm run build
+$env:GUIDE_ENV = 'staging'
+$env:HOST = '127.0.0.1'
+$env:PORT = '4174'
+$env:SURVEY_QUEUE_PAUSED = '1'
+$env:DATA_DIR = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid().ToString()))).FullName
+npm run storage:init
+```
+
+Initialization creates only the Pajulahti and shared starter documents, database identity, uploads directory, private staff setup file and completion marker. It exits without opening a port or sending mail. It refuses to overwrite an existing store. Save the printed `GUIDE_STORAGE_ID` in the environment's runtime settings. The identifier binds a specific store to its environment. Staff still use the separate one-time code in `DATA_DIR/admin-setup.txt`.
+
+```powershell
+$env:GUIDE_STORAGE_ID = (Get-Content -Raw -LiteralPath (Join-Path $env:DATA_DIR '.guide-storage.json') | ConvertFrom-Json).id
+npm start
+```
+
+Only read the identifier from the newly initialized directory **once**. On restarts, reuse the saved identifier. Reading it from whatever volume happens to be attached on every start would defeat the check. For real hosting use a persistent volume outside the public folders, a unique identifier per environment, and HTTPS. Never point initialization at the existing two-campus data. Content transfer and backup automation are separate steps in the [hosting plan](PRODUCTION_HOSTING.md).
+
+Hosted startup checks the directory, marker, database identity, required guide records, staff access and upload writes before normal schema setup. A second hosted server cannot take ownership while the first is running. Stop the server before using `npm run admin`. Keep the same environment variables for administrative commands. A failed check calls for inspecting the volume or recovering a verified backup. Keep the original data intact.
+
+| Operational control | Behavior |
+| --- | --- |
+| `GET /healthz` | Liveness. Returns HTTP 200 while the server responds. |
+| `GET /readyz` | Readiness. Returns HTTP 200 for a usable store or 503 if storage checks fail. Both probes return a short status with caching disabled. |
+| `SURVEY_QUEUE_PAUSED=1` | Disables SMTP setup, automatic recovery of interrupted sends, scheduled ticks and immediate delivery. Local invitations may be scheduled and remain pending. Restart with `0` to resume after reconciliation. |
+| `SIGTERM` or `SIGINT` | Stop accepting requests and claiming invitations. Drain current requests and the active delivery, then close SQLite. Allow more than 25 seconds before a supervisor kills the process. A timeout exits with an error. Check relay acceptance before retrying an interrupted send. |
+
+Use `npm run verify` for the application, demo and hosting tests. For the hosted checks alone, run `npm run build` then `node --test tests/hosting.test.js`. They create disposable stores and use fictional recipients.
+
+### Runtime settings and manual backup
+
 Use the built server with a persistent writable filesystem. The static files in `dist` alone cannot run authentication or publishing. Keep the data directory outside any publicly served directory. Run one Node instance per database. Stop the process before copying the entire data directory for a consistent backup. Retain the uploaded images as older revisions can reference them. After initialization, editing `seed.js` or `guestbook.js` does not replace existing staff content.
 
 | Environment variable | Use |
 | --- | --- |
 | `HOST` | Defaults to `127.0.0.1`. Set the appropriate listening interface for hosting. |
 | `PORT` | Defaults to `4173`. |
-| `DATA_DIR` | Defaults to `./data`. Mount a persistent private directory here when hosting. |
-| `SECURE_COOKIE=1` | Set behind HTTPS. Preserve the request Host header through the reverse proxy. |
+| `DATA_DIR` | Defaults to `./data` locally. Hosted mode requires an absolute existing path matching `RAILWAY_VOLUME_MOUNT_PATH` when provided. |
+| `SECURE_COOKIE=1` | Automatic in hosted mode. Preserve the request Host header through the reverse proxy. |
 | `PHOTO_REUSE_CONFIRMED=1` | Enable the bundled campus photos for external guests only after confirming permission for the full selection. |
 
 Serve over HTTPS, preserve the public Host header, and set X-Forwarded-Host at a reverse proxy. Keep staff setup files and database backups private. The default local build uses the official photos for review. External guest requests receive branded placeholders until permission is confirmed. Staff can also replace any photo with approved uploads. Published media metadata, including source and credits, is public. Do not upload confidential files.
@@ -204,4 +351,4 @@ The following points use the branded fallback until an exact photo is available.
 
 Run `npm run verify` to build and run the test suite. Tests use an isolated temporary database. Install a local Chrome or Chromium browser or use `npx playwright install chromium`. Set `CHROME_PATH` for a nonstandard executable. Set `CAPTURE=1` to save browser screenshots under `tmp/`.
 
-The suite checks touch swipes, guestbook search and links, dated notices, dining overrides, QR decoding, deep links, style and language switching, saved preferences, banner dismissal, the palette menu, scroll position, weekly schedule alignment, place details, narrow layout, keyboard access, automated accessibility rules, authorization, upload privacy, draft preview, publishing, campus isolation, revision restoration, editing pins and adding a page with a navigation link. Real-device gesture checks, an assistive technology walkthrough and on-site wayfinding validation remain manual release checks.
+The suite checks touch swipes, guestbook search and links, dated notices, dining overrides, QR decoding, deep links, style and language switching, saved preferences, staff control of the style bar, mobile logo visibility, scroll position, weekly schedule alignment, place details, narrow layout, keyboard access, automated accessibility rules, authorization, upload privacy, draft preview, publishing, campus isolation, revision restoration, editing pins and adding a page with a navigation link. Real-device gesture checks, an assistive technology walkthrough and on-site wayfinding validation remain manual release checks.

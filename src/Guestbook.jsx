@@ -103,6 +103,7 @@ export function Stay({ s, integrated }) {
 
 function Welcome({ page, stay, programme }) {
   const { c, t, u, date, design, openSelector } = useGuide()
+  const CampusName = openSelector ? 'button' : 'span'
   const glass = design !== 'paper'
   const info = stay && stayItems(stay, date, design === 'glass')
   // The hybrid keeps Wi-Fi in the stay panel and offers events as a shortcut.
@@ -140,13 +141,13 @@ function Welcome({ page, stay, programme }) {
           <div className="welcome-copy">
             {programme ? (
               <>
-                <button
+                <CampusName
                   className="greeting programme-campus"
                   onClick={openSelector}
-                  aria-label={u('switch') + ' · ' + t(c.name)}
+                  aria-label={openSelector ? u('switch') + ' · ' + t(c.name) : undefined}
                 >
-                  {t(c.name)} <Icon name="ChevronDown" size={18} />
-                </button>
+                  {t(c.name)} {openSelector && <Icon name="ChevronDown" size={18} />}
+                </CampusName>
                 <h1 className="campus-title programme-title">{programme.title}</h1>
               </>
             ) : (
@@ -157,14 +158,14 @@ function Welcome({ page, stay, programme }) {
                     {greeting[1].toLowerCase() === 'tervetuloa' ? 'Tervetuloa!' : greeting[1]}
                   </span>
                 )}
-                <button
+                <CampusName
                   className="campus-title"
                   onClick={openSelector}
-                  aria-label={u('switch') + ' · ' + t(c.name)}
+                  aria-label={openSelector ? u('switch') + ' · ' + t(c.name) : undefined}
                 >
                   <span>{heading}</span>
-                  <Icon name="ChevronDown" size={24} strokeWidth={2.25} />
-                </button>
+                  {openSelector && <Icon name="ChevronDown" size={24} strokeWidth={2.25} />}
+                </CampusName>
               </>
             )}
             {!glass && info && <Buttons items={info.buttons} />}

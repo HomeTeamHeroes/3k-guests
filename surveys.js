@@ -12,23 +12,38 @@ const access = z
   .trim()
   .toLowerCase()
   .regex(/^[a-f0-9]{12}$/)
-export function installSurveys({ app, db, server, logged, fail, transaction, demo = false }) {
-  const cookie = { httpOnly: true, sameSite: 'strict', secure: !demo && process.env.SECURE_COOKIE === '1' }
-  const visitCookie = demo ? 'demo_visit' : 'visit'
+export function installSurveys({
+  app,
+  db,
+  server,
+  logged,
+  fail,
+  transaction,
+  demo = false,
+  cookies,
+  paused = false,
+  campus = null,
+}) {
+  const cookie = cookies.options
+  const visitCookie = cookies.prefix + 'visit'
   const visitPattern = new RegExp('(?:^|; *)' + visitCookie + '=([a-f0-9]{64})')
   const all = (q, ...args) => db.prepare(q).all(...args)
   const get = (q, ...args) => db.prepare(q).get(...args)
   const run = (q, ...args) => db.prepare(q).run(...args)
-  const send = demo ? null : smtp(process.env)
-  const queue = createQueue(db, transaction, send)
+  const send = demo || paused ? null : smtp(process.env)
+  const queue = createQueue(db, transaction, send, { paused, campus })
   const processDue = () => queue.tick().catch(() => console.error('Survey queue processing failed'))
-  const timer = setInterval(processDue, 30000)
-  timer.unref()
-  server.once('listening', processDue)
-  server.once('close', () => clearInterval(timer))
+  if (!paused) {
+    const timer = setInterval(processDue, 30000)
+    timer.unref()
+    server.once('listening', processDue)
+    server.once('close', () => clearInterval(timer))
+  }
 
   const campusOnly = (req, res, next) =>
-    Object.hasOwn(campuses, req.params.campus) ? next() : fail(res, 404, 'missing')
+    Object.hasOwn(campuses, req.params.campus) && (!campus || campus === req.params.campus)
+      ? next()
+      : fail(res, 404, 'missing')
   const sessionKey = (req) => digest(req.headers.cookie?.match(visitPattern)?.[1] || '')
   const visit = '/api/visit/:campus'
   function currentVisit(req) {
@@ -115,9 +130,11 @@ export function installSurveys({ app, db, server, logged, fail, transaction, dem
     const row = get(
       `SELECT i.id, i.title, i.responded, c.campus FROM invitations i
       JOIN campaigns c ON c.id=i.campaign WHERE i.token=? AND i.expires>?
-      AND i.status IN ('ready','sent')`,
+      AND i.status IN ('ready','sent') AND (? IS NULL OR c.campus=?)`,
       input.token,
       now,
+      campus,
+      campus,
     )
     if (!row) return fail(res, 404, 'unavailable')
     if (row.responded) return fail(res, 409, 'answered')
@@ -136,7 +153,7 @@ export function installSurveys({ app, db, server, logged, fail, transaction, dem
 
   const staff = '/api/surveys/:campus'
   app.use(staff, campusOnly, (req, res, next) => (logged(req) ? next() : fail(res, 401, 'login')))
-  const couponData = installCoupons({ app, db, staff, currentVisit, campusOnly, fail, demo, transaction })
+  const couponData = installCoupons({ app, db, staff, currentVisit, campusOnly, fail, cookies, transaction })
   app.get(staff, (req, res) => {
     const { campus } = req.params
     const programmes = all('SELECT * FROM programmes WHERE campus=? ORDER BY title', campus).map((p) => ({

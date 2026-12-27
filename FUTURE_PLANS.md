@@ -21,12 +21,12 @@ Lower numbers come first. Features with the same number share a priority. Diffic
 
 ## 1. Ready for customers
 
-**Start with a draft-only content workflow.** Let staff ask Codex or Claude to prepare changes, inspect them in the existing preview and decide what to publish. Keep customer records, survey answers, email delivery and publishing outside the assistant’s permissions.
+**Start with a draft-only content workflow.** Let staff ask Codex to prepare changes, inspect them in the existing preview and decide what to publish. Keep customer records, survey answers, email delivery and publishing outside the assistant’s permissions.
 
 | Priority | Feature | What changes and why it matters | Difficulty |
 | --- | --- | --- | --- |
 | 1 | Content API | Let authorised tools read guide content and save version-checked drafts. Staff can update many entries without overwriting a colleague’s edits. | Moderate |
-| 1 | Model Context Protocol (MCP) | Connect Codex and Claude to the API. Staff can describe changes in plain language and review the result in one place. | Challenging |
+| 1 | Model Context Protocol (MCP) for Codex | The [local Pajulahti pilot](mcp/README.md) connects Codex to the Content API. Staff can describe changes in plain language and review the result in one place. | Challenging |
 | 2 | Production hosting | Run the Node app continuously with persistent storage for SQLite and uploads. Both campuses need reliable access to saved content and scheduled jobs. Railway Pro is the proposed host. | Moderate |
 | 2 | Branded domain | Choose a permanent HTTPS address before printing guest QR codes or promoting installation. Guests can recognise and reuse the link. | Easy |
 | 2 | Automated backups | Back up the database and uploaded images together and test recovery. Staff can recover from data loss or a failed update. | Moderate |
@@ -35,6 +35,8 @@ Lower numbers come first. Features with the same number share a priority. Diffic
 | 5 | AI-assisted translations | Prepare English and Swedish drafts from Finnish copy. Add an editable Swedish workflow so staff can check all three versions before publishing. | Moderate |
 | 5 | Content verification | Confirm photos and usage rights, contacts, directions, schedules and translations. Guests need accurate instructions from their first visit. | Moderate |
 | 5 | Staff training and pilot | Practise publishing, restoring content and reviewing survey results with reception and marketing. Staff can resolve routine issues independently. | Easy |
+
+**Deferred MCP connections.** Activation and end-to-end testing for Claude Code and GitHub Copilot are outside this milestone. Hosted connections and Microsoft 365 Copilot also remain deferred.
 
 **Pilot check.** Use fictional guests to rehearse a stay from arrival to survey receipt. Check the guide in Finnish, English and Swedish on real phones, verify that private information stays with the intended guest and restore a backup. Review Pajulahti feedback before expanding to Kisakallio.
 

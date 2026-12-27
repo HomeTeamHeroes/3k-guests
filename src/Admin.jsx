@@ -14,8 +14,9 @@ import {
 } from './Editors'
 import './admin.css'
 import SurveyAdmin from './SurveyAdmin'
+import AssistantEdits, { useSnapshots } from './AssistantEdits'
 
-function Login({ setup, onSuccess, a }) {
+function Login({ setup, onSuccess, a, campus }) {
   const [password, setPassword] = useState(''),
     [code, setCode] = useState(''),
     [error, fail] = useState('')
@@ -51,7 +52,7 @@ function Login({ setup, onSuccess, a }) {
                 'Kopioi kertakäyttöinen koodi palvelimen tiedostosta',
                 'Copy the one-time code from the server file',
               )}{' '}
-              <code>data/admin-setup.txt</code>.{' '}
+              <code>{campus ? 'DATA_DIR/admin-setup.txt' : 'data/admin-setup.txt'}</code>.{' '}
               {a('Valitse vähintään 12 merkin salasana.', 'Choose at least 12 characters for the password.')}
             </p>
             <Field
@@ -126,7 +127,7 @@ function Preview({ scope, a, close, lang }) {
     </dialog>
   )
 }
-function Studio({ a, lang, expired }) {
+function Studio({ a, lang, expired, campus }) {
   const [scope, setScope] = useState('pajulahti'),
     [section, setSection] = useState(location.pathname.startsWith('/admin/surveys') ? 'surveys' : 'pages')
   const [state, setState] = useState(null),
@@ -136,6 +137,18 @@ function Studio({ a, lang, expired }) {
     [error, report] = useState(''),
     [preview, showPreview] = useState(false)
   const doc = state?.draft
+  const canReview = scope === 'pajulahti' && state?.reviewEnabled
+  const reviewing = section === 'assistant'
+  const feed = useSnapshots(canReview && section !== 'surveys' && state.version, reviewing)
+  const stale = canReview && feed.index?.version > state.version
+  const pending = canReview ? feed.pending.length : 0
+  const messages = {
+    save: a('Luonnos tallennettu', 'Draft saved'),
+    publish: a('Julkaistu', 'Published'),
+    restore: a('Versio palautettu luonnokseksi', 'Version restored to draft'),
+    undo: a('Muutokset kumottu luonnoksessa', 'Changes undone in the draft'),
+    reload: a('Uusin luonnos ladattu', 'Latest draft loaded'),
+  }
   const missing = doc ? missingTranslations(doc) : 0
   const t = (v) => v?.[lang] || v?.fi || v?.en || ''
   const allowLoss = () =>
@@ -153,6 +166,10 @@ function Studio({ a, lang, expired }) {
         'Luonnosta on muokattu muualla. Lataa sivu uudelleen.',
         'Another editor changed this draft. Reload before editing again.',
       ),
+      undoBlocked: a(
+        'Luonnos on muuttunut. Päivitä vertailu ennen kumoamista.',
+        'This edit can no longer be undone. Refresh the comparison.',
+      ),
       eventLink: a(
         'Tarkista Kurssit ja tapahtumat. Lisää jokaiseen näkyvään korttiin verkkosivun osoite. PDF-linkki ei käy.',
         'Check Courses and events. Each visible card needs a web page URL. Direct PDF links cannot be published.',
@@ -169,7 +186,6 @@ function Studio({ a, lang, expired }) {
   }
   useEffect(() => {
     let current = true
-    setState(null)
     report('')
     notify('')
     mark(false)
@@ -191,6 +207,46 @@ function Studio({ a, lang, expired }) {
     window.addEventListener('beforeunload', guard)
     return () => window.removeEventListener('beforeunload', guard)
   }, [dirty])
+  async function recover(snapshot) {
+    if (busy || !canReview) return
+    if (snapshot) {
+      if (
+        dirty ||
+        stale ||
+        !confirm(
+          a(
+            'Kumotaanko avustajan ' +
+              snapshot.author +
+              ' muutokset versiosta ' +
+              snapshot.version +
+              '? Julkinen opas ei muutu.',
+            'Undo the changes by ' +
+              snapshot.author +
+              ' in draft ' +
+              snapshot.version +
+              '? The live guide will stay unchanged.',
+          ),
+        )
+      )
+        return
+    } else if (!allowLoss()) return
+    lock(true)
+    report('')
+    notify('')
+    try {
+      const next = snapshot
+        ? await request('docs/pajulahti/snapshots/' + snapshot.id + '/undo', { version: state.version })
+        : await request('docs/pajulahti')
+      setState(next)
+      mark(false)
+      notify(snapshot ? 'undo' : 'reload')
+    } catch (err) {
+      handleError(err)
+    } finally {
+      feed.refresh()
+      lock(false)
+    }
+  }
   async function send(action, rev) {
     if (
       action === 'restore' &&
@@ -205,7 +261,8 @@ function Studio({ a, lang, expired }) {
     if (
       action === 'publish' &&
       !confirm(
-        (missing ? a('Puuttuvia käännöksiä: ', 'Missing translations: ') + missing + '. ' : '') +
+        (pending ? a('Luonnoksessa on avustajan muutoksia. ', 'This draft includes assistant edits. ') : '') +
+          (missing ? a('Puuttuvia käännöksiä: ', 'Missing translations: ') + missing + '. ' : '') +
           a('Julkaistaanko muutokset vieraille?', 'Publish changes for guests?'),
       )
     )
@@ -221,16 +278,11 @@ function Studio({ a, lang, expired }) {
       })
       setState(next)
       mark(false)
-      notify(
-        action === 'publish'
-          ? a('Julkaistu', 'Published')
-          : action === 'restore'
-            ? a('Versio palautettu luonnokseksi', 'Version restored to draft')
-            : a('Luonnos tallennettu', 'Draft saved'),
-      )
+      notify(action)
       return true
     } catch (err) {
       handleError(err)
+      if (canReview && err.message === 'conflict') feed.refresh()
       return false
     } finally {
       lock(false)
@@ -249,17 +301,18 @@ function Studio({ a, lang, expired }) {
           ['codes', 'Grid2X2', a('QR-koodit', 'QR codes'), Codes],
           ['surveys', 'Mail', a('Osallistujat ja kyselyt', 'Guests and surveys')],
         ]),
+    ...(canReview ? [['assistant', 'SquarePen', a('Avustajan muutokset', 'Assistant edits')]] : []),
     ['history', 'History', a('Versiohistoria', 'History')],
   ]
   const current = tabs.find((i) => i[0] === section) || tabs[0],
     Panel = current[3]
   const scopeList = [
     ['pajulahti', 'Pajulahti'],
-    ['kisakallio', 'Kisakallio'],
+    ...(!campus ? [['kisakallio', 'Kisakallio']] : []),
     ['shared', a('Yhteinen sisältö', 'Shared content')],
   ]
   return (
-    <EditorContext.Provider value={{ a, t, doc, change, scope, report }}>
+    <EditorContext.Provider value={{ a, t, doc, change, scope, report, campus }}>
       <div className="studio">
         <aside>
           <Field
@@ -268,7 +321,9 @@ function Studio({ a, lang, expired }) {
             options={scopeList}
             disabled={busy}
             onChange={(id) => {
-              if (allowLoss()) {
+              if (id !== scope && allowLoss()) {
+                // Clear the old document before rendering a different editor.
+                setState(null)
                 setScope(id)
                 setSection(id === 'shared' ? 'shared' : 'pages')
               }
@@ -283,6 +338,11 @@ function Studio({ a, lang, expired }) {
               >
                 <Icon name={icon} size={19} />
                 {label}
+                {id === 'assistant' && !!pending && (
+                  <span className="pending-count" aria-hidden="true">
+                    {pending}
+                  </span>
+                )}
               </button>
             ))}
           </nav>
@@ -317,7 +377,7 @@ function Studio({ a, lang, expired }) {
                   <div className="tools">
                     <button
                       className="secondary"
-                      disabled={!doc || busy}
+                      disabled={!doc || busy || stale}
                       onClick={async () => {
                         if (!dirty || (await send('save'))) showPreview(true)
                       }}
@@ -325,11 +385,19 @@ function Studio({ a, lang, expired }) {
                       <Icon name="Eye" size={18} />
                       {a('Esikatsele', 'Preview')}
                     </button>
-                    <button className="secondary" disabled={!doc || busy} onClick={() => send('save')}>
+                    <button
+                      className="secondary"
+                      disabled={!doc || busy || stale}
+                      onClick={() => send('save')}
+                    >
                       <Icon name="Save" size={18} />
                       {a('Tallenna luonnos', 'Save draft')}
                     </button>
-                    <button className="primary" disabled={!doc || busy} onClick={() => send('publish')}>
+                    <button
+                      className="primary"
+                      disabled={!doc || busy || stale}
+                      onClick={() => send('publish')}
+                    >
                       <Icon name="Upload" size={18} />
                       {a('Julkaise', 'Publish')}
                     </button>
@@ -343,7 +411,7 @@ function Studio({ a, lang, expired }) {
                   ) : dirty ? (
                     a('Tallentamattomia muutoksia', 'Unsaved changes')
                   ) : (
-                    status || a('Luonnos', 'Draft')
+                    messages[status] || a('Luonnos', 'Draft')
                   )}
                   {!!missing && (
                     <span className="warn">
@@ -352,14 +420,44 @@ function Studio({ a, lang, expired }) {
                   )}
                 </div>
               </div>
-              {shared && (
+              {stale ? (
+                <div className="edit-alert" role="alert">
+                  <Icon name="AlertCircle" />
+                  <p>
+                    {dirty
+                      ? a(
+                          'Luonnoksesta on uudempi versio. Kopioi tallentamattomat muutoksesi ennen lataamista.',
+                          'A newer draft is available. Copy your unsaved changes before reloading.',
+                        )
+                      : a('Luonnoksesta on uudempi versio.', 'A newer draft is available.')}
+                  </p>
+                  <button className="secondary" disabled={busy} onClick={() => recover()}>
+                    {a('Lataa luonnos uudelleen', 'Reload draft')}
+                  </button>
+                </div>
+              ) : (
+                !!pending &&
+                !reviewing && (
+                  <div className="edit-alert">
+                    <Icon name="SquarePen" />
+                    <p>{a('Luonnoksessa on avustajan muutoksia.', 'This draft includes assistant edits.')}</p>
+                    <button className="secondary" onClick={() => setSection('assistant')}>
+                      {a('Tarkista muutokset', 'Review changes')}
+                      <Icon name="ArrowRight" size={16} />
+                    </button>
+                  </div>
+                )
+              )}
+              {shared && !campus && (
                 <p className="notice">
                   {a('Nämä muutokset koskevat molempia kampuksia.', 'Changes here affect both campuses.')}
                 </p>
               )}
               {doc && (
                 <div inert={busy} className="editor-body" key={scope + section}>
-                  {Panel ? (
+                  {reviewing && canReview ? (
+                    <AssistantEdits {...{ feed, lang, a, dirty }} version={state.version} undo={recover} />
+                  ) : Panel ? (
                     <Panel />
                   ) : (
                     <>
@@ -422,9 +520,9 @@ export default function Admin() {
       ) : (
         session &&
         (session.logged ? (
-          <Studio {...{ a, lang }} expired={reload} />
+          <Studio {...{ a, lang }} campus={session.campus} expired={reload} />
         ) : (
-          <Login a={a} setup={session.setup} onSuccess={reload} />
+          <Login a={a} setup={session.setup} campus={session.campus} onSuccess={reload} />
         ))
       )}
     </div>

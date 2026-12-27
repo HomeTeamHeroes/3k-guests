@@ -368,6 +368,42 @@
   outline: 3px solid var(--blue);
   outline-offset: 2px;
 }
+.style-bar-setting {
+  justify-content: space-between;
+  text-align: left;
+  background: var(--mist);
+  border-radius: 14px;
+  padding: 14px 16px;
+  gap: 16px;
+}
+#style-bar-help {
+  display: block;
+  margin-top: 3px;
+  color: var(--tone);
+  font-size: 15px;
+  font-weight: 400;
+}
+.style-bar-setting .switch-track {
+  flex: none;
+  width: 46px;
+  padding: 3px;
+  border-radius: 20px;
+  background: var(--tone);
+}
+.style-bar-setting .switch-track::before {
+  content: '';
+  display: block;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: white;
+}
+.style-bar-setting[aria-checked='true'] .switch-track {
+  background: var(--ink);
+}
+.style-bar-setting[aria-checked='true'] .switch-track::before {
+  margin-left: auto;
+}
 .logo-edit {
   display: flex;
   align-items: center;

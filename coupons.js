@@ -4,7 +4,7 @@ import { digest, secret } from './surveyQueue.js'
 import { couponInput, memberInput, tags } from './couponModel.js'
 import { wallet } from './couponRules.js'
 
-export function installCoupons({ app, db, staff, currentVisit, campusOnly, fail, demo, transaction }) {
+export function installCoupons({ app, db, staff, currentVisit, campusOnly, fail, cookies, transaction }) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS klubi_members (
       id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE,
@@ -34,8 +34,8 @@ export function installCoupons({ app, db, staff, currentVisit, campusOnly, fail,
       .all()
       .map((row) => ({ ...row, tags: JSON.parse(row.tags) }))
   const path = '/api/offers/:campus'
-  const cookie = demo ? 'demo_klubi' : 'klubi'
-  const options = { httpOnly: true, sameSite: 'strict', secure: !demo && process.env.SECURE_COOKIE === '1' }
+  const cookie = cookies.prefix + 'klubi'
+  const options = cookies.options
   const pattern = new RegExp('(?:^|; *)' + cookie + '=([a-f0-9]{64})')
   const session = (req) => digest(req.headers.cookie?.match(pattern)?.[1] || '')
   const attempts = new Map()
