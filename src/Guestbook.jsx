@@ -321,31 +321,6 @@ function DayAgenda({ source, schedule, buttons, extra, defaultOpen, plan, clock 
   ]
   return (
     <>
-      {highlight ? (
-        <Action className="day-highlight" target={'topic:' + highlight.topic + '/' + highlight.card.id}>
-          <Icon name={highlight.card.icon || 'CalendarDays'} size={21} />
-          <AgendaItem card={highlight.card} topic={highlight.topic} />
-          <Icon name="ChevronRight" size={17} />
-        </Action>
-      ) : (
-        extra && (
-          <Action className="day-next" target={extra.meal.target}>
-            <Icon name={extra.meal.icon} size={17} />
-            <span>
-              {extra.open
-                ? t(extra.meal.title)
-                : t(
-                    extra.later
-                      ? { fi: 'Myöhemmin', en: 'Later', sv: 'Senare' }
-                      : { fi: 'Seuraavaksi', en: 'Next', sv: 'Nästa' },
-                  ) +
-                  ' · ' +
-                  t(extra.meal.title)}
-            </span>
-            <b>{t(timeOnDay(extra.meal, date))}</b>
-          </Action>
-        )
-      )}
       <div className="dining-actions">
         {hasDay && (
           <details className="day-details" open={initiallyOpen}>
@@ -394,6 +369,31 @@ function DayAgenda({ source, schedule, buttons, extra, defaultOpen, plan, clock 
         )}
         <Buttons items={buttons} />
       </div>
+      {highlight ? (
+        <Action className="day-highlight" target={'topic:' + highlight.topic + '/' + highlight.card.id}>
+          <Icon name={highlight.card.icon || 'CalendarDays'} size={21} />
+          <AgendaItem card={highlight.card} topic={highlight.topic} />
+          <Icon name="ChevronRight" size={17} />
+        </Action>
+      ) : (
+        extra && (
+          <Action className="day-next" target={extra.meal.target}>
+            <Icon name={extra.meal.icon} size={17} />
+            <span>
+              {extra.open
+                ? t(extra.meal.title)
+                : t(
+                    extra.later
+                      ? { fi: 'Myöhemmin', en: 'Later', sv: 'Senare' }
+                      : { fi: 'Seuraavaksi', en: 'Next', sv: 'Nästa' },
+                  ) +
+                  ' · ' +
+                  t(extra.meal.title)}
+            </span>
+            <b>{t(timeOnDay(extra.meal, date))}</b>
+          </Action>
+        )
+      )}
     </>
   )
 }

@@ -1211,13 +1211,17 @@ details[open] > summary .exception-label {
 }
 .story-dots {
   order: 2;
-  display: flex;
-  justify-content: center;
-  margin: 2px 0 -12px;
+  margin: 2px -8px -12px;
+  text-align: center;
+  text-wrap: balance;
+  line-height: 0;
 }
-.story-dots button {
-  flex: 0 1 27px;
-  min-height: 32px;
+/* Wrap long sets of dots instead of shrinking their touch targets. */
+.guide .story-dots button {
+  width: 44px;
+  min-height: 44px;
+  vertical-align: middle;
+  scroll-margin-block-end: 12px;
 }
 .story-dots button::before {
   content: '';
@@ -1422,7 +1426,7 @@ details[open] > summary .exception-label {
     margin-right: 5%;
   }
 }
-@media (max-height: 740px) and (max-width: 730px) {
+@media (max-height: 800px) and (max-width: 730px) {
   [data-glass] .welcome-inner {
     padding-top: calc(var(--head-height) + 2px);
     padding-bottom: 36px;

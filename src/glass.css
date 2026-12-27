@@ -634,7 +634,7 @@
     column-gap: 6px;
   }
 }
-@media (max-width: 730px) and (max-height: 740px) {
+@media (max-width: 730px) and (max-height: 800px) {
   [data-style='glass'] .welcome-inner {
     min-height: 0;
     gap: 12px;
@@ -656,13 +656,13 @@
     padding-block: 6px;
   }
 }
-@media (max-width: 730px) and (max-height: 640px) {
-  /* Both layouts share the new banner. Leave room for the meal above the dock. */
+@media (max-width: 730px) and (max-height: 720px) {
+  /* Leave room for the meal and its controls below the shared style banner. */
   [data-design] .welcome-inner {
     gap: 6px;
     padding-bottom: 36px;
   }
-  [data-design] .greeting {
+  [data-design] .greeting[aria-hidden] {
     display: none;
   }
   [data-design] .stay-card {
@@ -689,6 +689,18 @@
     width: 22px;
     height: 22px;
   }
+  [data-style='glass']:has(.layout-today .meal-note) .shortcuts {
+    padding-block: 4px;
+  }
+  [data-style='glass'] .layout-today .dining-panel:has(.meal-note) {
+    padding: 6px 10px 4px;
+  }
+  [data-style='glass'] .layout-today:has(.meal-note) .meal-preview {
+    column-gap: 6px;
+    padding-block: 4px;
+  }
+}
+@media (max-width: 730px) and (max-height: 640px) {
   [data-style='glass'] .tab {
     min-height: 48px;
     gap: 2px;
@@ -865,11 +877,9 @@
   color: var(--ice);
 }
 [data-style='glass'] .story-dots {
-  margin: 0 0 -12px;
+  margin-top: 0;
 }
 [data-style='glass'] .story-dots button {
-  flex-basis: 44px;
-  min-height: 44px;
   border-radius: 50%;
 }
 [data-style='glass'] .story-dots button::before {
