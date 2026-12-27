@@ -25,7 +25,7 @@ Lower numbers come first. Features with the same number share a priority. Diffic
 
 ## 1. Ready for customers
 
-**Next step.** Run the same staff and Content API tests against local SQLite and a private PostgreSQL deployment. The [Neon prototype](PRODUCTION_HOSTING.md#what-the-prototype-proved) demonstrated draft isolation, conflict detection and exact undo on a fictional guide. Staff retain control of publishing. Customer records, survey answers and email delivery stay outside the assistant’s permissions.
+The [private guide rehearsal](postgres/README.md) runs the staff editor, Content API and MCP tests on SQLite and disposable PostgreSQL. Next, move staff authentication and permissions to PostgreSQL and verify the full workflow on protected staging. Staff retain control of publishing. Customer records, survey answers and email delivery stay outside the assistant’s permissions.
 
 | Priority | Feature | What changes and why it matters | Difficulty |
 | --- | --- | --- | --- |

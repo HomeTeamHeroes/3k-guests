@@ -11,6 +11,9 @@ import { seed } from './seed.js'
 import { published, validate } from './model.js'
 import { createGuideDocuments, staffBodyLimit } from './guideDocuments.js'
 import { authenticateContentKey, installContentKeys } from './contentKeys.js'
+import { sqliteStore } from './guideStore.js'
+import { postgresStore } from './postgres/store.js'
+import { installDraftSnapshots } from './draftSnapshots.js'
 import { contentApi } from './contentApi.js'
 import { installSurveys } from './surveys.js'
 import { assertLocalStorage, claimServer, hostedEnvironment, openHostedStorage } from './storage.js'
@@ -26,7 +29,29 @@ if (hosted && (demo || dev)) throw new Error('Demos and development mode are dis
 if (initialize && (!hosted || reset)) throw new Error('Initialize with GUIDE_ENV and no other modes')
 if (!demo && !['0', '1'].includes(process.env.SURVEY_QUEUE_PAUSED ?? '0'))
   throw new Error('SURVEY_QUEUE_PAUSED must be 0 or 1')
-const paused = initialize || (!demo && process.env.SURVEY_QUEUE_PAUSED === '1')
+const pgMode = [
+  'GUIDE_PG_URL',
+  'GUIDE_PG_ENV',
+  'GUIDE_PG_ID',
+  'GUIDE_MIGRATION_URL',
+  'GUIDE_OPERATOR_URL',
+].some((name) => name in process.env)
+if (
+  pgMode &&
+  (hosted ||
+    dev ||
+    demo ||
+    initialize ||
+    !process.env.DATA_DIR ||
+    (process.env.HOST && process.env.HOST !== '127.0.0.1') ||
+    process.env.SURVEY_SMTP_HOST ||
+    process.env.GUIDE_MIGRATION_URL ||
+    process.env.GUIDE_OPERATOR_URL)
+)
+  throw new Error(
+    'Private PostgreSQL rehearsal requires loopback, separate DATA_DIR and no mail or operator credentials',
+  )
+const paused = pgMode || initialize || (!demo && process.env.SURVEY_QUEUE_PAUSED === '1')
 if (hosted) {
   if (!initialize && !reset && !existsSync(join(root, 'dist/index.html')))
     throw new Error('Run npm run build before starting the hosted app')
@@ -60,10 +85,22 @@ function transaction(fn) {
     throw e
   }
 }
-const documents = createGuideDocuments(db, transaction, demo)
-const scopes = hosted ? ['shared', 'pajulahti'] : ['shared', 'pajulahti', 'kisakallio']
+if (!pgMode && !demo) {
+  installDraftSnapshots(db)
+  installContentKeys(db)
+}
+const guideStore = pgMode
+  ? postgresStore({
+      url: process.env.GUIDE_PG_URL,
+      id: process.env.GUIDE_PG_ID,
+      environment: process.env.GUIDE_PG_ENV,
+    })
+  : sqliteStore(db)
+if (pgMode) await guideStore.read(() => {})
+const documents = createGuideDocuments(guideStore, demo)
+const scopes = hosted || pgMode ? ['shared', 'pajulahti'] : ['shared', 'pajulahti', 'kisakallio']
 const seedAllowed = !hosted || initialize
-for (const id of seedAllowed ? scopes : [])
+for (const id of seedAllowed && !pgMode ? scopes : [])
   if (!get('SELECT id FROM docs WHERE id=?', id)) {
     const doc = validate(id, seed(id))
     const raw = JSON.stringify(doc)
@@ -73,7 +110,7 @@ for (const id of seedAllowed ? scopes : [])
     })
   }
 // Upgrade untouched guides once. An existing edit must never be replaced by sample content.
-if (!hosted)
+if (!hosted && !pgMode)
   transaction(() => {
     for (const id of scopes) {
       const row = get('SELECT version,draft FROM docs WHERE id=?', id)
@@ -156,10 +193,18 @@ app.use((req, res, next) => {
   next()
 })
 const fail = (res, status, error) => res.status(status).json({ error })
-const lifecycle = installLifecycle({ app, server, db, storage, lease, stopQueue: () => queue.stop() })
+const lifecycle = installLifecycle({
+  app,
+  server,
+  db,
+  storage,
+  lease,
+  guideStore,
+  stopQueue: () => queue.stop(),
+})
 // Cookies on loopback share a host even when servers listen on different ports.
 const cookies = {
-  prefix: demo ? 'demo_' : hosted ? hosted + '_' : '',
+  prefix: demo ? 'demo_' : pgMode ? 'rehearsal_' : hosted ? hosted + '_' : '',
   options: {
     httpOnly: true,
     sameSite: 'strict',
@@ -171,11 +216,10 @@ const staffPattern = new RegExp('(?:^|; *)' + staffCookie + '=([a-f0-9]{64})')
 const keyOf = (req) => digest(req.headers.cookie?.match(staffPattern)?.[1] || '')
 const logged = (req) => !!get('SELECT 1 FROM sessions WHERE key=? AND expires>?', keyOf(req), Date.now())
 if (!demo) {
-  installContentKeys(db)
   app.use(
     '/api/content/v1',
     contentApi({
-      authenticate: (header) => authenticateContentKey(db, header),
+      authenticate: (header) => authenticateContentKey(guideStore, header),
       readLive: documents.readLive,
       readDraft: documents.readDraft,
       editDraft: documents.editDraft,
@@ -202,16 +246,16 @@ app.use('/api', (req, res, next) => {
   }
   next()
 })
-app.get('/api/guide', (req, res) => {
+app.get('/api/guide', async (req, res) => {
   const preview = req.query.preview === '1'
   if (preview && !logged(req)) return fail(res, 401, 'login')
-  res.json(documents.readGuide(preview, allowPhotos(req)))
+  res.json(await documents.readGuide(preview, allowPhotos(req)))
 })
 app.get('/api/session', (req, res) =>
   res.json({
     logged: logged(req),
     setup: !!get('SELECT setup FROM auth').setup,
-    ...(hosted && { campus: 'pajulahti' }),
+    ...((hosted || pgMode) && { campus: 'pajulahti' }),
   }),
 )
 app.use('/api', express.json({ limit: staffBodyLimit }))
@@ -253,7 +297,7 @@ const queue = installSurveys({
   demo,
   cookies,
   paused,
-  campus: hosted ? 'pajulahti' : null,
+  campus: hosted || pgMode ? 'pajulahti' : null,
 })
 if (demo) {
   const { installDemo } = await import('./scripts/survey-demo.js')
@@ -288,31 +332,31 @@ app.post(
 app.use('/api/docs/:id', (req, res, next) =>
   scopes.includes(req.params.id) ? next() : fail(res, 404, 'missing'),
 )
-app.get('/api/docs/:id', (req, res) => res.json(documents.staffState(req.params.id)))
+app.get('/api/docs/:id', async (req, res) => res.json(await documents.staffState(req.params.id)))
 if (documents.reviews) {
   const path = '/api/docs/pajulahti/snapshots'
-  app.get(path, (req, res) => res.json(documents.reviews.list()))
-  app.get(path + '/:snapshot', (req, res) => {
-    const review = documents.reviews.compare(req.params.snapshot)
+  app.get(path, async (req, res) => res.json(await documents.reviews.list()))
+  app.get(path + '/:snapshot', async (req, res) => {
+    const review = await documents.reviews.compare(req.params.snapshot)
     if (!review) return fail(res, 404, 'missing')
     res.json(review)
   })
-  app.post(path + '/:snapshot/undo', (req, res) => {
-    const result = documents.reviews.undo(req.params.snapshot, req.body)
+  app.post(path + '/:snapshot/undo', async (req, res) => {
+    const result = await documents.reviews.undo(req.params.snapshot, req.body)
     if (result.error) return fail(res, result.status, result.error)
     res.json(result.state)
   })
 }
-app.post('/api/docs/:id/:action', (req, res) => {
+app.post('/api/docs/:id/:action', async (req, res) => {
   const { id, action } = req.params
-  const result = documents.staffEdit(id, action, req.body || {})
+  const result = await documents.staffEdit(id, action, req.body || {})
   if (result.error) return fail(res, result.status, result.error)
   res.json(result.state)
 })
 app.use('/api', (req, res) => fail(res, 404, 'missing'))
-app.get('/uploads/:name', (req, res) => {
+app.get('/uploads/:name', async (req, res) => {
   if (!/^[a-f0-9-]+\.webp$/.test(req.params.name)) return res.sendStatus(404)
-  if (!logged(req) && !get('SELECT 1 FROM docs WHERE instr(live,?)>0', req.path)) return res.sendStatus(404)
+  if (!logged(req) && !(await documents.publicUpload(req.path))) return res.sendStatus(404)
   res.set('Cache-Control', 'private, no-store').sendFile(join(up, req.params.name))
 })
 if (dev) {
@@ -326,7 +370,7 @@ if (dev) {
     appType: 'spa',
   })
   app.use(v.middlewares)
-} else if (hosted) {
+} else if (hosted || pgMode) {
   const dist = join(root, 'dist')
   const images = new Set([
     '/images/logo.svg',
@@ -353,7 +397,7 @@ app.use((err, req, res, next) => {
   if (err.name === 'ZodError') return fail(res, 422, 'validation')
   if (err.status === 413) return fail(res, 413, 'image')
   if (err.status === 404) return res.sendStatus(404)
-  console.error(err.message)
+  console.error(pgMode ? 'Private guide request failed' : err.message)
   fail(res, 400, 'request')
 })
 if (initialize) {
@@ -366,4 +410,4 @@ if (initialize) {
     console.log('Guest guide http://' + host + ':' + server.address().port + (demo ? '/demo' : '')),
   )
 }
-export { server, db }
+export { server, db, guideStore }

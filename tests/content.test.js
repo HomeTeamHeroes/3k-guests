@@ -1,3 +1,6 @@
+import { guideFixture } from './guide-fixture.js'
+import { sqliteStore } from '../guideStore.js'
+import sharp from 'sharp'
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
@@ -22,7 +25,10 @@ process.env.PORT = '0'
 process.env.SECURE_COOKIE = '0'
 delete process.env.PHOTO_REUSE_CONFIRMED
 delete process.env.SURVEY_SMTP_HOST
-const { server, db } = await import('../server.js')
+const { server, db, owner, pg, close } = await guideFixture()
+const one = (text, ...args) => owner.read((sql) => sql.get(text, ...args))
+const all = (text, ...args) => owner.read((sql) => sql.all(text, ...args))
+const run = (text, ...args) => owner.write((sql) => sql.run(text, ...args))
 if (!server.listening) await once(server, 'listening')
 const host = 'http://127.0.0.1:' + server.address().port
 const api = '/api/content/v1/'
@@ -44,6 +50,7 @@ const cli = (...args) =>
   JSON.parse(
     execFileSync(process.execPath, [join(import.meta.dirname, '../scripts/content-key.js'), ...args], {
       encoding: 'utf8',
+      env: pg ? { ...process.env, GUIDE_OPERATOR_URL: pg.url } : process.env,
       stdio: 'pipe',
     }),
   )
@@ -61,16 +68,14 @@ before(async () => {
   assert.equal(login.status, 200)
   staff.cookie = login.headers.get('set-cookie').split(';')[0]
 })
-after(() => {
-  server.close()
-  server.closeAllConnections()
-  db.close()
+after(async () => {
+  await close()
   rmSync(dir, { recursive: true, force: true })
 })
 
 test('Only an active bearer key authenticates, even with a valid staff session', async () => {
-  const key = createContentKey(db, 'Expired', { draft: true })
-  db.prepare('UPDATE content_keys SET expires=? WHERE id=?').run(Date.now(), key.id)
+  const key = await createContentKey(owner, 'Expired', { draft: true })
+  await run('UPDATE content_keys SET expires=? WHERE id=?', Date.now(), key.id)
   for (const headers of [
     {},
     staff,
@@ -82,7 +87,7 @@ test('Only an active bearer key authenticates, even with a valid staff session',
     assert.match(res.headers.get('www-authenticate'), /^Bearer /)
     assert.deepEqual(await json(res, 401), { error: 'unauthorized' })
   }
-  const active = createContentKey(db, 'Header only', { draft: true })
+  const active = await createContentKey(owner, 'Header only', { draft: true })
   for (const path of ['pajulahti/live', 'pajulahti/draft']) {
     await json(get(api + path + '?token=' + active.token, staff), 401)
     await json(get(api + path, { cookie: 'guide=' + active.token }), 401)
@@ -96,14 +101,14 @@ test('The operator CLI issues, lists and revokes independent keys without storin
   assert.notEqual(first.token, second.token)
   assert.equal(Date.parse(first.expires) - Date.parse(first.created), 30 * 86400000)
   assert.equal(Date.parse(second.expires) - Date.parse(second.created), 7 * 86400000)
-  const stored = db.prepare('SELECT * FROM content_keys WHERE id=?').get(second.id)
+  const stored = await one('SELECT * FROM content_keys WHERE id=?', second.id)
   assert.ok(!JSON.stringify(stored).includes(second.token))
   const keys = cli('list')
   assert.ok(keys.every((item) => !('token' in item) && !('tokenHash' in item)))
   assert.deepEqual(keys.find((item) => item.id === second.id).permissions, ['content:read', 'draft:read'])
   assert.throws(() => cli('create', 'Invalid duration', '--days', '0'))
   assert.throws(() => cli('create', 'Invalid permission', '--write'))
-  assert.equal(db.prepare('SELECT count(*) AS total FROM content_keys').get().total, keys.length)
+  assert.equal((await one('SELECT count(*) AS total FROM content_keys')).total, keys.length)
   await json(get(api + 'pajulahti/draft', auth(second)))
   assert.deepEqual(cli('revoke', String(second.id)), { id: second.id, revoked: true })
   await json(get(api + 'pajulahti/draft', auth(second)), 401)
@@ -112,7 +117,7 @@ test('The operator CLI issues, lists and revokes independent keys without storin
 
 test('Scopes and permissions are enforced separately from staff access and other campuses', async () => {
   for (const draft of [false, true]) {
-    const headers = auth(createContentKey(db, 'Reader', { draft }))
+    const headers = auth(await createContentKey(owner, 'Reader', { draft }))
     const permissions = draft ? ['content:read', 'draft:read'] : ['content:read']
     assert.deepEqual(await json(get(api + 'scopes', headers)), { scopes: [{ id: campus, permissions }] })
     for (const scope of ['shared', 'kisakallio', 'unknown']) {
@@ -127,7 +132,7 @@ test('Scopes and permissions are enforced separately from staff access and other
 })
 
 test('Live reads match the public Pajulahti guide including Swedish and starter photo restrictions', async () => {
-  const headers = auth(createContentKey(db, 'Published only'))
+  const headers = auth(await createContentKey(owner, 'Published only'))
   for (const proxy of [{}, { 'X-Forwarded-Host': 'guests.example.org' }]) {
     const { pajulahti } = await json(get('/api/guide', proxy))
     const data = await json(get(api + 'pajulahti/live?preview=1', { ...proxy, ...headers }))
@@ -138,9 +143,9 @@ test('Live reads match the public Pajulahti guide including Swedish and starter 
 })
 
 test('Even a draft writer cannot publish, access staff history or use guest, survey, mail or upload operations', async () => {
-  const headers = auth(createContentKey(db, 'Editor', { draftWrite: true }))
-  const snapshot = () => db.prepare('SELECT * FROM docs ORDER BY id').all()
-  const before = snapshot()
+  const headers = auth(await createContentKey(owner, 'Editor', { draftWrite: true }))
+  const snapshot = () => all('SELECT * FROM docs ORDER BY id')
+  const before = await snapshot()
   for (const method of ['POST', 'PUT', 'DELETE', 'OPTIONS', 'HEAD']) {
     const res = await fetch(host + api + 'pajulahti/draft', { method, headers: { ...staff, ...headers } })
     assert.equal(res.status, 405)
@@ -178,11 +183,11 @@ test('Even a draft writer cannot publish, access staff history or use guest, sur
       assert.equal(res.status, 403)
     }
   }
-  assert.deepEqual(snapshot(), before)
+  assert.deepEqual(await snapshot(), before)
 })
 
 test('Staff save, preview, publish and restore are reflected in the correct views without leaking history', async () => {
-  const headers = auth(createContentKey(db, 'Review', { draft: true }))
+  const headers = auth(await createContentKey(owner, 'Review', { draft: true }))
   const state = () => json(get('/api/docs/pajulahti', staff))
   const draft = () => json(get(api + 'pajulahti/draft', headers))
   const live = () => json(get(api + 'pajulahti/live', headers))
@@ -222,26 +227,26 @@ test('Staff save, preview, publish and restore are reflected in the correct view
   assert.deepEqual((await live()).live, preview.pajulahti)
 })
 
-test('Upgrading the read-only database preserves existing tokens without granting writes', (t) => {
+test('Upgrading the read-only database preserves existing tokens without granting writes', async (t) => {
   const old = new DatabaseSync(':memory:')
   t.after(() => old.close())
   installContentKeys(old)
-  const reader = createContentKey(old, 'Pre-upgrade reader', { draft: true })
+  const reader = await createContentKey(sqliteStore(old), 'Pre-upgrade reader', { draft: true })
   old.exec('ALTER TABLE content_keys DROP COLUMN draftWrite')
   installContentKeys(old)
   installContentKeys(old)
-  const access = authenticateContentKey(old, auth(reader).Authorization)
+  const access = await authenticateContentKey(sqliteStore(old), auth(reader).Authorization)
   assert.deepEqual(access.permissions, ['content:read', 'draft:read'])
 })
 
 test('Draft changes and validation require a current Pajulahti writer regardless of staff cookies', async () => {
   const original = await staffDoc()
   const request = { version: original.version, changes: [pageText('Permission check')] }
-  const reader = createContentKey(db, 'Read drafts', { draft: true })
-  const publicOnly = createContentKey(db, 'Read live')
+  const reader = await createContentKey(owner, 'Read drafts', { draft: true })
+  const publicOnly = await createContentKey(owner, 'Read live')
   const writer = cli('create', 'Pajulahti editor', '--draft-write')
-  const expired = createContentKey(db, 'Expired writer', { draftWrite: true })
-  db.prepare('UPDATE content_keys SET expires=? WHERE id=?').run(Date.now(), expired.id)
+  const expired = await createContentKey(owner, 'Expired writer', { draftWrite: true })
+  await run('UPDATE content_keys SET expires=? WHERE id=?', Date.now(), expired.id)
   assert.deepEqual(writer.permissions, ['content:read', 'draft:read', 'draft:write'])
   assert.deepEqual((await json(get(api + 'scopes', auth(writer)))).scopes, [
     { id: campus, permissions: writer.permissions },
@@ -253,16 +258,16 @@ test('Draft changes and validation require a current Pajulahti writer regardless
     for (const scope of ['shared', 'kisakallio', 'invalid'])
       await json(edit(request, auth(writer), { validate, scope }), 403)
   }
-  revokeContentKey(db, writer.id)
+  await revokeContentKey(owner, writer.id)
   await json(edit(request, auth(writer)), 401)
   assert.deepEqual(await staffDoc(), original)
 })
 
 test('Validation and targeted edits preserve other fields, publication history and other campuses', async () => {
-  const headers = auth(createContentKey(db, 'Editor', { draftWrite: true }))
+  const headers = auth(await createContentKey(owner, 'Editor', { draftWrite: true }))
   const original = await staffDoc()
-  const otherDocs = () => db.prepare('SELECT * FROM docs WHERE id<>? ORDER BY id').all(campus)
-  const others = otherDocs()
+  const otherDocs = () => all('SELECT * FROM docs WHERE id<>? ORDER BY id', campus)
+  const others = await otherDocs()
   const live = await json(get('/api/guide'))
   const meal = { pageId: 'home', sectionId: 'today', itemId: 'breakfast' }
   const sauna = { pageId: 'home', sectionId: 'activities', itemId: 'saunas' }
@@ -305,13 +310,13 @@ test('Validation and targeted edits preserve other fields, publication history a
   const preview = await json(get('/api/guide?preview=1', staff))
   assert.equal(preview.pajulahti.pages.find((p) => p.id === 'home').body.en, home.body.en)
   assert.deepEqual(await json(get('/api/guide')), live)
-  assert.deepEqual(otherDocs(), others)
+  assert.deepEqual(await otherDocs(), others)
   const unchanged = await json(edit({ version: saved.version, changes }, headers))
   assert.deepEqual(unchanged, { scope: campus, saved: false, changes: [], version: saved.version })
 })
 
 test('Bad inputs, duplicate fields and missing IDs reject the entire batch without touching the draft', async () => {
-  const headers = auth(createContentKey(db, 'Editor', { draftWrite: true }))
+  const headers = auth(await createContentKey(owner, 'Editor', { draftWrite: true }))
   const original = await staffDoc()
   const { version } = original
   const valid = pageText('Do not save this partial change')
@@ -354,7 +359,9 @@ test('Bad inputs, duplicate fields and missing IDs reject the entire batch witho
 })
 
 test('Two writers with one version have exactly one winner, even on different targets', async () => {
-  const writers = ['A', 'B'].map((name) => auth(createContentKey(db, name, { draftWrite: true })))
+  const writers = await Promise.all(
+    ['A', 'B'].map(async (name) => auth(await createContentKey(owner, name, { draftWrite: true }))),
+  )
   const original = await staffDoc()
   const requests = [
     { version: original.version, changes: [pageText('First writer')] },
@@ -376,7 +383,7 @@ test('Two writers with one version have exactly one winner, even on different ta
 })
 
 test('Staff saves invalidate checked edits, and only staff can publish after reviewing the new version', async () => {
-  const headers = auth(createContentKey(db, 'Editor', { draftWrite: true }))
+  const headers = auth(await createContentKey(owner, 'Editor', { draftWrite: true }))
   const prior = await staffDoc()
   const pending = { version: prior.version, changes: [pageText('Reviewed copy')] }
   await json(edit(pending, headers, { validate: true }))
@@ -404,11 +411,11 @@ test('Staff saves invalidate checked edits, and only staff can publish after rev
 })
 
 test('A small edit cannot grow the draft beyond what the staff editor can publish', async (t) => {
-  const headers = auth(createContentKey(db, 'Editor', { draftWrite: true }))
-  const row = () => db.prepare('SELECT draft,version FROM docs WHERE id=?').get(campus)
-  const original = row()
-  const replace = db.prepare('UPDATE docs SET draft=?,version=? WHERE id=?')
-  t.after(() => replace.run(original.draft, original.version, campus))
+  const headers = auth(await createContentKey(owner, 'Editor', { draftWrite: true }))
+  const row = async () => await one('SELECT draft,version FROM docs WHERE id=?', campus)
+  const original = await row()
+  const replace = (...args) => run('UPDATE docs SET draft=?,version=? WHERE id=?', ...args)
+  t.after(() => replace(original.draft, original.version, campus))
   const draft = JSON.parse(original.draft)
   let bytes = Buffer.byteLength(original.draft)
   while (bytes < staffBodyLimit - 10000) {
@@ -422,14 +429,14 @@ test('A small edit cannot grow the draft beyond what the staff editor can publis
     draft.pages.push(page)
     bytes += Buffer.byteLength(JSON.stringify(page)) + 1
   }
-  replace.run(JSON.stringify(draft), original.version, campus)
-  const before = row()
+  await replace(JSON.stringify(draft), original.version, campus)
+  const before = await row()
   const change = pageText('Ä'.repeat(8000))
   for (const validate of [true, false]) {
     const res = edit({ version: before.version, changes: [change] }, headers, { validate })
     assert.deepEqual(await json(res, 413), { error: 'draftTooLarge' })
   }
-  assert.deepEqual(row(), before)
+  assert.deepEqual(await row(), before)
 })
 
 const snapshotsPath = '/api/docs/pajulahti/snapshots'
@@ -440,18 +447,18 @@ const homePage = (doc) => doc.draft.pages.find((p) => p.id === 'home')
 const breakfast = { pageId: 'home', sectionId: 'today', itemId: 'breakfast' }
 
 test('Legacy display values stay read-only during no-ops, targeted edits and selective undo', async (t) => {
-  const headers = auth(createContentKey(db, 'Legacy editor', { draftWrite: true }))
-  const stored = () => db.prepare('SELECT draft FROM docs WHERE id=?').get(campus).draft
-  const replace = db.prepare('UPDATE docs SET draft=? WHERE id=?')
-  const initial = stored()
-  t.after(() => replace.run(initial, campus))
+  const headers = auth(await createContentKey(owner, 'Legacy editor', { draftWrite: true }))
+  const stored = async () => (await one('SELECT draft FROM docs WHERE id=?', campus)).draft
+  const replace = (...args) => run('UPDATE docs SET draft=? WHERE id=?', ...args)
+  const initial = await stored()
+  t.after(() => replace(initial, campus))
   const legacy = JSON.parse(initial)
   const activities = (draft) => homePage({ draft }).sections.find((s) => s.id === 'activities')
   const old = 'Activities and extra services'
   activities(legacy).title.en = old
   delete activities(legacy).items.find((i) => i.id === 'gym').times
   const raw = JSON.stringify(legacy)
-  replace.run(raw, campus)
+  await replace(raw, campus)
   const before = await staffDoc()
   const visible = activities(before.draft).title.en
   assert.notEqual(visible, old)
@@ -461,7 +468,7 @@ test('Legacy display values stay read-only during no-ops, targeted edits and sel
   assert.deepEqual(noOp.changes, [])
   assert.equal(noOp.saved, false)
   assert.deepEqual(await snapshots(), index)
-  assert.ok(stored() === raw)
+  assert.ok((await stored()) === raw)
 
   const updated = 'Choose an activity'
   const first = await json(edit({ version: before.version, changes: [title(updated)] }, headers))
@@ -471,27 +478,25 @@ test('Legacy display values stay read-only during no-ops, targeted edits and sel
   ])
   const expected = structuredClone(legacy)
   activities(expected).title.en = updated
-  assert.deepEqual(JSON.parse(stored()), expected)
+  assert.deepEqual(JSON.parse(await stored()), expected)
   const later = pageText('A separate change to keep')
   const second = await json(edit({ version: first.version, changes: [later] }, headers))
   await undo(firstId, first.version, 409)
   const recovered = await undo(firstId, second.version)
   homePage({ draft: legacy }).body.en = later.value.en
-  assert.deepEqual(JSON.parse(stored()), legacy)
+  assert.deepEqual(JSON.parse(await stored()), legacy)
   assert.equal(activities(recovered.draft).title.en, visible)
   assert.equal(homePage(recovered).body.en, later.value.en)
   const secondId = (await snapshots()).snapshots[0].id
   await undo(secondId, recovered.version)
-  assert.ok(stored() === raw)
+  assert.ok((await stored()) === raw)
 })
 
 test('A snapshot storage failure rolls back the assistant save and version together', async (t) => {
-  const headers = auth(createContentKey(db, 'Recovery check', { draftWrite: true }))
+  const headers = auth(await createContentKey(owner, 'Recovery check', { draftWrite: true }))
   const before = await staffDoc()
   const review = await snapshots()
-  db.exec(`CREATE TEMP TRIGGER refuse_snapshot BEFORE INSERT ON draft_snapshots
-    BEGIN SELECT RAISE(ABORT, 'Simulated snapshot storage failure'); END`)
-  t.after(() => db.exec('DROP TRIGGER refuse_snapshot'))
+  await refuseInsert(t, 'draft_snapshots')
   const response = await edit({ version: before.version, changes: [pageText('Must roll back')] }, headers)
   assert.equal(response.ok, false)
   assert.deepEqual(await staffDoc(), before)
@@ -499,7 +504,7 @@ test('A snapshot storage failure rolls back the assistant save and version toget
 })
 
 test('Only a successful change creates a private snapshot with original content and accurate comparisons', async () => {
-  const key = createContentKey(db, 'Marketing assistant', { draftWrite: true })
+  const key = await createContentKey(owner, 'Marketing assistant', { draftWrite: true })
   const headers = auth(key)
   const before = await staffDoc()
   const { version } = before
@@ -531,11 +536,11 @@ test('Only a successful change creates a private snapshot with original content 
   assert.equal(latest.changeCount, 4)
   assert.equal(latest.status, 'pending')
   assert.ok(!('original' in latest) && !('changes' in latest))
-  const row = db.prepare('SELECT * FROM draft_snapshots WHERE id=?').get(latest.id)
+  const row = await one('SELECT * FROM draft_snapshots WHERE id=?', latest.id)
   assert.deepEqual(JSON.parse(row.original), saved.draft)
   assert.equal(row.keyId, key.id)
   assert.ok(!JSON.stringify(row).includes(key.token))
-  revokeContentKey(db, key.id)
+  await revokeContentKey(owner, key.id)
   const review = await compare(latest.id)
   assert.equal(review.blocked, null)
   assert.equal(review.snapshot.author, key.label)
@@ -566,7 +571,7 @@ test('Only a successful change creates a private snapshot with original content 
 })
 
 test('Snapshots and undo are restricted to authenticated Pajulahti staff, including when credentials mix', async () => {
-  const headers = auth(createContentKey(db, 'Writer', { draftWrite: true }))
+  const headers = auth(await createContentKey(owner, 'Writer', { draftWrite: true }))
   const before = await staffDoc()
   const saved = await json(edit({ version: before.version, changes: [pageText('Private edit')] }, headers))
   const { id } = (await snapshots()).snapshots[0]
@@ -606,7 +611,7 @@ test('Snapshots and undo are restricted to authenticated Pajulahti staff, includ
 
 test('Undo rejects a stale review, then preserves unrelated staff edits and reordered cards', async () => {
   const before = await staffDoc()
-  const headers = auth(createContentKey(db, 'Assistant', { draftWrite: true }))
+  const headers = auth(await createContentKey(owner, 'Assistant', { draftWrite: true }))
   const changes = [
     pageText('Temporary text'),
     { ...breakfast, field: 'title', value: { en: 'Morning buffet' } },
@@ -635,7 +640,7 @@ test('Undo rejects a stale review, then preserves unrelated staff edits and reor
 })
 
 test('Overlapping edits block the whole undo until newer changes are undone', async () => {
-  const headers = auth(createContentKey(db, 'Writer', { draftWrite: true }))
+  const headers = auth(await createContentKey(owner, 'Writer', { draftWrite: true }))
   const before = await staffDoc()
   const changes = [pageText('First wording'), { ...breakfast, field: 'title', value: { en: 'Early meal' } }]
   const a = await json(edit({ version: before.version, changes }, headers))
@@ -654,7 +659,7 @@ test('Overlapping edits block the whole undo until newer changes are undone', as
 })
 
 test('Publishing and restoring close the affected batches without removing their comparisons', async () => {
-  const headers = auth(createContentKey(db, 'Editor', { draftWrite: true }))
+  const headers = auth(await createContentKey(owner, 'Editor', { draftWrite: true }))
   for (const action of ['publish', 'restore']) {
     const before = await staffDoc()
     const changes = [pageText('Copy before ' + action)]
@@ -671,7 +676,7 @@ test('Publishing and restoring close the affected batches without removing their
 })
 
 test('Undo never creates an invalid date range or recreates a card removed by staff', async () => {
-  const headers = auth(createContentKey(db, 'Timetable editor', { draftWrite: true }))
+  const headers = auth(await createContentKey(owner, 'Timetable editor', { draftWrite: true }))
   const today = (doc) => homePage(doc).sections.find((section) => section.id === 'today')
   const meal = (doc) => today(doc).items.find((item) => item.id === breakfast.itemId)
   const before = await staffDoc()
@@ -695,4 +700,95 @@ test('Undo never creates an invalid date range or recreates a card removed by st
   await undo(id, removed.version, 409)
   assert.deepEqual(await staffDoc(), removed)
   assert.equal((await snapshots()).snapshots[0].status, 'pending')
+})
+
+async function refuseInsert(t, table) {
+  if (pg) {
+    await run(`ALTER TABLE ${table} ADD CONSTRAINT refuse_insert CHECK (false) NOT VALID`)
+    t.after(() => run(`ALTER TABLE ${table} DROP CONSTRAINT refuse_insert`))
+  } else {
+    db.exec(`CREATE TEMP TRIGGER refuse_insert BEFORE INSERT ON ${table}
+      BEGIN SELECT RAISE(ABORT, 'Simulated storage failure'); END`)
+    t.after(() => db.exec('DROP TRIGGER refuse_insert'))
+  }
+}
+test('Failed publication rolls back the live copy, draft, history and snapshot closure', async (t) => {
+  const headers = auth(await createContentKey(owner, 'Rollback test', { draftWrite: true }))
+  const { version } = await staffDoc()
+  await json(edit({ version, changes: [pageText('Keep me private')] }, headers))
+  const state = await staffDoc()
+  const pending = await snapshots()
+  const live = await json(get('/api/guide'))
+  await refuseInsert(t, 'history')
+  assert.equal((await post('/api/docs/pajulahti/publish', state)).ok, false)
+  assert.deepEqual(await staffDoc(), state)
+  assert.deepEqual(await snapshots(), pending)
+  assert.deepEqual(await json(get('/api/guide')), live)
+})
+
+test('Staff publish and restore contend for a single version while guests read committed content', async () => {
+  const before = await staffDoc()
+  const live = await json(get('/api/guide'))
+  homePage(before).body.en = 'Race winner publication'
+  const race = () =>
+    Promise.all([
+      post('/api/docs/pajulahti/publish', before),
+      post('/api/docs/pajulahti/restore', { version: before.version, rev: before.history.at(-1).rev }),
+    ])
+  let requests
+  if (pg) {
+    await owner.write(async (sql) => {
+      await sql.get('SELECT id FROM docs WHERE id=? FOR UPDATE', campus)
+      requests = race()
+      // Confirm two distinct HTTP transactions are queued on the document lock.
+      const timeout = Date.now() + 10000
+      for (;;) {
+        const { waiting } = await one(
+          "SELECT count(DISTINCT pid) AS waiting FROM pg_stat_activity WHERE datname=current_database() AND usename=? AND wait_event_type='Lock'",
+          pg.name,
+        )
+        if (waiting === 2) break
+        assert.ok(Date.now() < timeout, 'expected two simultaneous blocked clients')
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      }
+      assert.deepEqual(await json(get('/api/guide')), live)
+    })
+  } else requests = race()
+  const responses = await requests
+  assert.deepEqual(responses.map((r) => r.status).sort(), [200, 409])
+  const winner = await json(responses.find((r) => r.ok))
+  assert.equal(winner.version, before.version + 1)
+  assert.deepEqual(await staffDoc(), winner)
+  assert.equal(winner.history.length, before.history.length + Number(responses[0].ok))
+  const after = await json(get('/api/guide'))
+  if (responses[0].ok) assert.equal(homePage({ draft: after.pajulahti }).body.en, 'Race winner publication')
+  else assert.deepEqual(after, live)
+})
+
+test('Guest access to a private upload follows publication and withdrawal', async () => {
+  const image = await sharp({ create: { width: 10, height: 10, channels: 3, background: 'blue' } })
+    .png()
+    .toBuffer()
+  const response = await fetch(host + '/api/upload', {
+    method: 'POST',
+    headers: { ...staff, 'Content-Type': 'image/png' },
+    body: image,
+  })
+  assert.equal(response.status, 200)
+  const { src } = await response.json()
+  const doc = await staffDoc()
+  const previous = doc.draft.media[0].src
+  doc.draft.media[0].src = src
+  const path = '/api/docs/pajulahti/'
+  const saved = await json(post(path + 'save', doc))
+  assert.equal((await get(src)).status, 404)
+  assert.equal((await get(src, staff)).status, 200)
+  await json(get('/api/guide?preview=1'), 401)
+  const published = await json(post(path + 'publish', saved))
+  assert.equal((await get(src)).status, 200)
+  published.draft.media[0].src = previous
+  homePage(published).body.en = 'Withdrawn upload ' + src
+  await json(post(path + 'publish', published))
+  assert.equal((await get(src)).status, 404)
+  assert.equal((await get(src, staff)).status, 200)
 })

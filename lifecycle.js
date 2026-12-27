@@ -1,5 +1,7 @@
+import { sqliteStore } from './guideStore.js'
+
 // Health checks must never return filesystem paths, error messages or guest data.
-export function installLifecycle({ app, server, db, storage, lease, stopQueue }) {
+export function installLifecycle({ app, server, db, storage, lease, guideStore = sqliteStore(db), stopQueue }) {
   let draining = false
   let closing
   app.get('/healthz', (_req, res) => res.set('Cache-Control', 'no-store').json({ status: 'ok' }))
@@ -11,11 +13,11 @@ export function installLifecycle({ app, server, db, storage, lease, stopQueue })
         .json({ status: 'unavailable' })
     next()
   })
-  app.get('/readyz', (_req, res) => {
+  app.get('/readyz', async (_req, res) => {
     res.set('Cache-Control', 'no-store')
     try {
       if (storage) storage.check()
-      else db.prepare('SELECT 1 FROM docs LIMIT 1').get()
+      else await guideStore.read((sql) => sql.get('SELECT 1 FROM docs LIMIT 1'))
       res.json({ status: 'ready' })
     } catch {
       res.status(503).json({ status: 'unavailable' })
@@ -27,7 +29,8 @@ export function installLifecycle({ app, server, db, storage, lease, stopQueue })
     draining = true
     const pending = stopQueue()
     const requests = new Promise((resolve) => server.close(resolve))
-    closing = Promise.all([requests, pending]).then(() => {
+    closing = Promise.all([requests, pending]).then(async () => {
+      await guideStore.close?.()
       db.close()
       lease?.close()
     })

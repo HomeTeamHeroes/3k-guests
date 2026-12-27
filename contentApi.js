@@ -3,10 +3,10 @@ import { Router, json } from 'express'
 // The only write capability here applies targeted edits to a draft. Staff actions stay separate.
 export function contentApi({ authenticate, readLive, readDraft, editDraft, allowPhotos, fail }) {
   const router = Router()
-  function authenticateRequest(req, res, next) {
+  async function authenticateRequest(req, res, next) {
     res.set('Cache-Control', 'no-store')
     const headers = req.headersDistinct.authorization
-    const key = headers?.length === 1 && authenticate(headers[0])
+    const key = headers?.length === 1 && (await authenticate(headers[0]))
     if (!key) {
       res.set('WWW-Authenticate', 'Bearer realm="3k-content"')
       return fail(res, 401, 'unauthorized')
@@ -33,14 +33,14 @@ export function contentApi({ authenticate, readLive, readDraft, editDraft, allow
     const { scope, permissions } = res.locals.key
     res.json({ scopes: [{ id: scope, permissions }] })
   })
-  router.all('/:scope/live', methods('GET'), requirePermission('content:read'), (req, res) => {
+  router.all('/:scope/live', methods('GET'), requirePermission('content:read'), async (req, res) => {
     const { scope } = req.params
-    res.json({ scope, live: readLive(scope, allowPhotos(req)) })
+    res.json({ scope, live: await readLive(scope, allowPhotos(req)) })
   })
   router.all('/:scope/draft', methods('GET', 'PATCH'))
-  router.get('/:scope/draft', requirePermission('draft:read'), (req, res) => {
+  router.get('/:scope/draft', requirePermission('draft:read'), async (req, res) => {
     const { scope } = req.params
-    res.json({ scope, ...readDraft(scope) })
+    res.json({ scope, ...(await readDraft(scope)) })
   })
 
   const canEdit = requirePermission('draft:write')
@@ -53,9 +53,9 @@ export function contentApi({ authenticate, readLive, readDraft, editDraft, allow
     canEdit,
   ]
   function edit(save) {
-    return (req, res) => {
+    return async (req, res) => {
       const { scope } = req.params
-      const { status, ...result } = editDraft(scope, req.body, save, res.locals.key)
+      const { status, ...result } = await editDraft(scope, req.body, save, res.locals.key)
       if (status) return res.status(status).json(result)
       res.json({ scope, ...result })
     }

@@ -1,0 +1,115 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { DatabaseSync } from 'node:sqlite'
+import { randomUUID } from 'node:crypto'
+import { freshPostgres } from './guide-fixture.js'
+import { postgresStore } from '../postgres/store.js'
+import { sqliteStore } from '../guideStore.js'
+import { createGuideDocuments } from '../guideDocuments.js'
+import { installDraftSnapshots } from '../draftSnapshots.js'
+import {
+  installContentKeys,
+  createContentKey,
+  authenticateContentKey,
+  revokeContentKey,
+} from '../contentKeys.js'
+import { seed } from '../seed.js'
+import { published, validate } from '../model.js'
+
+test('Import preserves exact payloads, authors, versions and revocations, then continues all sequences', async (t) => {
+  const db = new DatabaseSync(':memory:')
+  t.after(() => db.close())
+  db.exec(
+    'CREATE TABLE docs(id TEXT PRIMARY KEY,draft TEXT,live TEXT,version INTEGER); CREATE TABLE history(rev INTEGER PRIMARY KEY AUTOINCREMENT,doc TEXT,created TEXT,content TEXT)',
+  )
+  installDraftSnapshots(db)
+  installContentKeys(db)
+  const sqlite = sqliteStore(db)
+  for (const scope of ['shared', 'kisakallio', 'pajulahti']) {
+    const doc = validate(scope, seed(scope))
+    const json = JSON.stringify(doc, null, 2) + '\n'
+    db.prepare('INSERT INTO docs VALUES(?,?,?,7)').run(scope, json, JSON.stringify(published(doc), null, 2))
+    db.prepare('INSERT INTO history VALUES(?,?,?,?)').run(
+      scope === 'shared' ? 10 : scope === 'pajulahti' ? 20 : 30,
+      scope,
+      '2026-01-01',
+      json,
+    )
+  }
+  const key = await createContentKey(sqlite, 'Fictional editor', { draftWrite: true })
+  const original = db.prepare("SELECT draft FROM docs WHERE id='pajulahti'").get().draft
+  const edit = { version: 7, changes: [{ pageId: 'home', field: 'body', value: { en: 'Private sample' } }] }
+  await createGuideDocuments(sqlite).editDraft('pajulahti', edit, true, key)
+  await revokeContentKey(sqlite, key.id)
+  const revoked = db.prepare('SELECT revoked FROM content_keys WHERE id=?').get(key.id).revoked
+  const old = await createContentKey(sqlite, 'Do not carry over', { draftWrite: true })
+  const target = await freshPostgres(db)
+  const store = postgresStore({ url: target.runtime, id: target.id, environment: 'test' })
+  t.after(async () => {
+    await store.close()
+    await target.close()
+  })
+  const docs = createGuideDocuments(store)
+  for (const [table, where, order] of [
+    ['docs', "id<>'kisakallio'", 'id'],
+    ['history', "doc<>'kisakallio'", 'rev'],
+    ['draft_snapshots', 'true', 'id'],
+  ]) {
+    const query = `SELECT * FROM ${table} WHERE ${where} ORDER BY ${order}`
+    assert.deepEqual(
+      await store.read((sql) => sql.all(query)),
+      db
+        .prepare(query)
+        .all()
+        .map((row) => ({ ...row })),
+    )
+  }
+  assert.equal(
+    (await store.read((sql) => sql.get('SELECT revoked FROM content_keys WHERE id=?', key.id))).revoked,
+    revoked,
+  )
+  assert.equal(await authenticateContentKey(store, 'Bearer ' + old.token), null)
+  assert.equal((await docs.reviews.compare(1)).snapshot.author, key.label)
+  assert.equal((await docs.reviews.undo(1, { version: 8 })).state.version, 9)
+  assert.equal(
+    (await store.read((sql) => sql.get("SELECT draft FROM docs WHERE id='pajulahti'"))).draft,
+    original,
+  )
+  const next = await createContentKey(target.owner, 'Replacement', { draftWrite: true })
+  assert.equal(next.id, old.id + 1)
+  assert.equal((await docs.editDraft('pajulahti', { ...edit, version: 9 }, true, next)).saved, true)
+  assert.equal((await docs.reviews.list()).snapshots[0].id, 2)
+  const result = await docs.staffEdit('pajulahti', 'publish', await docs.staffState('pajulahti'))
+  assert.equal(result.state.history[0].rev, 21)
+})
+
+test('Runtime fails closed for an owner connection, wrong identity, environment or schema and cannot issue keys', async (t) => {
+  const target = await freshPostgres()
+  const config = { url: target.runtime, id: target.id, environment: 'test' }
+  for (const bad of [{ url: target.url }, { id: randomUUID() }, { environment: 'staging' }]) {
+    const invalid = postgresStore({ ...config, ...bad })
+    try {
+      await assert.rejects(
+        invalid.read(() => {}),
+        /Unexpected PostgreSQL/,
+      )
+    } finally {
+      await invalid.close()
+    }
+  }
+  const runtime = postgresStore(config)
+  t.after(async () => {
+    await runtime.close()
+    await target.close()
+  })
+  await assert.rejects(createContentKey(runtime, 'No'), { code: '42501' })
+  await assert.rejects(
+    runtime.write((sql) => sql.run('DELETE FROM docs')),
+    { code: '42501' },
+  )
+  await target.owner.write((sql) => sql.run('UPDATE guide.identity SET schema_version=2'))
+  await assert.rejects(
+    runtime.read(() => {}),
+    /Unexpected PostgreSQL/,
+  )
+})
