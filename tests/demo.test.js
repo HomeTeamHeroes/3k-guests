@@ -629,6 +629,8 @@ test('Today keeps the next meal above the bottom bar and both controls tappable 
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const screens = [
     [390, 844],
+    [390, 844, 47, 34], // Top and bottom safe areas in a full-screen viewport
+    [375, 812, 44, 34],
     [375, 667],
     [360, 640],
     [320, 640],
@@ -645,10 +647,13 @@ test('Today keeps the next meal above the bottom bar and both controls tappable 
         await page.goto(site + id + '/?lang=' + lang + '&ui=' + style)
         await page.locator('.meal-preview').waitFor()
         await page.evaluate(() => document.fonts.ready)
-        for (const [width, height] of screens) {
+        for (const [width, height, top = 0, bottom = 0] of screens) {
           await page.setViewportSize({ width, height })
-          const label = [id, time, style, lang, width, height].join(' ')
-          const result = await page.evaluate(() => {
+          const label = [id, time, style, lang, width, height, top, bottom].join(' ')
+          const result = await page.evaluate(({ top, bottom }) => {
+            const style = document.querySelector('.guide').style
+            style.setProperty('--top', top + 'px')
+            style.setProperty('--safe', bottom + 'px')
             const bar = document.querySelector('.tabs').getBoundingClientRect()
             const meal = document.querySelector('.meal-preview').getBoundingClientRect()
             const row = document.querySelector('.dining-actions')
@@ -659,7 +664,7 @@ test('Today keeps the next meal above the bottom bar and both controls tappable 
               return button.contains(document.elementFromPoint(x + width / 2, bottom - 1))
             })
             return { mealVisible: meal.bottom <= bar.top, hits }
-          })
+          }, { top, bottom })
           assert.deepEqual(result, { mealVisible: true, hits: [true, true] }, label)
         }
         await page.locator('.day-details summary').tap()

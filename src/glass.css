@@ -634,7 +634,7 @@
     column-gap: 6px;
   }
 }
-@media (max-width: 730px) and (max-height: 800px) {
+@container guest-home (max-height: 720px) {
   [data-style='glass'] .welcome-inner {
     min-height: 0;
     gap: 12px;
@@ -656,7 +656,7 @@
     padding-block: 6px;
   }
 }
-@media (max-width: 730px) and (max-height: 720px) {
+@container guest-home (max-height: 640px) {
   /* Leave room for the meal and its controls below the shared style banner. */
   [data-design] .welcome-inner {
     gap: 6px;

@@ -416,6 +416,7 @@
   align-items: center;
   gap: 5px 14px;
   margin-top: 6px;
+  scroll-margin-block-end: 12px;
   color: var(--blue);
   font-size: 15px;
 }
@@ -1426,7 +1427,7 @@ details[open] > summary .exception-label {
     margin-right: 5%;
   }
 }
-@media (max-height: 800px) and (max-width: 730px) {
+@container guest-home (max-height: 720px) {
   [data-glass] .welcome-inner {
     padding-top: calc(var(--head-height) + 2px);
     padding-bottom: 36px;

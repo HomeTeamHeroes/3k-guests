@@ -48,6 +48,17 @@
   overflow: auto;
   padding-bottom: 24px;
 }
+/* The scroll area already excludes the dock and bottom inset. Count the top
+   inset as padding so the home layout responds to the usable height too. */
+@media (max-width: 730px) {
+  .home-page[data-design='hybrid'] .guest-content {
+    container: guest-home / size;
+    padding-top: var(--top);
+  }
+  .home-page[data-design='hybrid'] .style-banner {
+    margin-top: calc(-1 * var(--top));
+  }
+}
 [data-design='hybrid'] .tabs {
   position: static;
   border: 0;
@@ -625,14 +636,14 @@
   }
 }
 /* Give a dining notice room above the next meal without moving the action row into the dock. */
-@media (max-height: 860px) and (max-width: 730px) {
+@container guest-home (max-height: 780px) {
   [data-page='home']:has(.meal-note) .welcome-inner {
     min-height: 0;
     gap: 12px;
     padding-block: calc(var(--head-height) + 2px) 32px;
   }
 }
-@media (max-height: 800px) and (max-width: 730px) {
+@container guest-home (max-height: 720px) {
   [data-design='hybrid'] .welcome-inner {
     gap: 14px;
     min-height: 0;
@@ -663,7 +674,7 @@
     display: none;
   }
 }
-@media (max-height: 720px) and (max-width: 730px) {
+@container guest-home (max-height: 640px) {
   [data-style='classic'][data-page='home'] .dining-head {
     margin-bottom: 6px;
   }
@@ -705,7 +716,7 @@
     margin-top: 5px;
   }
 }
-@media (max-width: 730px) and (max-height: 655px) {
+@container guest-home (max-height: 575px) {
   [data-design='hybrid'] .meal-caption > span {
     display: none;
   }
@@ -726,7 +737,7 @@
   }
 }
 /* Keep the time visible above the dock even at 320 × 568. */
-@media (max-width: 730px) and (max-height: 620px) {
+@container guest-home (max-height: 540px) {
   [data-design='hybrid'] .meal-preview > strong {
     font-variant-numeric: tabular-nums;
     font-size: 17px;
