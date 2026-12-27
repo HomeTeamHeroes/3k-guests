@@ -74,11 +74,13 @@ export function createGuideDocuments(store, demo = false) {
     }
   }
 
-  function staffEdit(id, action, { version, rev, draft }) {
+  function staffEdit(id, action, { version, rev, draft }, authorize) {
     if (!['save', 'publish', 'restore'].includes(action)) return { status: 404, error: 'missing' }
     // All writers take the same document lock before checking the version.
     return store.write(async (sql) => {
       const current = await sql.get('SELECT version FROM docs WHERE id=?' + sql.lock, id)
+      const denied = await authorize?.(sql)
+      if (denied) return denied
       if (version !== current.version) return { status: 409, error: 'conflict' }
       if (action === 'restore') {
         if (!Number.isSafeInteger(rev)) return { status: 404, error: 'missing' }
@@ -112,9 +114,12 @@ export function createGuideDocuments(store, demo = false) {
         const result = await snapshots(sql).inspect(id, await storedDraft(sql, 'pajulahti'))
         return result?.review
       }),
-    undo: (id, body) =>
+    undo: (id, body, authorize) =>
       store.write(async (sql) => {
-        const failure = await snapshots(sql).undo(id, body, await storedDraft(sql, 'pajulahti', true))
+        const current = await storedDraft(sql, 'pajulahti', true)
+        const denied = await authorize?.(sql)
+        if (denied) return denied
+        const failure = await snapshots(sql).undo(id, body, current)
         return failure || { state: await staffState(sql, 'pajulahti') }
       }),
   }

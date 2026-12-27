@@ -12,6 +12,7 @@ import { published, validate } from './model.js'
 import { createGuideDocuments, staffBodyLimit } from './guideDocuments.js'
 import { authenticateContentKey, installContentKeys } from './contentKeys.js'
 import { sqliteStore } from './guideStore.js'
+import { staffAccounts } from './postgres/staff.js'
 import { postgresStore } from './postgres/store.js'
 import { installDraftSnapshots } from './draftSnapshots.js'
 import { contentApi } from './contentApi.js'
@@ -42,6 +43,7 @@ if (
     dev ||
     demo ||
     initialize ||
+    reset ||
     !process.env.DATA_DIR ||
     (process.env.HOST && process.env.HOST !== '127.0.0.1') ||
     process.env.SURVEY_SMTP_HOST ||
@@ -67,7 +69,9 @@ if (!storage) {
   mkdirSync(up, { recursive: true })
 }
 const db = storage?.db ?? new DatabaseSync(demo ? ':memory:' : join(data, 'guide.sqlite'))
-db.exec(`PRAGMA journal_mode=WAL;
+db.exec('PRAGMA journal_mode=WAL')
+if (!pgMode)
+  db.exec(`
  CREATE TABLE IF NOT EXISTS auth (id INTEGER PRIMARY KEY, hash TEXT, salt TEXT, setup TEXT);
  CREATE TABLE IF NOT EXISTS sessions (key TEXT PRIMARY KEY, expires INTEGER);
  CREATE TABLE IF NOT EXISTS docs (id TEXT PRIMARY KEY,draft TEXT,live TEXT, version INTEGER DEFAULT 1);
@@ -143,7 +147,7 @@ function setPassword(password) {
   )
 }
 if (demo) setPassword(secret())
-else if (reset || (seedAllowed && !get('SELECT id FROM auth'))) {
+else if (!pgMode && (reset || (seedAllowed && !get('SELECT id FROM auth')))) {
   const token = secret()
   writeFileSync(tokenFile, token + '\n', { mode: 0o600 })
   transaction(() => {
@@ -151,7 +155,7 @@ else if (reset || (seedAllowed && !get('SELECT id FROM auth'))) {
     sql('DELETE FROM sessions')
   })
 }
-if (get('SELECT setup FROM auth').setup)
+if (!pgMode && get('SELECT setup FROM auth').setup)
   console.log('First login at /admin with the one-time setup code in ' + tokenFile)
 if (reset) {
   db.close()
@@ -177,9 +181,6 @@ const allowPhotos = (req) =>
     localOnly &&
     ['127.0.0.1', 'localhost', '[::1]'].includes(req.hostname) &&
     !req.headers['x-forwarded-host'])
-app.use('/images', (req, res, next) =>
-  /\.webp$/i.test(req.path) && !allowPhotos(req) && !logged(req) ? res.sendStatus(404) : next(),
-)
 app.disable('x-powered-by')
 app.use((req, res, next) => {
   res.set('X-Content-Type-Options', 'nosniff')
@@ -214,7 +215,9 @@ const cookies = {
 const staffCookie = cookies.prefix + 'guide'
 const staffPattern = new RegExp('(?:^|; *)' + staffCookie + '=([a-f0-9]{64})')
 const keyOf = (req) => digest(req.headers.cookie?.match(staffPattern)?.[1] || '')
-const logged = (req) => !!get('SELECT 1 FROM sessions WHERE key=? AND expires>?', keyOf(req), Date.now())
+const accounts = pgMode ? staffAccounts(guideStore, staffCookie, cookies.options, fail) : null
+const logged = (req) =>
+  pgMode ? !!req.staff : !!get('SELECT 1 FROM sessions WHERE key=? AND expires>?', keyOf(req), Date.now())
 if (!demo) {
   app.use(
     '/api/content/v1',
@@ -235,6 +238,10 @@ app.use(['/api', '/uploads'], (req, res, next) => {
     return fail(res, 403, 'forbidden')
   next()
 })
+if (accounts) app.use(['/uploads', '/images'], accounts.identify)
+app.use('/images', (req, res, next) =>
+  /\.webp$/i.test(req.path) && !allowPhotos(req) && !logged(req) ? res.sendStatus(404) : next(),
+)
 app.use('/api', (req, res, next) => {
   res.set('Cache-Control', 'no-store')
   if (req.method !== 'GET') {
@@ -246,6 +253,13 @@ app.use('/api', (req, res, next) => {
   }
   next()
 })
+app.use('/api', express.json({ limit: staffBodyLimit }))
+if (accounts) {
+  app.use('/api', accounts.identify)
+  app.use('/api/surveys', (req, res, next) =>
+    req.staff && !req.staff.surveys ? fail(res, 403, 'forbidden') : next(),
+  )
+}
 app.get('/api/guide', async (req, res) => {
   const preview = req.query.preview === '1'
   if (preview && !logged(req)) return fail(res, 401, 'login')
@@ -254,13 +268,14 @@ app.get('/api/guide', async (req, res) => {
 app.get('/api/session', (req, res) =>
   res.json({
     logged: logged(req),
-    setup: !!get('SELECT setup FROM auth').setup,
+    setup: !pgMode && !!get('SELECT setup FROM auth').setup,
+    ...(pgMode && { named: true, publish: !!req.staff?.publish, surveys: !!req.staff?.surveys }),
     ...((hosted || pgMode) && { campus: 'pajulahti' }),
   }),
 )
-app.use('/api', express.json({ limit: staffBodyLimit }))
 const attempts = new Map()
-app.post('/api/login', (req, res) => {
+app.post('/api/login', accounts?.login ?? localLogin)
+function localLogin(req, res) {
   const now = Date.now(),
     ip = req.socket.remoteAddress,
     tries = attempts.get(ip)?.filter((i) => i > now - 300000) || []
@@ -278,7 +293,7 @@ app.post('/api/login', (req, res) => {
     return fail(res, 401, 'incorrect')
   attempts.delete(ip)
   startSession(req, res)
-})
+}
 function startSession(req, res) {
   const now = Date.now()
   const session = secret(),
@@ -304,10 +319,14 @@ if (demo) {
   await installDemo({ app, db, queue, transaction, startSession })
 }
 app.use('/api', (req, res, next) => (logged(req) ? next() : fail(res, 401, 'login')))
-app.post('/api/logout', (req, res) => {
-  sql('DELETE FROM sessions WHERE key=?', keyOf(req))
-  res.clearCookie(staffCookie, cookies.options).json({ ok: true })
-})
+app.post(
+  '/api/logout',
+  accounts?.logout ??
+    ((req, res) => {
+      sql('DELETE FROM sessions WHERE key=?', keyOf(req))
+      res.clearCookie(staffCookie, cookies.options).json({ ok: true })
+    }),
+)
 app.post(
   '/api/upload',
   express.raw({ type: ['image/jpeg', 'image/webp', 'image/png', 'image/avif'], limit: '16mb' }),
@@ -342,14 +361,15 @@ if (documents.reviews) {
     res.json(review)
   })
   app.post(path + '/:snapshot/undo', async (req, res) => {
-    const result = await documents.reviews.undo(req.params.snapshot, req.body)
+    const result = await documents.reviews.undo(req.params.snapshot, req.body, accounts?.authorize(req))
     if (result.error) return fail(res, result.status, result.error)
     res.json(result.state)
   })
 }
 app.post('/api/docs/:id/:action', async (req, res) => {
   const { id, action } = req.params
-  const result = await documents.staffEdit(id, action, req.body || {})
+  if (pgMode && action === 'publish' && !req.staff.publish) return fail(res, 403, 'forbidden')
+  const result = await documents.staffEdit(id, action, req.body || {}, accounts?.authorize(req))
   if (result.error) return fail(res, result.status, result.error)
   res.json(result.state)
 })

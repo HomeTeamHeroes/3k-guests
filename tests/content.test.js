@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -25,7 +25,7 @@ process.env.PORT = '0'
 process.env.SECURE_COOKIE = '0'
 delete process.env.PHOTO_REUSE_CONFIRMED
 delete process.env.SURVEY_SMTP_HOST
-const { server, db, owner, pg, close } = await guideFixture()
+const { server, db, owner, pg, close, credentials } = await guideFixture()
 const one = (text, ...args) => owner.read((sql) => sql.get(text, ...args))
 const all = (text, ...args) => owner.read((sql) => sql.all(text, ...args))
 const run = (text, ...args) => owner.write((sql) => sql.run(text, ...args))
@@ -63,8 +63,7 @@ async function json(response, status = 200) {
 }
 
 before(async () => {
-  const code = readFileSync(join(dir, 'admin-setup.txt'), 'utf8').trim()
-  const login = await post('/api/login', { code, password: randomUUID() })
+  const login = await post('/api/login', { ...credentials, password: randomUUID() })
   assert.equal(login.status, 200)
   staff.cookie = login.headers.get('set-cookie').split(';')[0]
 })

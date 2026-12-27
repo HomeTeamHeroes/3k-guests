@@ -107,9 +107,27 @@ test('Runtime fails closed for an owner connection, wrong identity, environment 
     runtime.write((sql) => sql.run('DELETE FROM docs')),
     { code: '42501' },
   )
-  await target.owner.write((sql) => sql.run('UPDATE guide.identity SET schema_version=2'))
+  await target.owner.write((sql) => sql.run('UPDATE guide.identity SET schema_version=99'))
   await assert.rejects(
     runtime.read(() => {}),
     /Unexpected PostgreSQL/,
   )
+})
+
+test('Offline upgrade checks the original identity and keeps guide versions intact', async (t) => {
+  const { migrateGuide } = await import('../postgres/migrate.js')
+  const target = await freshPostgres()
+  t.after(() => target.close())
+  const params = { url: target.url, role: target.name, environment: 'test', upgrade: target.id }
+  const before = await target.owner.read((sql) => sql.all('SELECT * FROM docs ORDER BY id'))
+  // Recreate version 1 inside this disposable test database only.
+  await target.owner.write(async (sql) => {
+    await sql.run('DROP TABLE guide.sessions,guide.auth,guide.login_limits')
+    await sql.run('UPDATE guide.identity SET schema_version=1')
+  })
+  await assert.rejects(migrateGuide({ ...params, upgrade: randomUUID() }), /Unexpected identity/)
+  assert.equal(await migrateGuide(params), target.id)
+  assert.deepEqual(await target.owner.read((sql) => sql.all('SELECT * FROM docs ORDER BY id')), before)
+  assert.deepEqual(await target.owner.read((sql) => sql.all('SELECT * FROM auth')), [])
+  await assert.rejects(migrateGuide(params), /Unexpected identity/)
 })

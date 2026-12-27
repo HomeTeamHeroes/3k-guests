@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
@@ -17,7 +17,7 @@ test('Staff can review a private assistant edit, preview, cancel and undo it on 
   process.env.PORT = '0'
   process.env.SECURE_COOKIE = '0'
   delete process.env.SURVEY_SMTP_HOST
-  const { server, owner, close, pg } = await guideFixture()
+  const { server, owner, close, pg, credentials } = await guideFixture()
   if (!server.listening) await once(server, 'listening')
   const baseURL = 'http://127.0.0.1:' + server.address().port
   let browser
@@ -65,11 +65,12 @@ test('Staff can review a private assistant edit, preview, cancel and undo it on 
   const live = await guide()
   await page.goto('/admin')
   await button('EN · English').click()
+  if (pg) await page.getByLabel('Username', { exact: true }).fill(credentials.username)
   await page
-    .getByLabel('Setup code', { exact: true })
-    .fill(readFileSync(join(dir, 'admin-setup.txt'), 'utf8').trim())
+    .getByLabel(pg ? 'Setup code for first sign-in' : 'Setup code', { exact: true })
+    .fill(credentials.code)
   await page.getByLabel('Password', { exact: true }).fill(randomUUID())
-  await button('Create account').click()
+  await button(pg ? 'Sign in' : 'Create account').click()
   await button('Assistant edits').click()
   await text('No assistant edits yet for this guide.').waitFor()
   const original = await staffState()

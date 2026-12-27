@@ -25,7 +25,7 @@ Lower numbers come first. Features with the same number share a priority. Diffic
 
 ## 1. Ready for customers
 
-The [private guide rehearsal](postgres/README.md) runs the staff editor, Content API and MCP tests on SQLite and disposable PostgreSQL. Next, move staff authentication and permissions to PostgreSQL and verify the full workflow on protected staging. Staff retain control of publishing. Customer records, survey answers and email delivery stay outside the assistant’s permissions.
+The [private guide rehearsal](postgres/README.md) runs the staff editor, Content API and MCP tests on SQLite and disposable PostgreSQL. Named staff accounts and sessions now use PostgreSQL in the rehearsal. Next, migrate stay, activity, survey, coupon and Klubi records and verify the full workflow on protected staging. Staff retain control of publishing. Customer records, survey answers and email delivery stay outside the assistant’s permissions.
 
 | Priority | Feature | What changes and why it matters | Difficulty |
 | --- | --- | --- | --- |

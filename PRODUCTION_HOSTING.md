@@ -2,7 +2,7 @@
 
 Launch the standalone guest guide at **`opas.kolmekampusta.fi`** using **Vercel Pro and Neon Launch**. Start with Pajulahti. Keep the existing Drupal website at `www.kolmekampusta.fi`. An ordinary link from Drupal is enough for launch. [Sharing selected public content with Drupal](#drupal-integration-in-milestone-2) follows in the second [roadmap milestone](FUTURE_PLANS.md#2-reduce-operational-workload).
 
-**Status.** The [private guide rehearsal](postgres/README.md) supports SQLite and disposable PostgreSQL. Staff authentication and the remaining application tables still use SQLite. Protected staging, production migration, deployment and DNS changes are pending.
+**Status.** The [private guide rehearsal](postgres/README.md) supports SQLite and disposable PostgreSQL. In the PostgreSQL rehearsal, named staff accounts and sessions use the same database as the guide. Guest programmes, stays, activities, surveys, coupons and Klubi still use SQLite. Protected staging, production migration, deployment and DNS changes are pending.
 
 ## Monthly cost
 

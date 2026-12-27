@@ -48,7 +48,15 @@ async function copyGuide(sql, source) {
   }
 }
 
-export async function migrateGuide({ url, environment, role, source }) {
+async function installStaff(client, role) {
+  const login = pg.escapeIdentifier(role)
+  await client.query(readFileSync(new URL('./staff.sql', import.meta.url), 'utf8'))
+  await client.query(`GRANT SELECT, UPDATE(hash,salt,setup,setup_expires) ON guide.auth TO ${login};
+    GRANT SELECT,INSERT,DELETE ON guide.sessions TO ${login};
+    GRANT SELECT,INSERT,UPDATE,DELETE ON guide.login_limits TO ${login}`)
+}
+
+export async function migrateGuide({ url, environment, role, source, upgrade }) {
   if (!['staging', 'test'].includes(environment) || !/^[a-z][a-z0-9_]{0,62}$/.test(role ?? ''))
     throw new Error('Expected private environment and restricted runtime login')
   const client = new pg.Client(postgresConfig(url))
@@ -64,6 +72,18 @@ export async function migrateGuide({ url, environment, role, source }) {
       ))
     )
       throw new Error('Use a separate restricted runtime login')
+    if (upgrade) {
+      const current = await sql.get(
+        'SELECT 1 FROM guide.identity WHERE environment=? AND id=? AND runtime_role=? AND schema_version=1 FOR UPDATE',
+        environment,
+        upgrade,
+        role,
+      )
+      if (!current) throw new Error('Unexpected identity or schema')
+      await installStaff(client, role)
+      await client.query('COMMIT')
+      return upgrade
+    }
     await client.query(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'))
     const id = randomUUID()
     await sql.run(
@@ -101,6 +121,7 @@ export async function migrateGuide({ url, environment, role, source }) {
       GRANT INSERT(doc,created,content) ON guide.history TO ${login};
       GRANT INSERT(doc,version,created,"keyId",author,original,changes,"changeCount"),
         UPDATE(status,"closedAt","closedVersion") ON guide.draft_snapshots TO ${login}`)
+    await installStaff(client, role)
     await client.query('COMMIT')
     return id
   } catch (error) {
@@ -116,8 +137,11 @@ if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
   try {
     const { GUIDE_MIGRATION_URL: url, GUIDE_RUNTIME_ROLE: role } = process.env
     if (!url || process.argv.length !== 3) throw new Error('Expected --sample or a frozen SQLite file')
-    if (process.argv[2] !== '--sample') source = new DatabaseSync(process.argv[2], { readOnly: true })
-    const id = await migrateGuide({ url, environment: 'staging', role, source })
+    const upgrade = process.argv[2] === '--upgrade' && process.env.GUIDE_PG_ID
+    if (process.argv[2] === '--upgrade' && !upgrade) throw new Error('Missing database identity')
+    if (!upgrade && process.argv[2] !== '--sample')
+      source = new DatabaseSync(process.argv[2], { readOnly: true })
+    const id = await migrateGuide({ url, environment: 'staging', role, source, upgrade })
     console.log('Set GUIDE_PG_ID=' + id)
   } catch {
     console.error('Guide migration failed. Check source, empty target, environment and runtime role.')
