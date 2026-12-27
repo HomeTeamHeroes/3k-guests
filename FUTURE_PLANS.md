@@ -1,23 +1,116 @@
-# Guest guide plans
+# 3K Guest App roadmap
 
-## Current focus
+The proposed rollout starts with a pilot at **Pajulahti**, followed by **Kisakallio**. Guests at both campuses should be able to open the guide from a link or QR code without installing an app, creating an account or accepting notifications.
 
-Prioritise the guest experience outside the map. Keep both campuses’ event cards up to date manually and link guests to the full event page, where they can find details, registration and any programme downloads.
+| Milestone | Priorities | Outcome |
+| --- | --- | --- |
+| [1. Ready for customers](#1-ready-for-customers) | 1–5 | Staff can run the guide and collect feedback from real guests. |
+| [2. Reduce operational workload](#2-reduce-operational-workload) | 6–11 | Guests get timely updates and staff spend less time copying information between systems. |
+| [3. Increase customer loyalty and revenue](#3-increase-customer-loyalty-and-revenue) | 12–13 | Members receive relevant benefits and cashiers can verify each redemption. |
 
-## Home Screen installation and notifications
+Lower numbers come first. Features with the same number share a priority. Difficulty estimates cover development and testing in the current app. The [features already built](#already-built) are listed separately.
 
-These are planned features for both campuses. The guide will remain usable without installation, an account or notification permission.
+| Difficulty | What it involves |
+| --- | --- |
+| Easy | A small change using existing functionality. |
+| Moderate | A new workflow or integration with focused testing. |
+| Challenging | Significant changes across the app, infrastructure or external services. |
+| Complex | Multiple systems must agree on identity, permissions or transactions. |
 
-1. **Home Screen installation (C1).** Add a web app manifest, branded icons and a standalone launch experience. Open the selected campus in the guest’s preferred language. Offer a dismissible invitation after the guest has explored the guide and keep an installation option in Services. Show the browser install prompt when supported on Android and illustrated Share → Add to Home Screen instructions on iPhone. Hide the invitation when running as an installed app. Test on the review deployment and agree on the permanent HTTPS address before promoting installation to guests.
-2. **Updates and offline essentials (C2).** Check for new content when the guide opens or returns to the foreground. Apply app updates without interrupting an active task. Offer a refresh when needed. Cache essentials such as directions and reception details. Show the last successful refresh and clearly mark offline data. Keep time-sensitive schedules, availability and personal tickets out of stale caches. Test updates from an older installed version on iPhone and Android.
-3. **Campus notifications (D2).** After production hosting and staff publishing are in place, add a service worker, Web Push subscriptions and a server-side sender. Let staff preview and approve a notice for a specific campus, language and topic, with an expiry and a link to the affected service. Keep important notices in the guide as well, since delivery can be delayed or blocked.
-4. **Guest choices.** Ask for permission only after a guest explicitly chooses alerts. Explain the Home Screen requirement for iPhone (iOS 16.4 or newer). Allow supported Android browsers to subscribe without installation. Offer stay alerts for schedule changes and closures with a guest-selected end date. Keep meal reminders, activities, Klubi benefits and marketing separately opt-in. Provide easy unsubscribe, expire stay subscriptions and remove invalid subscriptions. Defer personal alerts until live Klubi accounts are available.
+**Interactive maps are deferred to the separate map project.** Keep the existing maps available. Artwork, pins, clustering, filters and location details are outside these milestones.
 
-Before launch, test FI, EN and SV on real phones with the guide open, backgrounded and closed. Check locked screens, denied and revoked permissions, lost connections, expiry, campus isolation and the destination opened by each notification.
+## 1. Ready for customers
 
-## Later phases
+**Start with a draft-only content workflow.** Let staff ask Codex or Claude to prepare changes, inspect them in the existing preview and decide what to publish. Keep customer records, survey answers, email delivery and publishing outside the assistant’s permissions.
 
-- **Dining hours from the menu app.** Connect Pajulahti and Kisakallio to our menu app for regular hours and dated exceptions. Use the same campus schedule for Today, weekly dining hours and search in Finnish, English and Swedish. Agree on a fallback for missing or stale data before switching over. Keep the existing schedules in place until then.
-- **Personal one-use tickets in Oma Klubi.** A member presents their ticket at the cashier. After the cashier confirms redemption, the ticket is visibly “ripped” and marked as used. Record redemption once on the server so the same ticket cannot be reused on another device or after a refresh.
-- **Event updates.** Automate updates from the official event listings for Pajulahti and Kisakallio. Match each event to its campus and detail page. Keep dates, images and Finnish and English descriptions current. Plan how to handle rescheduled or cancelled events, missing translations and staff edits before enabling publication.
-- **Maps.** Defer changes to map artwork, pins, clusters, filters and location sheets. Keep the existing maps available while the rest of the guide develops.
+| Priority | Feature | What changes and why it matters | Difficulty |
+| --- | --- | --- | --- |
+| 1 | Content API | Let authorised tools read guide content and save version-checked drafts. Staff can update many entries without overwriting a colleague’s edits. | Moderate |
+| 1 | Model Context Protocol (MCP) | Connect Codex and Claude to the API. Staff can describe changes in plain language and review the result in one place. | Challenging |
+| 2 | Production hosting | Run the Node app continuously with persistent storage for SQLite and uploads. Both campuses need reliable access to saved content and scheduled jobs. Railway Pro is the proposed host. | Moderate |
+| 2 | Branded domain | Choose a permanent HTTPS address before printing guest QR codes or promoting installation. Guests can recognise and reuse the link. | Easy |
+| 2 | Automated backups | Back up the database and uploaded images together and test recovery. Staff can recover from data loss or a failed update. | Moderate |
+| 3 | Security and data protection | Review staff access, guest isolation, retention and deletion before importing real guest lists. Protect personal details, survey links and exports. | Challenging |
+| 4 | Brevo delivery | Connect the existing survey queue to Brevo and verify delivery, failures and retries. Staff can follow up after checkout without sending each invitation manually. | Moderate |
+| 5 | AI-assisted translations | Prepare English and Swedish drafts from Finnish copy. Add an editable Swedish workflow so staff can check all three versions before publishing. | Moderate |
+| 5 | Content verification | Confirm photos and usage rights, contacts, directions, schedules and translations. Guests need accurate instructions from their first visit. | Moderate |
+| 5 | Staff training and pilot | Practise publishing, restoring content and reviewing survey results with reception and marketing. Staff can resolve routine issues independently. | Easy |
+
+**Pilot check.** Use fictional guests to rehearse a stay from arrival to survey receipt. Check the guide in Finnish, English and Swedish on real phones, verify that private information stays with the intended guest and restore a backup. Review Pajulahti feedback before expanding to Kisakallio.
+
+## 2. Reduce operational workload
+
+Keep event cards current manually until imports are reliable. Link each card to the official event page for details, registration and programme downloads.
+
+### Installation, updates and content automation
+
+| Priority | Feature | What changes and why it matters | Difficulty |
+| --- | --- | --- | --- |
+| 6 | Installable web app (PWA, C1) | Add a web app manifest so guests can install the guide on their iPhone or Android Home Screen and reopen it throughout their stay. | Moderate |
+| 6 | Branded app icon | Give the guide a recognisable icon so guests can find it quickly. | Easy |
+| 6 | Standalone view | Open the installed guide in its own window to leave more room for content. | Easy |
+| 6 | Campus and language preferences | Reuse saved choices on launch so returning guests go directly to the right guide. | Easy |
+| 6 | Installation invitation | Offer a dismissible prompt after guests explore the guide. Keep instructions in Services and hide the prompt once installed. | Easy |
+| 6 | Automatic updates (C2) | Check for updates on opening and returning to the guide. Offer a refresh when needed without interrupting an active task. | Moderate |
+| 7 | Menu app integration | Feed each campus’s dining hours and dated exceptions into Today, weekly schedules and search in all three languages. Staff update hours in one place. | Moderate |
+| 8 | PDF programme imports | Extract dates, activities and descriptions into a draft. Organisers can check a programme instead of retyping it. | Challenging |
+| 8 | AI-assisted content creation | Use the content API and MCP to draft events, activity choices and coupons together. Reuse details across related tasks. | Moderate |
+| 9 | Automatic event imports | Match official listings to the right campus and event page. Keep dates, images and descriptions current without duplicating staff work. | Challenging |
+| 9 | Outdated content detection | Flag expired events, broken links, stale schedules and missing translations so staff know what to fix first. | Moderate |
+
+**Before switching data sources.** The menu integration estimate assumes a usable feed for both campuses. Keep existing hours in place until staff agree on a fallback for missing or stale data. Test how event imports handle cancellations, rescheduling, missing translations and manual edits before enabling automatic publication.
+
+### Guest alerts and offline access
+
+| Priority | Feature | What changes and why it matters | Difficulty |
+| --- | --- | --- | --- |
+| 10 | Campus announcements (D2) | Add a service worker, Web Push subscriptions and a server-side sender. Staff can reach guests at the affected campus even when the guide is closed. | Challenging |
+| 10 | Schedule changes and closures | Link a timely alert to the affected service so guests avoid wasted trips and reception gets fewer repeat questions. | Moderate |
+| 10 | Meal reminders | Let guests opt into reminders for meal times so they can plan around their programme. | Moderate |
+| 10 | Activity reminders | Remind participants about activities in their personal plan and account for changes. This helps prevent missed sessions. | Challenging |
+| 10 | Klubi offers | Let guests opt into general Klubi benefits separately from stay alerts and marketing. Guests can choose which offers interest them. | Challenging |
+| 10 | Notification preferences | Ask for permission only after a guest chooses alerts. Offer separate topic choices and easy unsubscribe so guests stay in control. | Moderate |
+| 10 | Automatic expiry | Stop stay alerts on the guest’s chosen end date and remove invalid subscriptions. Former guests avoid irrelevant notices. | Moderate |
+| 10 | Staff notification composer | Let staff target a campus, language and topic, then preview, approve, schedule and expire a message. This reduces misdirected alerts. | Challenging |
+| 11 | Offline essentials (C2) | Cache directions and reception details, mark offline data and show the last refresh. Guests can still get help if connectivity drops. | Challenging |
+
+**Phone checks.** Test installation on the review deployment and updates from an older installed version on real iPhones and Android phones. Illustrate Share → Add to Home Screen on iPhone and offer the browser prompt on supported Android devices. Explain the Home Screen requirement for iPhone alerts (iOS 16.4 or newer) and allow supported Android browsers to subscribe without installation.
+
+Test all three languages with the guide open, in the background and closed. Check locked screens, denied or revoked permissions, lost connections, expiry, campus targeting and where each notification opens. Keep important notices in the guide in case delivery fails. Exclude time-sensitive schedules, availability and personal tickets from offline caches.
+
+## 3. Increase customer loyalty and revenue
+
+Build on the current Klubi roster and targeted coupons. An offer displayed on a guest’s phone does not yet prove that a cashier has redeemed it.
+
+| Priority | Feature | What changes and why it matters | Difficulty |
+| --- | --- | --- | --- |
+| 12 | Live Klubi accounts | Connect Oma Klubi to the existing membership system so members can access their actual benefits and staff avoid duplicate records. | Complex |
+| 12 | Personalised member alerts | Once accounts are connected, use membership details, private tags and opt-in preferences to send relevant offers. | Challenging |
+| 13 | Personal digital tickets | Issue individual swimming, gym or meal tickets in Oma Klubi. Members can present them without a paper voucher. | Challenging |
+| 13 | Cashier redemption | Give cashiers a way to confirm a ticket or coupon at the point of use. Staff and members can see the outcome immediately. | Challenging |
+| 13 | Duplicate redemption prevention | Record each use once on the server, even if two devices submit at the same time. This protects the value of each benefit. | Complex |
+| 13 | Ticket tearing animation | Visually tear the ticket and mark it used after the server confirms redemption. Both people can recognise a completed transaction. | Easy |
+
+**Redemption check.** Try the same ticket at two tills, refresh the screen and open it on another device. Only one redemption should succeed. If the connection drops, verify the recorded result before showing the ticket as used.
+
+## Already built
+
+These features are implemented in the app. The [interactive demo](https://3k-demo.vercel.app/) uses fictional data stored in each tester’s browser. The [public guide](https://hometeamheroes.github.io/3k-guests/) is read-only. See the [staff workflow](README.md#staff-workflow) for the full app.
+
+| Feature | Benefit | Difficulty |
+| --- | --- | --- |
+| Multilingual guest guide | Guests can browse in Finnish, English or Swedish. | Moderate |
+| Two-campus support | Staff can maintain Pajulahti and Kisakallio in one application. | Challenging |
+| Glass and Classic styles | Guests can choose and keep their preferred presentation. | Moderate |
+| Admin panel and publishing | Staff can update campus content independently. | Challenging |
+| Drafts, previews and revision history | Staff can check changes privately and recover previous publications. | Challenging |
+| Opening hours and exceptions | Guests can check regular hours and date-specific changes. | Challenging |
+| Personalised event information | Signed-in participants see the programme relevant to their stay. | Challenging |
+| Optional activity selector | Participants can build a personal plan and spot overlaps. | Challenging |
+| Calendar export | Guests can add selected activities to their own calendar. | Moderate |
+| Customer imports | Staff can import a stay list instead of entering guests individually. | Moderate |
+| Klubi roster and private tags | Staff can group members and participants without exposing labels to guests. | Moderate |
+| Scheduled survey queue | Staff can prepare invitations by date or checkout and test them in the local outbox. | Challenging |
+| Survey analytics | Staff can compare response rates, satisfaction and feedback across events. | Challenging |
+| Scheduled and targeted coupons | Staff can time offers and choose public, member or participant audiences. | Challenging |
+| Interactive testing environment | Colleagues can try guest and admin workflows without contacting customers. | Moderate |
