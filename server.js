@@ -8,19 +8,40 @@ import { fileURLToPath } from 'node:url'
 import { createServer } from 'node:http'
 import sharp from 'sharp'
 import { seed } from './seed.js'
-import { upgradeGuestbook } from './guestbook.js'
-import { published, validate, ready, validEventLinks } from './model.js'
-import { addSwedish } from './scripts/localize.js'
+import { published, validate } from './model.js'
+import { createGuideDocuments, staffBodyLimit } from './guideDocuments.js'
+import { authenticateContentKey, installContentKeys } from './contentKeys.js'
+import { contentApi } from './contentApi.js'
 import { installSurveys } from './surveys.js'
+import { assertLocalStorage, claimServer, hostedEnvironment, openHostedStorage } from './storage.js'
+import { installLifecycle } from './lifecycle.js'
 
 const root = dirname(fileURLToPath(import.meta.url))
+const hosted = hostedEnvironment(process.env)
 const demo = process.argv.includes('--survey-demo')
+const dev = !demo && process.argv.includes('--dev')
+const reset = !demo && process.argv.includes('--admin')
+const initialize = process.argv.includes('--init-storage')
+if (hosted && (demo || dev)) throw new Error('Demos and development mode are disabled when hosted')
+if (initialize && (!hosted || reset)) throw new Error('Initialize with GUIDE_ENV and no other modes')
+if (!demo && !['0', '1'].includes(process.env.SURVEY_QUEUE_PAUSED ?? '0'))
+  throw new Error('SURVEY_QUEUE_PAUSED must be 0 or 1')
+const paused = initialize || (!demo && process.env.SURVEY_QUEUE_PAUSED === '1')
+if (hosted) {
+  if (!initialize && !reset && !existsSync(join(root, 'dist/index.html')))
+    throw new Error('Run npm run build before starting the hosted app')
+}
 const data = demo
   ? mkdtempSync(join(tmpdir(), '3k-survey-demo-'))
   : resolve(process.env.DATA_DIR || join(root, 'data'))
 const up = join(data, 'uploads')
-mkdirSync(up, { recursive: true })
-const db = new DatabaseSync(demo ? ':memory:' : join(data, 'guide.sqlite'))
+const storage = hosted && openHostedStorage(process.env, initialize)
+const lease = hosted && !initialize ? claimServer(data) : null
+if (!storage) {
+  assertLocalStorage(data)
+  mkdirSync(up, { recursive: true })
+}
+const db = storage?.db ?? new DatabaseSync(demo ? ':memory:' : join(data, 'guide.sqlite'))
 db.exec(`PRAGMA journal_mode=WAL;
  CREATE TABLE IF NOT EXISTS auth (id INTEGER PRIMARY KEY, hash TEXT, salt TEXT, setup TEXT);
  CREATE TABLE IF NOT EXISTS sessions (key TEXT PRIMARY KEY, expires INTEGER);
@@ -39,8 +60,10 @@ function transaction(fn) {
     throw e
   }
 }
-const scopes = ['shared', 'pajulahti', 'kisakallio']
-for (const id of scopes)
+const documents = createGuideDocuments(db, transaction, demo)
+const scopes = hosted ? ['shared', 'pajulahti'] : ['shared', 'pajulahti', 'kisakallio']
+const seedAllowed = !hosted || initialize
+for (const id of seedAllowed ? scopes : [])
   if (!get('SELECT id FROM docs WHERE id=?', id)) {
     const doc = validate(id, seed(id))
     const raw = JSON.stringify(doc)
@@ -50,30 +73,30 @@ for (const id of scopes)
     })
   }
 // Upgrade untouched guides once. An existing edit must never be replaced by sample content.
-transaction(() => {
-  for (const id of scopes) {
-    const row = get('SELECT version,draft FROM docs WHERE id=?', id)
-    const old = JSON.parse(row.draft)
-    const upgraded =
-      id === 'shared'
-        ? old.ui.previousCard
-        : old.pages.find((p) => p.id === 'home')?.sections.some((s) => s.layout === 'stay')
-    if (upgraded || row.version !== 1) continue
-    const next = validate(id, seed(id)),
-      raw = JSON.stringify(next)
-    sql(
-      'UPDATE docs SET draft=?,live=?,version=version+1 WHERE id=?',
-      raw,
-      JSON.stringify(published(next)),
-      id,
-    )
-    sql('INSERT INTO history(doc,created,content) VALUES (?,?,?)', id, new Date().toISOString(), raw)
-  }
-})
+if (!hosted)
+  transaction(() => {
+    for (const id of scopes) {
+      const row = get('SELECT version,draft FROM docs WHERE id=?', id)
+      const old = JSON.parse(row.draft)
+      const upgraded =
+        id === 'shared'
+          ? old.ui.previousCard
+          : old.pages.find((p) => p.id === 'home')?.sections.some((s) => s.layout === 'stay')
+      if (upgraded || row.version !== 1) continue
+      const next = validate(id, seed(id)),
+        raw = JSON.stringify(next)
+      sql(
+        'UPDATE docs SET draft=?,live=?,version=version+1 WHERE id=?',
+        raw,
+        JSON.stringify(published(next)),
+        id,
+      )
+      sql('INSERT INTO history(doc,created,content) VALUES (?,?,?)', id, new Date().toISOString(), raw)
+    }
+  })
 const secret = () => randomBytes(32).toString('hex')
 const digest = (s) => createHash('sha256').update(s).digest('hex')
 const tokenFile = join(data, 'admin-setup.txt')
-const reset = !demo && process.argv.includes('--admin')
 function setPassword(password) {
   const salt = secret()
   sql(
@@ -83,7 +106,7 @@ function setPassword(password) {
   )
 }
 if (demo) setPassword(secret())
-else if (reset || !get('SELECT id FROM auth')) {
+else if (reset || (seedAllowed && !get('SELECT id FROM auth'))) {
   const token = secret()
   writeFileSync(tokenFile, token + '\n', { mode: 0o600 })
   transaction(() => {
@@ -93,11 +116,14 @@ else if (reset || !get('SELECT id FROM auth')) {
 }
 if (get('SELECT setup FROM auth').setup)
   console.log('First login at /admin with the one-time setup code in ' + tokenFile)
-if (reset) process.exit(0)
+if (reset) {
+  db.close()
+  lease?.close()
+  process.exit(0)
+}
 
 const app = express(),
   server = createServer(app)
-const dev = !demo && process.argv.includes('--dev')
 const host = demo ? '127.0.0.1' : process.env.HOST || '127.0.0.1'
 if (demo) {
   app.use((req, res, next) => {
@@ -110,7 +136,8 @@ if (demo) {
 const localOnly = ['127.0.0.1', 'localhost', '::1'].includes(host)
 const allowPhotos = (req) =>
   process.env.PHOTO_REUSE_CONFIRMED === '1' ||
-  (localOnly &&
+  (!hosted &&
+    localOnly &&
     ['127.0.0.1', 'localhost', '[::1]'].includes(req.hostname) &&
     !req.headers['x-forwarded-host'])
 app.use('/images', (req, res, next) =>
@@ -129,11 +156,41 @@ app.use((req, res, next) => {
   next()
 })
 const fail = (res, status, error) => res.status(status).json({ error })
+const lifecycle = installLifecycle({ app, server, db, storage, lease, stopQueue: () => queue.stop() })
 // Cookies on loopback share a host even when servers listen on different ports.
-const staffCookie = demo ? 'demo_guide' : 'guide'
+const cookies = {
+  prefix: demo ? 'demo_' : hosted ? hosted + '_' : '',
+  options: {
+    httpOnly: true,
+    sameSite: 'strict',
+    secure: !!hosted || (!demo && process.env.SECURE_COOKIE === '1'),
+  },
+}
+const staffCookie = cookies.prefix + 'guide'
 const staffPattern = new RegExp('(?:^|; *)' + staffCookie + '=([a-f0-9]{64})')
 const keyOf = (req) => digest(req.headers.cookie?.match(staffPattern)?.[1] || '')
 const logged = (req) => !!get('SELECT 1 FROM sessions WHERE key=? AND expires>?', keyOf(req), Date.now())
+if (!demo) {
+  installContentKeys(db)
+  app.use(
+    '/api/content/v1',
+    contentApi({
+      authenticate: (header) => authenticateContentKey(db, header),
+      readLive: documents.readLive,
+      readDraft: documents.readDraft,
+      editDraft: documents.editDraft,
+      allowPhotos,
+      fail,
+    }),
+  )
+}
+app.use('/api/content', (req, res) => fail(res, 404, 'missing'))
+// A misdirected integration request must never inherit an accompanying browser session.
+app.use(['/api', '/uploads'], (req, res, next) => {
+  if (req.headersDistinct.authorization?.some((h) => /^Bearer +3k_content_/i.test(h)))
+    return fail(res, 403, 'forbidden')
+  next()
+})
 app.use('/api', (req, res, next) => {
   res.set('Cache-Control', 'no-store')
   if (req.method !== 'GET') {
@@ -147,23 +204,17 @@ app.use('/api', (req, res, next) => {
 })
 app.get('/api/guide', (req, res) => {
   const preview = req.query.preview === '1'
-  const showStarterPhotos = allowPhotos(req)
   if (preview && !logged(req)) return fail(res, 401, 'login')
-  const rows = db.prepare('SELECT id,' + (preview ? 'draft' : 'live') + ' as doc FROM docs').all()
-  const result = {}
-  for (const { id, doc } of rows) {
-    const record = upgradeGuestbook(JSON.parse(doc))
-    if (!showStarterPhotos && record.media)
-      record.media = record.media.filter((m) => !m.src.startsWith('/images/'))
-    result[id] = preview || !showStarterPhotos ? published(record) : record
-  }
-  addSwedish(result)
-  res.json(result)
+  res.json(documents.readGuide(preview, allowPhotos(req)))
 })
 app.get('/api/session', (req, res) =>
-  res.json({ logged: logged(req), setup: !!get('SELECT setup FROM auth').setup }),
+  res.json({
+    logged: logged(req),
+    setup: !!get('SELECT setup FROM auth').setup,
+    ...(hosted && { campus: 'pajulahti' }),
+  }),
 )
-app.use('/api', express.json({ limit: '3mb' }))
+app.use('/api', express.json({ limit: staffBodyLimit }))
 const attempts = new Map()
 app.post('/api/login', (req, res) => {
   const now = Date.now(),
@@ -190,16 +241,20 @@ function startSession(req, res) {
     duration = 8 * 3600 * 1000
   sql('DELETE FROM sessions WHERE expires<? OR key=?', now, keyOf(req))
   sql('INSERT INTO sessions VALUES (?,?)', digest(session), now + duration)
-  res
-    .cookie(staffCookie, session, {
-      httpOnly: true,
-      sameSite: 'strict',
-      secure: !demo && process.env.SECURE_COOKIE === '1',
-      maxAge: duration,
-    })
-    .json({ ok: true })
+  res.cookie(staffCookie, session, { ...cookies.options, maxAge: duration }).json({ ok: true })
 }
-const queue = installSurveys({ app, db, server, logged, fail, transaction, demo })
+const queue = installSurveys({
+  app,
+  db,
+  server,
+  logged,
+  fail,
+  transaction,
+  demo,
+  cookies,
+  paused,
+  campus: hosted ? 'pajulahti' : null,
+})
 if (demo) {
   const { installDemo } = await import('./scripts/survey-demo.js')
   await installDemo({ app, db, queue, transaction, startSession })
@@ -207,7 +262,7 @@ if (demo) {
 app.use('/api', (req, res, next) => (logged(req) ? next() : fail(res, 401, 'login')))
 app.post('/api/logout', (req, res) => {
   sql('DELETE FROM sessions WHERE key=?', keyOf(req))
-  res.clearCookie(staffCookie).json({ ok: true })
+  res.clearCookie(staffCookie, cookies.options).json({ ok: true })
 })
 app.post(
   '/api/upload',
@@ -233,36 +288,26 @@ app.post(
 app.use('/api/docs/:id', (req, res, next) =>
   scopes.includes(req.params.id) ? next() : fail(res, 404, 'missing'),
 )
-function state(id) {
-  const row = get('SELECT draft,version FROM docs WHERE id=?', id)
-  return {
-    draft: upgradeGuestbook(JSON.parse(row.draft)),
-    version: row.version,
-    history: db.prepare('SELECT rev,created FROM history WHERE doc=? ORDER BY rev DESC').all(id),
-  }
-}
-app.get('/api/docs/:id', (req, res) => res.json(state(req.params.id)))
-app.post('/api/docs/:id/:action', (req, res) => {
-  const { id, action } = req.params,
-    { version, rev, draft } = req.body || {}
-  if (!['save', 'publish', 'restore'].includes(action)) return fail(res, 404, 'missing')
-  const old = get('SELECT version FROM docs WHERE id=?', id)
-  if (version !== old.version) return fail(res, 409, 'conflict')
-  const raw =
-    action === 'restore' ? get('SELECT content FROM history WHERE doc=? AND rev=?', id, rev)?.content : null
-  if (action === 'restore' && !raw) return fail(res, 404, 'missing')
-  const parsed = validate(id, raw ? JSON.parse(raw) : draft)
-  if (action === 'publish' && !validEventLinks(parsed)) return fail(res, 422, 'eventLink')
-  if (action === 'publish' && !ready(parsed)) return fail(res, 422, 'structure')
-  const json = JSON.stringify(parsed)
-  transaction(() => {
-    sql('UPDATE docs SET draft=?,version=version+1 WHERE id=?', json, id)
-    if (action === 'publish') {
-      sql('UPDATE docs SET live=? WHERE id=?', JSON.stringify(published(parsed)), id)
-      sql('INSERT INTO history(doc,created,content) VALUES(?,?,?)', id, new Date().toISOString(), json)
-    }
+app.get('/api/docs/:id', (req, res) => res.json(documents.staffState(req.params.id)))
+if (documents.reviews) {
+  const path = '/api/docs/pajulahti/snapshots'
+  app.get(path, (req, res) => res.json(documents.reviews.list()))
+  app.get(path + '/:snapshot', (req, res) => {
+    const review = documents.reviews.compare(req.params.snapshot)
+    if (!review) return fail(res, 404, 'missing')
+    res.json(review)
   })
-  res.json(state(id))
+  app.post(path + '/:snapshot/undo', (req, res) => {
+    const result = documents.reviews.undo(req.params.snapshot, req.body)
+    if (result.error) return fail(res, result.status, result.error)
+    res.json(result.state)
+  })
+}
+app.post('/api/docs/:id/:action', (req, res) => {
+  const { id, action } = req.params
+  const result = documents.staffEdit(id, action, req.body || {})
+  if (result.error) return fail(res, result.status, result.error)
+  res.json(result.state)
 })
 app.use('/api', (req, res) => fail(res, 404, 'missing'))
 app.get('/uploads/:name', (req, res) => {
@@ -281,6 +326,22 @@ if (dev) {
     appType: 'spa',
   })
   app.use(v.middlewares)
+} else if (hosted) {
+  const dist = join(root, 'dist')
+  const images = new Set([
+    '/images/logo.svg',
+    '/images/logo-color.svg',
+    '/images/pajulahti.svg',
+    ...seed('pajulahti').media.map((item) => item.src),
+  ])
+  app.use('/assets', express.static(join(dist, 'assets'), { index: false }))
+  app.get('/images/:name', (req, res) =>
+    images.has(req.path) ? res.sendFile(join(dist, req.path)) : res.sendStatus(404),
+  )
+  app.get('/mark.svg', (req, res) => res.sendFile(join(dist, 'mark.svg')))
+  app.get(/^(?:\/|\/survey|\/admin(?:\/.*)?|\/(?:preview\/)?pajulahti(?:\/.*)?|\/preview\/?)$/, (req, res) =>
+    res.sendFile(join(dist, 'index.html')),
+  )
 } else {
   app.use(express.static(join(root, 'dist'), { index: false }))
   app.get(/^(?:\/|\/survey|\/(?:admin|preview|pajulahti|kisakallio)(?:\/.*)?)$/, (req, res) =>
@@ -295,7 +356,14 @@ app.use((err, req, res, next) => {
   console.error(err.message)
   fail(res, 400, 'request')
 })
-server.listen(Number(demo ? process.env.SURVEY_DEMO_PORT || 4180 : process.env.PORT || 4173), host, () =>
-  console.log('Guest guide http://' + host + ':' + server.address().port + (demo ? '/demo' : '')),
-)
+if (initialize) {
+  const id = storage.finish()
+  console.log('Initialized private Pajulahti storage. Set GUIDE_STORAGE_ID=' + id)
+} else {
+  if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
+    lifecycle.handleSignals()
+  server.listen(Number(demo ? process.env.SURVEY_DEMO_PORT || 4180 : process.env.PORT || 4173), host, () =>
+    console.log('Guest guide http://' + host + ':' + server.address().port + (demo ? '/demo' : '')),
+  )
+}
 export { server, db }

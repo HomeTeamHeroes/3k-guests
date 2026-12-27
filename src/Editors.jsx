@@ -974,9 +974,35 @@ export function Codes() {
   )
 }
 export function Shared() {
-  const { doc, change, a } = useEditor()
+  const { doc, change, a, campus } = useEditor()
+  const showStyleBar = doc.showStyleBar !== false
   return (
     <>
+      <button
+        className="style-bar-setting"
+        type="button"
+        role="switch"
+        aria-checked={showStyleBar}
+        aria-labelledby="style-bar-label"
+        aria-describedby="style-bar-help"
+        onClick={() => change({ showStyleBar: !showStyleBar })}
+      >
+        <span>
+          <strong id="style-bar-label">{a('Näytä ulkoasupalkki', 'Show style bar')}</strong>
+          <span id="style-bar-help">
+            {campus
+              ? a(
+                  'Vieraat voivat valita Glass- tai Classic-ulkoasun etusivulla.',
+                  'Guests can choose Glass or Classic on the home page.',
+                )
+              : a(
+                  'Vieraat voivat valita Glass- tai Classic-ulkoasun kampusvalinnassa ja molempien kampusten etusivuilla.',
+                  'Guests can choose Glass or Classic on the campus picker and both home pages.',
+                )}
+          </span>
+        </span>
+        <span className="switch-track" aria-hidden="true" />
+      </button>
       <div className="logo-edit">
         <img src={doc.logo} width="160" alt="Logo" />
         <Upload label={a('Vaihda logo', 'Replace logo')} done={(logo) => change({ logo })} />

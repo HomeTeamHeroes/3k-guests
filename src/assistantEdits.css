@@ -1,0 +1,118 @@
+.pending-count {
+  margin-left: auto;
+  padding: 1px 7px;
+  background: var(--ink);
+  color: white;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 20px;
+}
+.edit-alert,
+.batch-summary,
+.batch-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.edit-alert {
+  margin-bottom: 16px;
+  border-radius: 14px;
+  padding: 10px 16px;
+  background: #e6eefb;
+}
+.edit-alert[role='alert'] {
+  background: #fff3da;
+  color: #763c0f;
+}
+.edit-alert .secondary {
+  background: white;
+}
+.edit-alert .secondary:hover {
+  box-shadow: inset 0 0 0 1px var(--blue);
+}
+.edit-alert p,
+.batch-actions p {
+  flex: 1 1 200px;
+  color: inherit;
+}
+.batch-summary {
+  justify-content: space-between;
+  padding: 16px 18px;
+  border-radius: 14px;
+  background: var(--mist);
+}
+.batch-summary strong {
+  font-size: 18px;
+}
+.batch-summary p,
+.draft-change > p {
+  font-size: 15px;
+}
+.batch-state strong {
+  font-size: 14px;
+  display: inline-block;
+  background: white;
+  padding: 4px 12px;
+  border-radius: 20px;
+}
+.batch-state p {
+  margin-top: 6px;
+}
+.draft-change {
+  min-width: 0;
+  padding-top: 4px;
+}
+.draft-change + .draft-change,
+.batch-actions {
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+}
+.draft-change h3 {
+  margin-top: 4px;
+}
+.draft-values {
+  margin: 12px 0 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.draft-values > div {
+  background: #f5f6fa;
+  padding: 13px 16px;
+  border-radius: 12px;
+}
+.draft-values dt {
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--tone);
+}
+.draft-values dd {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.draft-values .draft-after {
+  background: #e7f7f2;
+}
+.draft-after dt {
+  color: #11604e;
+}
+.draft-values .draft-current {
+  background: #fff3da;
+  grid-column: 1/-1;
+}
+.draft-current dt {
+  color: #763c0f;
+}
+@media (max-width: 680px) {
+  .draft-values {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 5px;
+  }
+  .edit-alert .secondary,
+  .batch-actions .secondary {
+    width: 100%;
+  }
+}

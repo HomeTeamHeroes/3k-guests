@@ -34,7 +34,7 @@ export function smtp(env) {
     transport.sendMail({ from, to: email, subject, text: body + origin + path })
 }
 
-export function createQueue(db, transaction, send) {
+export function createQueue(db, transaction, send, { paused = false, campus = null } = {}) {
   db.exec(`
     PRAGMA foreign_keys = ON;
     CREATE TABLE IF NOT EXISTS programmes (
@@ -64,8 +64,12 @@ export function createQueue(db, transaction, send) {
     CREATE INDEX IF NOT EXISTS pending_mail ON invitations(status, due);
     CREATE UNIQUE INDEX IF NOT EXISTS one_invite ON invitations(stay,mode) WHERE status <> 'cancelled';
     CREATE INDEX IF NOT EXISTS campaign_mail ON invitations(campaign);
-    UPDATE invitations SET status='failed' WHERE status='sending';
   `)
+  if (!paused)
+    db.prepare(
+      `UPDATE invitations SET status='failed' WHERE status='sending'
+      AND (? IS NULL OR campaign IN (SELECT id FROM campaigns WHERE campus=?))`,
+    ).run(campus, campus)
   if (
     !db
       .prepare('PRAGMA table_info(programmes)')
@@ -123,44 +127,54 @@ export function createQueue(db, transaction, send) {
       return { id }
     })
   }
-  let running = false
-  async function tick(now = new Date()) {
-    if (running) return
-    running = true
-    try {
-      const time = now.getTime()
-      run('DELETE FROM visit_sessions WHERE expires<=?', time)
-      run('UPDATE invitations SET token=NULL WHERE token IS NOT NULL AND expires<=?', time)
-      // No automatic resend after a network error or interruption with uncertain acceptance.
-      const due = all(
-        `SELECT id,mode FROM invitations WHERE status='scheduled' AND due<=?
+  let running
+  let stopped = paused
+  async function processBatch(now) {
+    const time = now.getTime()
+    run('DELETE FROM visit_sessions WHERE expires<=?', time)
+    run('UPDATE invitations SET token=NULL WHERE token IS NOT NULL AND expires<=?', time)
+    // No automatic resend after a network error or interruption with uncertain acceptance.
+    const due = all(
+      `SELECT id,mode FROM invitations WHERE status='scheduled' AND due<=?
+        AND (? IS NULL OR campaign IN (SELECT id FROM campaigns WHERE campus=?))
         AND (mode='local' OR ?=1) ORDER BY mode,due,id LIMIT 500`,
-        localMinute(now),
-        Number(!!send),
-      )
-      for (const { id, mode } of due) {
-        const local = mode === 'local'
-        const claimed = run(
-          `UPDATE invitations SET status=?, token=?, expires=?, processed=?
+      localMinute(now),
+      campus,
+      campus,
+      Number(!!send),
+    )
+    for (const { id, mode } of due) {
+      if (stopped) break
+      const local = mode === 'local'
+      const claimed = run(
+        `UPDATE invitations SET status=?, token=?, expires=?, processed=?
           WHERE id=? AND status='scheduled'`,
-          local ? 'ready' : 'sending',
-          secret(),
-          time + lifetime,
-          time,
-          id,
-        )
-        if (!claimed.changes || local) continue
-        try {
-          await send(message(id))
-        } catch {
-          run("UPDATE invitations SET status='failed' WHERE id=?", id)
-          continue
-        }
-        run("UPDATE invitations SET status='sent' WHERE id=?", id)
+        local ? 'ready' : 'sending',
+        secret(),
+        time + lifetime,
+        time,
+        id,
+      )
+      if (!claimed.changes || local) continue
+      try {
+        await send(message(id))
+      } catch {
+        run("UPDATE invitations SET status='failed' WHERE id=?", id)
+        continue
       }
-    } finally {
-      running = false
+      run("UPDATE invitations SET status='sent' WHERE id=?", id)
     }
   }
-  return { schedule, tick, message }
+  function tick(now = new Date()) {
+    if (stopped) return Promise.resolve()
+    running ??= processBatch(now).finally(() => {
+      running = undefined
+    })
+    return running
+  }
+  function stop() {
+    stopped = true
+    return running
+  }
+  return { schedule, tick, message, stop }
 }

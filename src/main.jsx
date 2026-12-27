@@ -43,6 +43,7 @@ const Home = (demo && !phone) || preview ? Guestbook : Programme
 const base = demo ? import.meta.env.BASE_URL.slice(0, -1) : preview ? '/preview' : ''
 const appPath = location.pathname.slice(phone ? base.length : 0).replace(/\/$/, '')
 const campuses = ['pajulahti', 'kisakallio']
+const availableCampuses = (data) => campuses.filter((id) => data[id])
 const styles = { glass: 'Glass', classic: 'Classic' }
 // Staff previews shouldn't read or change the visitor's preferences.
 function readPreference(key) {
@@ -116,129 +117,23 @@ function Brand() {
   )
 }
 function StyleBanner() {
-  const { t, style, changeStyle, bannerHidden, dismissStyleBanner } = useGuide()
-  if (bannerHidden) return null
+  const { data, t, style, changeStyle } = useGuide()
+  if (data.shared.showStyleBar === false) return null
   return (
     <div className="style-banner" role="group" aria-labelledby="style-label">
-      <span id="style-label">
-        <Icon name="Palette" size={18} />
-        {t({ fi: 'Ulkoasu', en: 'Style', sv: 'Utseende' })}
-      </span>
+      <span id="style-label">{t({ fi: 'Ulkoasu', en: 'Style', sv: 'Utseende' })}</span>
       {Object.entries(styles).map(([value, name]) => (
         <button key={value} type="button" aria-pressed={style === value} onClick={() => changeStyle(value)}>
           <Icon name="Check" size={16} strokeWidth={2.25} />
           {name}
         </button>
       ))}
-      <button
-        className="style-dismiss"
-        type="button"
-        aria-label={t({
-          fi: 'Piilota ulkoasun valinta',
-          en: 'Hide style selector',
-          sv: 'Dölj utseendeväljaren',
-        })}
-        onClick={dismissStyleBanner}
-      >
-        <Icon name="X" size={20} />
-      </button>
-    </div>
-  )
-}
-function StylePicker({ footer = false }) {
-  const { t, bannerHidden, style, changeStyle } = useGuide()
-  const [open, setOpen] = useState(false)
-  const trigger = useRef(null)
-  const menu = useRef(null)
-  const menuId = React.useId()
-  const label = footer
-    ? t({ fi: 'Vaihda ulkoasua', en: 'Change style', sv: 'Byt utseende' })
-    : t({ fi: 'Näytä ulkoasun valinta', en: 'Show style selector', sv: 'Visa utseendeväljaren' })
-
-  useLayoutEffect(() => {
-    if (!open) return
-    const picker = trigger.current.parentElement
-    menu.current.querySelector('[aria-checked="true"]').focus({ preventScroll: true })
-    const outside = (event) => {
-      if (!picker.contains(event.target)) setOpen(false)
-    }
-    document.addEventListener('pointerdown', outside, true)
-    document.addEventListener('focusin', outside)
-    return () => {
-      document.removeEventListener('pointerdown', outside, true)
-      document.removeEventListener('focusin', outside)
-    }
-  }, [open])
-
-  function close() {
-    setOpen(false)
-    trigger.current.focus({ preventScroll: true })
-  }
-  function handleKey(event) {
-    const key = event.key
-    if (open && (key === 'Escape' || key === 'Tab')) {
-      if (key === 'Escape') event.preventDefault()
-      close()
-      return
-    }
-    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(key)) return
-    if (!open && (key === 'Home' || key === 'End')) return
-    event.preventDefault()
-    if (!open) return setOpen(true)
-    const options = Array.from(menu.current.children)
-    const index = options.indexOf(document.activeElement)
-    const next =
-      key === 'Home' ? 0 : key === 'End' ? options.length - 1 : index + (key === 'ArrowDown' ? 1 : -1)
-    options[(next + options.length) % options.length].focus({ preventScroll: true })
-  }
-  if (!bannerHidden) return null
-  return (
-    <div className={footer ? 'style-picker footer-picker' : 'style-picker'} onKeyDown={handleKey}>
-      <button
-        ref={trigger}
-        type="button"
-        className={footer ? 'style-restore' : 'style-palette'}
-        aria-label={label}
-        title={footer ? undefined : label}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-controls={open ? menuId : undefined}
-        onClick={() => setOpen(!open)}
-      >
-        <Icon name="Palette" size={footer ? 18 : 20} />
-        {footer && label}
-      </button>
-      {open && (
-        <div ref={menu} className="style-menu" id={menuId} role="menu" aria-label={label}>
-          {Object.entries(styles).map(([value, name]) => (
-            <button
-              key={value}
-              type="button"
-              role="menuitemradio"
-              aria-checked={style === value}
-              tabIndex={-1}
-              onClick={() => {
-                close()
-                changeStyle(value)
-              }}
-            >
-              {name}
-              {style === value && <Icon name="Check" size={18} strokeWidth={2.25} />}
-            </button>
-          ))}
-        </div>
-      )}
     </div>
   )
 }
 function LanguageTools() {
   const { u, lang, setLang } = useGuide()
-  return (
-    <>
-      <StylePicker />
-      <Lang {...{ lang, setLang }} label={u('language')} />
-    </>
-  )
+  return <Lang {...{ lang, setLang }} label={u('language')} />
 }
 function Selector({ data, choose, back }) {
   const { t, u, design, style, campusPath } = useGuide()
@@ -261,7 +156,7 @@ function Selector({ data, choose, back }) {
           <h1>{u('choose')}</h1>
         </div>
         <div className="campuses">
-          {campuses.map((id) => {
+          {availableCampuses(data).map((id) => {
             const c = data[id],
               photo = c.media.find((m) => m.id === c.hero)
             return (
@@ -297,7 +192,6 @@ function Selector({ data, choose, back }) {
             {u('back')}
           </button>
         )}
-        <StylePicker footer />
       </main>
     </div>
   )
@@ -350,10 +244,16 @@ function PageHeading({ item }) {
           <Icon name="ArrowLeft" />
         </button>
         <h1>{t(item?.title) || u('missing')}</h1>
-        <button className="campus-switch" onClick={openSelector} aria-label={u('switch') + ' · ' + t(c.name)}>
-          {t(c.name)}
-          <Icon name="ChevronDown" size={17} />
-        </button>
+        {openSelector && (
+          <button
+            className="campus-switch"
+            onClick={openSelector}
+            aria-label={u('switch') + ' · ' + t(c.name)}
+          >
+            {t(c.name)}
+            <Icon name="ChevronDown" size={17} />
+          </button>
+        )}
       </div>
     </div>
   )
@@ -517,7 +417,6 @@ function Guest() {
     [lang, setLang] = useState(getLang),
     [switching, switchCampus] = useState(false)
   const { id, page, poi, category, topic, ui, style } = route
-  const [bannerHidden, setBannerHidden] = useState(() => readPreference('styleBannerDismissed') === 'true')
   const [now, setNow] = useState(() => new Date())
   const date = guestDate(now)
   useEffect(() => {
@@ -575,10 +474,15 @@ function Guest() {
           return response.json()
         })
       : request('guide' + (preview ? '?preview=1' : ''))
-    guide.then(setData).catch(() => setError(true))
-    const last = readPreference('campus')
-    if (!demo && location.pathname === '/' && campuses.includes(last))
-      navigate(campusPath(last), { replace: true })
+    guide
+      .then((result) => {
+        setData(result)
+        const available = availableCampuses(result)
+        const last = available.length === 1 ? available[0] : readPreference('campus')
+        if (!demo && location.pathname === base + '/' && available.includes(last))
+          navigate(campusPath(last), { replace: true })
+      })
+      .catch(() => setError(true))
     const previousRestoration = history.scrollRestoration
     history.scrollRestoration = 'manual'
     const pop = () => {
@@ -626,11 +530,6 @@ function Guest() {
       atBottom: scrollTop > 0 && scrollHeight - clientHeight - scrollTop <= 1,
     }
     setRoute(current())
-  }
-  function dismissStyleBanner() {
-    savePreference('styleBannerDismissed', 'true')
-    setBannerHidden(true)
-    requestAnimationFrame(() => document.querySelector('.style-palette')?.focus({ preventScroll: true }))
   }
   useLayoutEffect(() => {
     if (pending.current.styleScroll !== undefined) {
@@ -699,12 +598,10 @@ function Guest() {
     design: guestDesign,
     style,
     changeStyle,
-    bannerHidden,
-    dismissStyleBanner,
     campusPath,
     poi,
     category,
-    openSelector: () => switchCampus(true),
+    openSelector: availableCampuses(data).length > 1 ? () => switchCampus(true) : null,
     scroller,
   }
   const home = page === 'home',
@@ -740,10 +637,7 @@ function Guest() {
             <Header key={'header-' + id + '-' + page} />
             <main id="main" tabIndex="-1" key={id + page}>
               {home && item ? (
-                <>
-                  <Home page={item} Section={Section} topic={topic} />
-                  <StylePicker footer />
-                </>
+                <Home page={item} Section={Section} topic={topic} />
               ) : (
                 <>
                   <PageHeading item={item} />

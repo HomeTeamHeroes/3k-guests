@@ -47,6 +47,10 @@ test('The local survey demo is isolated, has realistic data, and cannot deliver 
   const session = await fetch(host + '/api/demo/admin', { method: 'POST', headers: { 'X-Guide': 'staff' } })
   const cookie = session.headers.get('set-cookie').split(';')[0]
   assert.match(cookie, /^demo_guide=/)
+  assert.equal((await fetch(host + '/api/content/v1/scopes', { headers: { cookie } })).status, 404)
+  assert.equal(db.prepare("SELECT name FROM sqlite_master WHERE name='content_keys'").get(), undefined)
+  assert.equal((await fetch(host + '/api/docs/pajulahti/snapshots', { headers: { cookie } })).status, 404)
+  assert.equal(db.prepare("SELECT name FROM sqlite_master WHERE name='draft_snapshots'").get(), undefined)
   const snapshot = await (await fetch(host + '/api/surveys/pajulahti', { headers: { cookie } })).json()
   assert.equal(snapshot.smtp, false)
   assert.equal(snapshot.programmes[0].title, 'Joulu Pajulahdessa')

@@ -256,6 +256,7 @@ function baseGuide(id) {
   if (id === 'shared')
     return {
       ui: { ...shared },
+      showStyleBar: true,
       logo: '/images/logo.svg',
       brand: t('Kolmen kampuksen urheiluopisto', 'Three Campuses Sports Institute'),
     }

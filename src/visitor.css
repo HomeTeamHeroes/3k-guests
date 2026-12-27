@@ -65,11 +65,13 @@
 }
 .guest-tools .logo {
   margin-right: auto;
+  justify-content: flex-start;
 }
 .guest-tools img {
   width: clamp(130px, 41vw, 173px);
   max-height: 54px;
   object-fit: contain;
+  object-position: left center;
 }
 .contents-link {
   display: grid;
@@ -102,7 +104,7 @@
   -webkit-backdrop-filter: var(--blur);
   backdrop-filter: var(--blur);
 }
-[data-glass] :is(.languages, .style-palette, .campus-switch, .page-banner .circle, .detail-tools .circle) {
+[data-glass] :is(.languages, .campus-switch, .page-banner .circle, .detail-tools .circle) {
   color: white;
   background: linear-gradient(150deg, #2c537799, #0a213cbd), #0c26455c;
   border: 1px solid #ffffff94;
@@ -681,13 +683,6 @@
     --stage-height: max(260px, calc(100dvh - var(--top) - var(--safe) - 78px));
     --tools-width: 186px;
     padding-bottom: var(--safe);
-  }
-  .guide.map-page:has(.style-palette) {
-    --gutter: max(14px, env(safe-area-inset-left), env(safe-area-inset-right));
-    --tools-width: 230px;
-  }
-  .map-page .guest-tools:has(.style-palette) {
-    gap: 4px;
   }
   .map-page[data-design]::after {
     display: none;
