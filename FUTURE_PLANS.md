@@ -93,6 +93,11 @@ Build on the current Klubi roster and targeted coupons. An offer displayed on a 
 
 **Redemption check.** Try the same ticket at two tills, refresh the screen and open it on another device. Only one redemption should succeed. If the connection drops, verify the recorded result before showing the ticket as used.
 
+## Possible future features
+
+- Remote visitor check-in
+- Room allocations for group members
+
 ## Already built
 
 These features are implemented in the app. The [interactive demo](https://3k-demo.vercel.app/) uses fictional data stored in each tester’s browser. The [public guide](https://hometeamheroes.github.io/3k-guests/) is read-only. See the [staff workflow](README.md#staff-workflow) for the full app.
