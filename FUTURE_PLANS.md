@@ -1,6 +1,10 @@
 # 3K Guest App roadmap
 
-The proposed rollout starts with a pilot at **Pajulahti**, followed by **Kisakallio**. Guests at both campuses should be able to open the guide from a link or QR code without installing an app, creating an account or accepting notifications.
+Launch the guide at **`opas.kolmekampusta.fi`** with a **Pajulahti** pilot, then add **Kisakallio** after reviewing the pilot. Guests should be able to open the public guide from a link or QR code without installing an app, creating an account or accepting notifications.
+
+The [production hosting plan](PRODUCTION_HOSTING.md) puts the React app and API on Vercel Pro and the PostgreSQL database on Neon Launch. Budget **€40–50 per month before VAT** for the pilot, including the existing Vercel subscription. See the [monthly estimates](PRODUCTION_HOSTING.md#monthly-cost) for the additional cost and usage assumptions.
+
+The hybrid approach has two stages. At launch, the existing Drupal site can link to the standalone guide. In milestone 2, selected public information can also appear on Drupal pages automatically. The guide remains usable independently of Drupal.
 
 | Milestone | Priorities | Outcome |
 | --- | --- | --- |
@@ -21,15 +25,19 @@ Lower numbers come first. Features with the same number share a priority. Diffic
 
 ## 1. Ready for customers
 
-**Start with a draft-only content workflow.** Let staff ask Codex to prepare changes, inspect them in the existing preview and decide what to publish. Keep customer records, survey answers, email delivery and publishing outside the assistant’s permissions.
+**Next step.** Run the same staff and Content API tests against local SQLite and a private PostgreSQL deployment. The [Neon prototype](PRODUCTION_HOSTING.md#what-the-prototype-proved) demonstrated draft isolation, conflict detection and exact undo on a fictional guide. Staff retain control of publishing. Customer records, survey answers and email delivery stay outside the assistant’s permissions.
 
 | Priority | Feature | What changes and why it matters | Difficulty |
 | --- | --- | --- | --- |
 | 1 | Content API | Let authorised tools read guide content and save version-checked drafts. Staff can update many entries without overwriting a colleague’s edits. | Moderate |
 | 1 | Model Context Protocol (MCP) for Codex | The [local Pajulahti pilot](mcp/README.md) connects Codex to the Content API. Staff can describe changes in plain language and review the result in one place. | Challenging |
-| 2 | Production hosting | Run the Node app continuously with persistent storage for SQLite and uploads. Both campuses need reliable access to saved content and scheduled jobs. Railway Pro is the proposed host. | Moderate |
-| 2 | Branded domain | Choose a permanent HTTPS address before printing guest QR codes or promoting installation. Guests can recognise and reuse the link. | Easy |
-| 2 | Automated backups | Back up the database and uploaded images together and test recovery. Staff can recover from data loss or a failed update. | Moderate |
+| 2 | Vercel Pro production app | Serve the React guide, staff panel and API together. Release tested changes from `main` in a separate project so the public review demo stays on fictional data. | Moderate |
+| 2 | Neon Launch migration | Move guide history, staff access, stays, activities, surveys, Klubi and coupons to PostgreSQL. Verify concurrent edits, permissions and exact undo before moving real data. | Challenging |
+| 2 | Private image uploads | Move uploads to private Vercel Blob. Keep draft photos private and preserve images needed to restore earlier versions. | Moderate |
+| 2 | Scheduled survey processing | Replace the server timer with a scheduled worker. Catch up on missed runs and prevent duplicate invitations. Test with the local outbox before connecting Brevo. | Challenging |
+| 2 | Branded domain | Open `opas.kolmekampusta.fi` directly to Pajulahti. Verify HTTPS, campus links and QR codes on phones before printing. | Easy |
+| 2 | Public content caching | Refresh published guide content when staff publish. Keep personal responses private and reduce repeated database requests, especially during busy arrivals. | Moderate |
+| 2 | Automated backups | Configure Neon point-in-time recovery and encrypted off-site copies of data and images. Time a full restore before launch. | Challenging |
 | 3 | Security and data protection | Review staff access, guest isolation, retention and deletion before importing real guest lists. Protect personal details, survey links and exports. | Challenging |
 | 4 | Brevo delivery | Connect the existing survey queue to Brevo and verify delivery, failures and retries. Staff can follow up after checkout without sending each invitation manually. | Moderate |
 | 5 | AI-assisted translations | Prepare English and Swedish drafts from Finnish copy. Add an editable Swedish workflow so staff can check all three versions before publishing. | Moderate |
@@ -38,7 +46,7 @@ Lower numbers come first. Features with the same number share a priority. Diffic
 
 **Deferred MCP connections.** Activation and end-to-end testing for Claude Code and GitHub Copilot are outside this milestone. Hosted connections and Microsoft 365 Copilot also remain deferred.
 
-**Pilot check.** Use fictional guests to rehearse a stay from arrival to survey receipt. Check the guide in Finnish, English and Swedish on real phones, verify that private information stays with the intended guest and restore a backup. Review Pajulahti feedback before expanding to Kisakallio.
+**Pilot check.** Use fictional guests to rehearse a stay from arrival to the test outbox. Check the guide in Finnish, English and Swedish on real phones, verify guest and campus isolation, and restore a backup. Launch the public guide first. Approve real guest imports and mail delivery separately. Check a controlled survey delivery before wider sending. Review feedback, running costs and recovery times before expanding to Kisakallio.
 
 ## 2. Reduce operational workload
 
@@ -58,6 +66,7 @@ Keep event cards current manually until imports are reliable. Link each card to 
 | 8 | PDF programme imports | Extract dates, activities and descriptions into a draft. Organisers can check a programme instead of retyping it. | Challenging |
 | 8 | AI-assisted content creation | Use the content API and MCP to draft events, activity choices and coupons together. Reuse details across related tasks. | Moderate |
 | 9 | Automatic event imports | Match official listings to the right campus and event page. Keep dates, images and descriptions current without duplicating staff work. | Challenging |
+| 9 | [Drupal integration](PRODUCTION_HOSTING.md#drupal-integration-in-milestone-2) | Start with published Pajulahti opening hours on one Drupal page. Staff update the guide once and both sites show the same information. Expand to other public blocks after testing expiry, corrections and outages. | Moderate |
 | 9 | Outdated content detection | Flag expired events, broken links, stale schedules and missing translations so staff know what to fix first. | Moderate |
 
 **Before switching data sources.** The menu integration estimate assumes a usable feed for both campuses. Keep existing hours in place until staff agree on a fallback for missing or stale data. Test how event imports handle cancellations, rescheduling, missing translations and manual edits before enabling automatic publication.
