@@ -33,14 +33,17 @@ export function installContentKeys(db) {
       CHECK(draftWrite IN (0,1) AND draftWrite <= draftRead)`)
 }
 
-export function authenticateContentKey(db, authorization) {
+export async function authenticateContentKey(store, authorization) {
   const token = /^Bearer +(3k_content_[a-f0-9]{64})$/i.exec(authorization)?.[1]
   if (!token) return null
-  const row = db
-    .prepare(
-      'SELECT id,label,scope,draftRead,draftWrite FROM content_keys WHERE tokenHash=? AND scope=? AND revoked IS NULL AND expires>?',
-    )
-    .get(hash(token), campus, Date.now())
+  const row = await store.read((sql) =>
+    sql.get(
+      'SELECT id,label,scope,"draftRead","draftWrite" FROM content_keys WHERE "tokenHash"=? AND scope=? AND revoked IS NULL AND expires>?',
+      hash(token),
+      campus,
+      Date.now(),
+    ),
+  )
   return row ? { ...grants(row), id: row.id, label: row.label } : null
 }
 
@@ -56,7 +59,7 @@ function describe(row) {
   }
 }
 
-export function createContentKey(db, label, { draft = false, draftWrite = false, days = 30 } = {}) {
+export async function createContentKey(store, label, { draft = false, draftWrite = false, days = 30 } = {}) {
   if (typeof label !== 'string' || !label.trim() || label.length > 80 || /[\x00-\x1f\x7f]/.test(label))
     throw new Error('Provide a connection name of 1–80 characters.')
   if (
@@ -69,12 +72,10 @@ export function createContentKey(db, label, { draft = false, draftWrite = false,
     throw new Error('Use --draft or --draft-write and a lifetime of 1–90 days.')
   const token = '3k_content_' + randomBytes(32).toString('hex')
   const created = Date.now()
-  const row = db
-    .prepare(
-      `INSERT INTO content_keys(label,tokenHash,scope,draftRead,draftWrite,created,expires) VALUES(?,?,?,?,?,?,?)
-       RETURNING id,label,scope,draftRead,draftWrite,created,expires,revoked`,
-    )
-    .get(
+  const row = await store.write((sql) =>
+    sql.get(
+      `INSERT INTO content_keys(label,"tokenHash",scope,"draftRead","draftWrite",created,expires) VALUES(?,?,?,?,?,?,?)
+       RETURNING id,label,scope,"draftRead","draftWrite",created,expires,revoked`,
       label.trim(),
       hash(token),
       campus,
@@ -82,23 +83,25 @@ export function createContentKey(db, label, { draft = false, draftWrite = false,
       Number(draftWrite),
       created,
       created + days * 86400000,
-    )
+    ),
+  )
   return { ...describe(row), token }
 }
 
-export function listContentKeys(db) {
-  return db
-    .prepare(
-      'SELECT id,label,scope,draftRead,draftWrite,created,expires,revoked FROM content_keys ORDER BY id',
+export async function listContentKeys(store) {
+  return (
+    await store.read((sql) =>
+      sql.all(
+        'SELECT id,label,scope,"draftRead","draftWrite",created,expires,revoked FROM content_keys ORDER BY id',
+      ),
     )
-    .all()
-    .map(describe)
+  ).map(describe)
 }
 
-export function revokeContentKey(db, id) {
-  const result = db
-    .prepare('UPDATE content_keys SET revoked=? WHERE id=? AND revoked IS NULL')
-    .run(Date.now(), id)
-  if (!result.changes) throw new Error('Key not found or already revoked.')
+export async function revokeContentKey(store, id) {
+  const result = await store.write((sql) =>
+    sql.run('UPDATE content_keys SET revoked=? WHERE id=? AND revoked IS NULL', Date.now(), id),
+  )
+  if (!result) throw new Error('Key not found or already revoked.')
   return { id, revoked: true }
 }

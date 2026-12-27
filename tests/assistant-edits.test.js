@@ -1,3 +1,4 @@
+import { guideFixture } from './guide-fixture.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
@@ -16,15 +17,13 @@ test('Staff can review a private assistant edit, preview, cancel and undo it on 
   process.env.PORT = '0'
   process.env.SECURE_COOKIE = '0'
   delete process.env.SURVEY_SMTP_HOST
-  const { server, db } = await import('../server.js')
+  const { server, owner, close, pg } = await guideFixture()
   if (!server.listening) await once(server, 'listening')
   const baseURL = 'http://127.0.0.1:' + server.address().port
   let browser
   t.after(async () => {
     await browser?.close()
-    server.close()
-    server.closeAllConnections()
-    db.close()
+    await close()
     rmSync(dir, { recursive: true, force: true })
   })
   const executablePath =
@@ -53,7 +52,7 @@ test('Staff can review a private assistant edit, preview, cancel and undo it on 
       await page.screenshot({ path: 'tmp/assistant-' + label + '.png', fullPage: true })
     }
   }
-  const key = createContentKey(db, 'Marketing · Codex', { draftWrite: true })
+  const key = await createContentKey(owner, 'Marketing · Codex', { draftWrite: true })
   const patch = async (version, changes) => {
     const res = await fetch(baseURL + '/api/content/v1/pajulahti/draft', {
       method: 'PATCH',
@@ -155,8 +154,14 @@ test('Staff can review a private assistant edit, preview, cancel and undo it on 
   await text('Second draft').waitFor()
   assert.ok(await button('Undo changes').isDisabled())
   await checkLayout('conflict')
-  await page.getByRole('combobox', { name: 'Editing', exact: true }).selectOption('kisakallio')
-  await button('Welcome to Kisakallio').waitFor()
-  assert.equal(await button('Assistant edits').count(), 0)
+  if (pg) {
+    assert.equal(await page.getByRole('option', { name: 'Kisakallio' }).count(), 0)
+    assert.equal((await page.request.get('/api/docs/kisakallio')).status(), 404)
+    assert.deepEqual(Object.keys(await guide()).sort(), ['pajulahti', 'shared'])
+  } else {
+    await page.getByRole('combobox', { name: 'Editing', exact: true }).selectOption('kisakallio')
+    await button('Welcome to Kisakallio').waitFor()
+    assert.equal(await button('Assistant edits').count(), 0)
+  }
   assert.deepEqual(errors, [])
 })

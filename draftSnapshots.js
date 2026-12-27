@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { checkDraft, draftCopies, draftField } from './draftChanges.js'
 
 const campus = 'pajulahti'
-const metadata = 'id,version,created,author,changeCount,status,closedAt,closedVersion'
+const metadata = 'id,version,created,author,"changeCount",status,"closedAt","closedVersion"'
 const undoInput = z.strictObject({ version: z.number().int().positive() })
 
 // Work on a private copy of the current draft. Later edits to other languages,
@@ -52,7 +52,7 @@ function compare(original, draft, entries, pending) {
   })
 }
 
-export function createDraftSnapshots(db, staffBodyLimit) {
+export function installDraftSnapshots(db) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS draft_snapshots (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -63,16 +63,18 @@ export function createDraftSnapshots(db, staffBodyLimit) {
       UNIQUE(doc,version)
     )
   `)
+}
 
-  function record(id, version, key, original, visible, changes) {
+export function createDraftSnapshots(sql, staffBodyLimit) {
+  async function record(id, version, key, original, visible, changes) {
     const entries = changes.map((selector) => {
       const { target, property } = draftField(visible, selector)
       return { ...selector, after: target[property] }
     })
-    db.prepare(
-      `INSERT INTO draft_snapshots(doc,version,created,keyId,author,original,changes,changeCount)
+    await sql.run(
+      `INSERT INTO draft_snapshots(doc,version,created,"keyId",author,original,changes,"changeCount")
       VALUES(?,?,?,?,?,?,?,?)`,
-    ).run(
+
       id,
       version,
       new Date().toISOString(),
@@ -84,21 +86,24 @@ export function createDraftSnapshots(db, staffBodyLimit) {
     )
   }
 
-  function list() {
-    const { version } = db.prepare('SELECT version FROM docs WHERE id=?').get(campus)
-    const snapshots = db
-      .prepare(`SELECT ${metadata} FROM draft_snapshots WHERE doc=? ORDER BY version DESC`)
-      .all(campus)
+  async function list() {
+    const { version } = await sql.get('SELECT version FROM docs WHERE id=?', campus)
+    const snapshots = await sql.all(
+      `SELECT ${metadata} FROM draft_snapshots WHERE doc=? ORDER BY version DESC`,
+      campus,
+    )
     return { version, snapshots }
   }
 
   // Both the staff comparison and the actual undo compute the same proposed result.
   // Neither the saved snapshot nor a client-supplied replacement draft goes to the browser.
-  function inspect(snapshotId, { draft: current, version }) {
+  async function inspect(snapshotId, { draft: current, version }) {
     if (!/^[1-9]\d*$/.test(snapshotId) || !Number.isSafeInteger(Number(snapshotId))) return null
-    const row = db
-      .prepare(`SELECT ${metadata},original,changes FROM draft_snapshots WHERE doc=? AND id=?`)
-      .get(campus, Number(snapshotId))
+    const row = await sql.get(
+      `SELECT ${metadata},original,changes FROM draft_snapshots WHERE doc=? AND id=?`,
+      campus,
+      Number(snapshotId),
+    )
     if (!row) return null
     const { original, changes: raw, ...snapshot } = row
     const pending = snapshot.status === 'pending'
@@ -122,23 +127,31 @@ export function createDraftSnapshots(db, staffBodyLimit) {
     return { review: { snapshot, version, changes, blocked }, restored }
   }
 
-  function undo(snapshotId, body, current) {
+  async function undo(snapshotId, body, current) {
     const { version } = undoInput.parse(body)
     if (version !== current.version) return { status: 409, error: 'conflict' }
-    const result = inspect(snapshotId, current)
+    const result = await inspect(snapshotId, current)
     if (!result) return { status: 404, error: 'missing' }
     if (result.review.blocked) return { status: 409, error: 'undoBlocked' }
-    db.prepare('UPDATE docs SET draft=?,version=version+1 WHERE id=?').run(result.restored, campus)
-    db.prepare(
-      `UPDATE draft_snapshots SET status='undone',closedAt=?,closedVersion=? WHERE doc=? AND id=?`,
-    ).run(new Date().toISOString(), version + 1, campus, result.review.snapshot.id)
+    await sql.run('UPDATE docs SET draft=?,version=version+1 WHERE id=?', result.restored, campus)
+    await sql.run(
+      `UPDATE draft_snapshots SET status='undone',"closedAt"=?,"closedVersion"=? WHERE doc=? AND id=?`,
+      new Date().toISOString(),
+      version + 1,
+      campus,
+      result.review.snapshot.id,
+    )
   }
 
-  function close(id, action, version) {
+  async function close(id, action, version) {
     if (id !== campus || action === 'save') return
-    db.prepare(
-      `UPDATE draft_snapshots SET status=?,closedAt=?,closedVersion=? WHERE doc=? AND status='pending'`,
-    ).run(action === 'publish' ? 'published' : 'restored', new Date().toISOString(), version, campus)
+    await sql.run(
+      `UPDATE draft_snapshots SET status=?,"closedAt"=?,"closedVersion"=? WHERE doc=? AND status='pending'`,
+      action === 'publish' ? 'published' : 'restored',
+      new Date().toISOString(),
+      version,
+      campus,
+    )
   }
 
   return { record, list, inspect, undo, close }

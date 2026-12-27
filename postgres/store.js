@@ -1,0 +1,89 @@
+import pg from 'pg'
+
+export function postgresConfig(connectionString) {
+  if (!URL.canParse(connectionString)) throw new Error('Invalid PostgreSQL connection')
+  const url = new URL(connectionString)
+  if (!['postgres:', 'postgresql:'].includes(url.protocol) || !url.username || url.pathname.length < 2)
+    throw new Error('Expected a PostgreSQL connection for a named database')
+  const local = ['127.0.0.1', '[::1]'].includes(url.hostname)
+  // Never allow connection parameters to override TLS or redirect a local test.
+  for (const [key, value] of url.searchParams) {
+    if (key !== 'sslmode' || !['require', 'verify-full'].includes(value))
+      throw new Error('Unexpected PostgreSQL connection option')
+  }
+  url.search = ''
+  return {
+    connectionString: url.href,
+    ssl: local ? false : { rejectUnauthorized: true },
+    connectionTimeoutMillis: 10000,
+    types: {
+      getTypeParser(oid, format) {
+        if (oid === pg.types.builtins.JSON) return (value) => value
+        if (oid === pg.types.builtins.INT8)
+          return (value) => {
+            const number = Number(value)
+            if (!Number.isSafeInteger(number)) throw new Error('Unsafe database integer')
+            return number
+          }
+        return pg.types.getTypeParser(oid, format)
+      },
+    },
+  }
+}
+
+// Only static application SQL uses ? placeholders. Values are never interpolated.
+export function statements(client) {
+  function query(text, values) {
+    let n = 0
+    return client.query(
+      text.replaceAll('?', () => '$' + ++n),
+      values,
+    )
+  }
+  return {
+    get: async (text, ...values) => (await query(text, values)).rows[0],
+    all: async (text, ...values) => (await query(text, values)).rows,
+    run: async (text, ...values) => (await query(text, values)).rowCount,
+    lock: ' FOR UPDATE',
+  }
+}
+
+export function postgresStore({ url, id, environment, operator = false }) {
+  if (!id || !['test', 'staging'].includes(environment)) throw new Error('Missing private database identity')
+  const pool = new pg.Pool({ ...postgresConfig(url), max: 5 })
+  pool.on('error', () => console.error('Idle PostgreSQL connection failed'))
+  async function transaction(write, work) {
+    const client = await pool.connect()
+    let discard = false
+    try {
+      await client.query(write ? 'BEGIN' : 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY')
+      await client.query('SET LOCAL search_path = pg_catalog, guide, pg_temp')
+      const sql = statements(client)
+      const match = await sql.get(
+        `SELECT 1 FROM guide.identity WHERE id=? AND environment=? AND schema_version=1
+        AND (runtime_role=current_user)=? AND (SELECT count(*) FROM guide.docs)=2`,
+        id,
+        environment,
+        !operator,
+      )
+      if (!match) throw new Error('Unexpected PostgreSQL identity, schema, role or guide data')
+      const result = await work(sql)
+      await client.query('COMMIT')
+      return result
+    } catch (error) {
+      try {
+        await client.query('ROLLBACK')
+      } catch {
+        discard = true
+      }
+      throw error
+    } finally {
+      client.release(discard)
+    }
+  }
+  return {
+    read: (work) => transaction(false, work),
+    write: (work) => transaction(true, work),
+    close: () => pool.end(),
+  }
+}

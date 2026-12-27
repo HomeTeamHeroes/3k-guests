@@ -17,79 +17,72 @@ function guestDocument(raw, preview, showStarterPhotos) {
   return result
 }
 
-export function createGuideDocuments(db, transaction, demo = false) {
-  const get = (q, ...args) => db.prepare(q).get(...args)
-  const snapshots = demo ? null : createDraftSnapshots(db, staffBodyLimit)
+export function createGuideDocuments(store, demo = false) {
+  const snapshots = (sql) => (demo ? null : createDraftSnapshots(sql, staffBodyLimit))
+  const storedDraft = (sql, id, lock = false) =>
+    sql.get('SELECT draft,version FROM docs WHERE id=?' + (lock ? sql.lock : ''), id)
 
-  function readGuide(preview, showStarterPhotos) {
-    const rows = db.prepare(preview ? 'SELECT id,draft AS doc FROM docs' : 'SELECT id,live AS doc FROM docs')
-    return Object.fromEntries(
-      rows.all().map(({ id, doc }) => [id, guestDocument(doc, preview, showStarterPhotos)]),
+  async function readGuide(preview, showStarterPhotos) {
+    const rows = await store.read((sql) =>
+      sql.all(preview ? 'SELECT id,draft AS doc FROM docs' : 'SELECT id,live AS doc FROM docs'),
     )
+    return Object.fromEntries(rows.map(({ id, doc }) => [id, guestDocument(doc, preview, showStarterPhotos)]))
   }
 
-  // Integration reads select just the requested document and representation.
-  function readLive(id, showStarterPhotos) {
-    const row = get('SELECT live FROM docs WHERE id=?', id)
+  async function readLive(id, showStarterPhotos) {
+    const row = await store.read((sql) => sql.get('SELECT live FROM docs WHERE id=?', id))
     return guestDocument(row.live, false, showStarterPhotos)
   }
 
-  function storedDraft(id) {
-    return get('SELECT draft,version FROM docs WHERE id=?', id)
-  }
-
-  function readDraft(id) {
-    const { draft, version } = storedDraft(id)
+  async function readDraft(sql, id) {
+    const { draft, version } = await storedDraft(sql, id)
     return { draft: upgradeGuestbook(JSON.parse(draft)), version }
   }
 
-  function editDraft(id, input, save, key) {
+  async function editDraft(id, input, save, key) {
     const batch = draftBatch.parse(input)
-    const { draft: original, version } = storedDraft(id)
-    if (batch.version !== version) return { status: 409, error: 'conflict', version }
-    const draft = draftCopies(original)
-    const result = applyDraftChanges(draft, batch.changes)
-    if (result.error) return result
-    const checked = checkDraft(id, draft, version + 1, staffBodyLimit)
-    if (checked.error) return checked
-    if (!save || !result.changes.length) return { ...result, version, saved: false }
-
-    // Never commit an assistant edit without its recovery record. The version
-    // predicate also protects against a different writer committing after the read.
-    return transaction(() => {
-      const updated = get(
-        'UPDATE docs SET draft=?,version=version+1 WHERE id=? AND version=? RETURNING version',
-        checked.json,
+    const transaction = save ? store.write : store.read
+    return transaction(async (sql) => {
+      const { draft: original, version } = await storedDraft(sql, id, save)
+      // A competing editor can keep us waiting after HTTP authentication.
+      const active = await sql.get(
+        `SELECT 1 FROM content_keys WHERE id=? AND scope=? AND "draftWrite"=1
+        AND revoked IS NULL AND expires>?`,
+        key.id,
         id,
-        version,
+        Date.now(),
       )
-      if (!updated)
-        return {
-          status: 409,
-          error: 'conflict',
-          version: get('SELECT version FROM docs WHERE id=?', id).version,
-        }
-      snapshots.record(id, updated.version, key, original, draft.visible, result.changes)
-      return { ...result, version: updated.version, saved: true }
+      if (!active) return { status: 401, error: 'unauthorized' }
+      if (batch.version !== version) return { status: 409, error: 'conflict', version }
+      const draft = draftCopies(original)
+      const result = applyDraftChanges(draft, batch.changes)
+      if (result.error) return result
+      const checked = checkDraft(id, draft, version + 1, staffBodyLimit)
+      if (checked.error) return checked
+      if (!save || !result.changes.length) return { ...result, version, saved: false }
+      await sql.run('UPDATE docs SET draft=?,version=version+1 WHERE id=?', checked.json, id)
+      await snapshots(sql).record(id, version + 1, key, original, draft.visible, result.changes)
+      return { ...result, version: version + 1, saved: true }
     })
   }
 
-  function staffState(id) {
+  async function staffState(sql, id) {
     return {
-      ...readDraft(id),
-      ...(snapshots && id === 'pajulahti' ? { reviewEnabled: true } : {}),
-      history: db.prepare('SELECT rev,created FROM history WHERE doc=? ORDER BY rev DESC').all(id),
+      ...(await readDraft(sql, id)),
+      ...(!demo && id === 'pajulahti' ? { reviewEnabled: true } : {}),
+      history: await sql.all('SELECT rev,created FROM history WHERE doc=? ORDER BY rev DESC', id),
     }
   }
 
   function staffEdit(id, action, { version, rev, draft }) {
     if (!['save', 'publish', 'restore'].includes(action)) return { status: 404, error: 'missing' }
-    // BEGIN IMMEDIATE holds the write lock from the version check through the update.
-    return transaction(() => {
-      const current = get('SELECT version FROM docs WHERE id=?', id)
+    // All writers take the same document lock before checking the version.
+    return store.write(async (sql) => {
+      const current = await sql.get('SELECT version FROM docs WHERE id=?' + sql.lock, id)
       if (version !== current.version) return { status: 409, error: 'conflict' }
       if (action === 'restore') {
-        const row = get('SELECT content FROM history WHERE doc=? AND rev=?', id, rev)
+        if (!Number.isSafeInteger(rev)) return { status: 404, error: 'missing' }
+        const row = await sql.get('SELECT content FROM history WHERE doc=? AND rev=?', id, rev)
         if (!row) return { status: 404, error: 'missing' }
         draft = JSON.parse(row.content)
       }
@@ -97,28 +90,49 @@ export function createGuideDocuments(db, transaction, demo = false) {
       if (action === 'publish' && !validEventLinks(parsed)) return { status: 422, error: 'eventLink' }
       if (action === 'publish' && !ready(parsed)) return { status: 422, error: 'structure' }
       const json = JSON.stringify(parsed)
-      db.prepare('UPDATE docs SET draft=?,version=version+1 WHERE id=?').run(json, id)
-      snapshots?.close(id, action, version + 1)
+      await sql.run('UPDATE docs SET draft=?,version=version+1 WHERE id=?', json, id)
+      await snapshots(sql)?.close(id, action, version + 1)
       if (action === 'publish') {
-        db.prepare('UPDATE docs SET live=? WHERE id=?').run(JSON.stringify(published(parsed)), id)
-        db.prepare('INSERT INTO history(doc,created,content) VALUES(?,?,?)').run(
+        await sql.run('UPDATE docs SET live=? WHERE id=?', JSON.stringify(published(parsed)), id)
+        await sql.run(
+          'INSERT INTO history(doc,created,content) VALUES(?,?,?)',
           id,
           new Date().toISOString(),
           json,
         )
       }
-      return { state: staffState(id) }
+      return { state: await staffState(sql, id) }
     })
   }
 
-  const reviews = snapshots && {
-    list: snapshots.list,
-    compare: (id) => snapshots.inspect(id, storedDraft('pajulahti'))?.review,
+  const reviews = !demo && {
+    list: () => store.read((sql) => snapshots(sql).list()),
+    compare: (id) =>
+      store.read(async (sql) => {
+        const result = await snapshots(sql).inspect(id, await storedDraft(sql, 'pajulahti'))
+        return result?.review
+      }),
     undo: (id, body) =>
-      transaction(() => {
-        const failure = snapshots.undo(id, body, storedDraft('pajulahti'))
-        return failure || { state: staffState('pajulahti') }
+      store.write(async (sql) => {
+        const failure = await snapshots(sql).undo(id, body, await storedDraft(sql, 'pajulahti', true))
+        return failure || { state: await staffState(sql, 'pajulahti') }
       }),
   }
-  return { readGuide, readLive, readDraft, editDraft, staffState, staffEdit, reviews }
+  async function publicUpload(path) {
+    const rows = await store.read((sql) => sql.all('SELECT live FROM docs'))
+    return rows.some(({ live }) => {
+      const doc = JSON.parse(live)
+      return doc.map?.src === path || doc.media?.some(({ src }) => src === path)
+    })
+  }
+  return {
+    readGuide,
+    readLive,
+    readDraft: (id) => store.read((sql) => readDraft(sql, id)),
+    editDraft,
+    staffState: (id) => store.read((sql) => staffState(sql, id)),
+    staffEdit,
+    reviews,
+    publicUpload,
+  }
 }

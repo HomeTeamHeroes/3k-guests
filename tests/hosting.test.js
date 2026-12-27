@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { sqliteStore } from '../guideStore.js'
 import assert from 'node:assert/strict'
 import { fork, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
@@ -302,7 +303,7 @@ test(
     const dir = env.DATA_DIR
     const file = join(dir, 'guide.sqlite')
     const store = new DatabaseSync(file)
-    const writer = createContentKey(store, 'Test', { draftWrite: true })
+    const writer = await createContentKey(sqliteStore(store), 'Test', { draftWrite: true })
     store.close()
     const before = await start(t, { ...env, SURVEY_QUEUE_PAUSED: '1', SURVEY_SMTP_HOST: 'unused.invalid' })
     assert.throws(() => claimServer(dir), /exclusive ownership/)

@@ -1,3 +1,4 @@
+import { guideFixture } from './guide-fixture.js'
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
@@ -19,7 +20,7 @@ process.env.HOST = '127.0.0.1'
 process.env.PORT = '0'
 process.env.SECURE_COOKIE = '0'
 delete process.env.SURVEY_SMTP_HOST
-const { server, db } = await import('../server.js')
+const { server, owner, close } = await guideFixture()
 if (!server.listening) await once(server, 'listening')
 const origin = 'http://127.0.0.1:' + server.address().port
 const entry = join(import.meta.dirname, '../scripts/content-mcp.js')
@@ -144,17 +145,15 @@ before(async () => {
   assert.equal(login.status, 200)
   staff.cookie = login.headers.get('set-cookie').split(';')[0]
   ;[codex, claude, copilot] = await Promise.all(
-    ['codex', 'claude', 'copilot'].map((kind) =>
-      connect(createContentKey(db, kind, { draftWrite: true }), kind),
+    ['codex', 'claude', 'copilot'].map(async (kind) =>
+      connect(await createContentKey(owner, kind, { draftWrite: true }), kind),
     ),
   )
 })
 
 after(async () => {
   await Promise.all(clients.map(({ client }) => client.close()))
-  server.close()
-  server.closeAllConnections()
-  db.close()
+  await close()
   rmSync(dir, { recursive: true, force: true })
   for (const { check } of clients) check()
   const allowed = new Set([
@@ -210,8 +209,8 @@ test('All three client configurations negotiate six Pajulahti tools with a singl
 })
 
 test('Read-only keys discover only permitted tools and lose access immediately on revocation or expiry', async () => {
-  const publicKey = createContentKey(db, 'Live')
-  const draftKey = createContentKey(db, 'Draft', { draft: true })
+  const publicKey = await createContentKey(owner, 'Live')
+  const draftKey = await createContentKey(owner, 'Draft', { draft: true })
   const reader = await connect(publicKey, 'vscode')
   const reviewer = await connect(draftKey)
   const readTools = ['get_published_content', 'list_campuses', 'search_content']
@@ -226,8 +225,8 @@ test('Read-only keys discover only permitted tools and lose access immediately o
     for (const name of ['validate_changes', 'save_draft_changes'])
       await denied(client, name, batch(version, 'No'))
   }
-  revokeContentKey(db, publicKey.id)
-  db.prepare('UPDATE content_keys SET expires=0 WHERE id=?').run(draftKey.id)
+  await revokeContentKey(owner, publicKey.id)
+  await owner.write((sql) => sql.run('UPDATE content_keys SET expires=0 WHERE id=?', draftKey.id))
   assert.equal((await denied(reader, 'get_published_content')).status, 401)
   assert.equal((await denied(reviewer, 'search_content', query)).status, 401)
   assert.equal((await asStaff()).version, version)
@@ -357,10 +356,12 @@ test('A staff save invalidates a validated batch and only staff can publish the 
 })
 
 test('A Codex title edit leaves legacy data untouched and one staff undo restores the exact draft', async (t) => {
-  const stored = () => db.prepare("SELECT draft FROM docs WHERE id='pajulahti'").get().draft
-  const replace = db.prepare("UPDATE docs SET draft=? WHERE id='pajulahti'")
-  const initial = stored()
-  t.after(() => replace.run(initial))
+  const stored = async () =>
+    (await owner.read((sql) => sql.get("SELECT draft FROM docs WHERE id='pajulahti'"))).draft
+  const replace = (draft) =>
+    owner.write((sql) => sql.run("UPDATE docs SET draft=? WHERE id='pajulahti'", draft))
+  const initial = await stored()
+  t.after(() => replace(initial))
   const legacy = JSON.parse(initial)
   const home = legacy.pages.find((p) => p.id === 'home')
   const activities = home.sections.find((s) => s.id === 'activities')
@@ -377,7 +378,7 @@ test('A Codex title edit leaves legacy data untouched and one staff undo restore
   // Keep the older key order and formatting observable even if the data compares equal.
   home.title = { en: home.title.en, fi: home.title.fi }
   const raw = JSON.stringify(legacy, null, 2)
-  replace.run(raw)
+  await replace(raw)
 
   const before = await asStaff()
   const guest = await live()
@@ -391,36 +392,44 @@ test('A Codex title edit leaves legacy data untouched and one staff undo restore
   const args = { version: draft.version, changes: [{ pageId: 'home', field: 'title', value: { fi } }] }
   const checked = await run(codex, 'validate_changes', args)
   assert.equal(checked.saved, false)
-  assert.ok(stored() === raw)
+  assert.ok((await stored()) === raw)
   const saved = await run(codex, 'save_draft_changes', args)
   assert.deepEqual(saved.changes, [{ pageId: 'home', field: 'title', languages: ['fi'] }])
   assert.equal(saved.version, draft.version + 1)
   home.title.fi = fi
-  assert.deepEqual(JSON.parse(stored()), legacy)
+  assert.deepEqual(JSON.parse(await stored()), legacy)
   const snapshot = (await asStaff('/snapshots')).snapshots[0]
   assert.equal(snapshot.version, saved.version)
-  assert.ok(db.prepare('SELECT original FROM draft_snapshots WHERE id=?').get(snapshot.id).original === raw)
+  assert.ok(
+    (await owner.read((sql) => sql.get('SELECT original FROM draft_snapshots WHERE id=?', snapshot.id)))
+      .original === raw,
+  )
   const preview = await (await fetch(origin + '/api/guide?preview=1', { headers: staff })).json()
   assert.equal(preview.pajulahti.pages.find((p) => p.id === 'home').title.fi, fi)
   assert.deepEqual(await live(), guest)
   const undone = await asStaff('/snapshots/' + snapshot.id + '/undo', { version: saved.version })
-  assert.ok(stored() === raw, 'Undo must restore the exact original JSON, including whitespace and key order')
+  assert.ok(
+    (await stored()) === raw,
+    'Undo must restore the exact original JSON, including whitespace and key order',
+  )
   assert.deepEqual(undone, { ...before, version: saved.version + 1 })
   assert.equal((await asStaff('/snapshots')).snapshots[0].status, 'undone')
   assert.deepEqual(await live(), guest)
 })
 
 test('MCP rejects a batch that would create or remove a display-only legacy schedule', async (t) => {
-  const stored = () => db.prepare("SELECT draft FROM docs WHERE id='pajulahti'").get().draft
-  const replace = db.prepare("UPDATE docs SET draft=? WHERE id='pajulahti'")
-  const initial = stored()
-  t.after(() => replace.run(initial))
+  const stored = async () =>
+    (await owner.read((sql) => sql.get("SELECT draft FROM docs WHERE id='pajulahti'"))).draft
+  const replace = (draft) =>
+    owner.write((sql) => sql.run("UPDATE docs SET draft=? WHERE id='pajulahti'", draft))
+  const initial = await stored()
+  t.after(() => replace(initial))
   const legacy = JSON.parse(initial)
   const home = legacy.pages.find((p) => p.id === 'home')
   const activities = home.sections.find((s) => s.id === 'activities')
   delete activities.items.find((i) => i.id === 'gym').times
   const original = JSON.stringify(legacy)
-  replace.run(original)
+  await replace(original)
   const gym = { pageId: 'home', sectionId: 'activities', itemId: 'gym' }
   const { version, draft } = await run(claude, 'get_draft', gym)
   assert.equal(draft.times.length, 1)
@@ -437,12 +446,12 @@ test('MCP rejects a batch that would create or remove a display-only legacy sche
       assert.match(error.message, /staff/)
     }
   }
-  assert.ok(stored() === original)
+  assert.ok((await stored()) === original)
   assert.deepEqual(await asStaff('/snapshots'), index)
 })
 
 test('MCP rejects unsafe origins and missing credentials without exposing secrets or following redirects', async (t) => {
-  const key = createContentKey(db, 'Boundary check')
+  const key = await createContentKey(owner, 'Boundary check')
   for (const bad of [
     'http://guest.example.org',
     'https://guest.example.org/admin',
