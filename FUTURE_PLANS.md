@@ -2,6 +2,31 @@
 
 Launch the guide at **`opas.kolmekampusta.fi`** with a **Pajulahti** pilot, then add **Kisakallio** after reviewing the pilot. Guests should be able to open the public guide from a link or QR code without installing an app, creating an account or accepting notifications.
 
+## Pajulahti launch progress
+
+**2 of 10 steps merged into `main`** as of 27 December 2026. Step 3 is in progress. Steps 4–10 are pending.
+
+**Customer launch is pending.** The [private rehearsal](postgres/README.md) tests guide editing, the Content API and Codex on SQLite and PostgreSQL. Named staff accounts work in the PostgreSQL rehearsal. The public demos still use sample data.
+
+| Step | Deliverable | Work status | Merged into `main` | Remaining work |
+| --- | --- | --- | --- | --- |
+| 1 | Guide content, staff editing and Content API | Complete in rehearsal | [PR #8](https://github.com/HomeTeamHeroes/3k-guests/pull/8) · [Tests passed](https://github.com/HomeTeamHeroes/3k-guests/actions/runs/52178021899) | Verify draft isolation, publishing and undo on protected Vercel and Neon staging. |
+| 2 | Named staff accounts, sessions and permissions | Complete in rehearsal | [PR #9](https://github.com/HomeTeamHeroes/3k-guests/pull/9) · [Tests passed](https://github.com/HomeTeamHeroes/3k-guests/actions/runs/52179647738) | Add multifactor authentication and test login limits behind the hosted proxy in step 8. |
+| 3 | Events, stays, activities, surveys, coupons and Klubi | **In progress** | — | Migrate guest records to PostgreSQL and test access boundaries with fictional stays. |
+| 4 | Private image uploads | Pending | — | Move images to Vercel Blob and verify draft and published access. |
+| 5 | Scheduled surveys | Pending | — | Replace the server timer and test missed and duplicate runs in the test outbox. |
+| 6 | Public caching and costs | Pending | — | Refresh public content on publication, exclude private responses and measure usage. |
+| 7 | Backups and recovery | Pending | — | Automate encrypted backups and time a full database and media restore. |
+| 8 | Security and privacy | Pending | — | Verify staff and guest access, retention, deletion and provider agreements. |
+| 9 | Production deployment | Pending | — | After approval, deploy to `opas.kolmekampusta.fi` and check HTTPS and QR links. |
+| 10 | Staff training and Pajulahti pilot | Pending | — | Rehearse a stay with staff and review feedback before adding Kisakallio. |
+
+The [roadmap on `main`](https://github.com/HomeTeamHeroes/3k-guests/blob/main/FUTURE_PLANS.md#pajulahti-launch-progress) records merged work. [Open pull requests](https://github.com/HomeTeamHeroes/3k-guests/pulls) show changes awaiting review.
+
+<!-- Update this tracker with every step. Record completed work, remaining checks, the PR and the next step. Count only steps merged on main and verify the tracker there after each merge. Confirm the live deployment separately. -->
+
+## Milestones
+
 The [production hosting plan](PRODUCTION_HOSTING.md) puts the React app and API on Vercel Pro and the PostgreSQL database on Neon Launch. Budget **€40–50 per month before VAT** for the pilot, including the existing Vercel subscription. See the [monthly estimates](PRODUCTION_HOSTING.md#monthly-cost) for the additional cost and usage assumptions.
 
 The hybrid approach has two stages. At launch, the existing Drupal site can link to the standalone guide. In milestone 2, selected public information can also appear on Drupal pages automatically. The guide remains usable independently of Drupal.
@@ -25,7 +50,7 @@ Lower numbers come first. Features with the same number share a priority. Diffic
 
 ## 1. Ready for customers
 
-The [private guide rehearsal](postgres/README.md) runs the staff editor, Content API and MCP tests on SQLite and disposable PostgreSQL. Named staff accounts and sessions now use PostgreSQL in the rehearsal. Next, migrate stay, activity, survey, coupon and Klubi records and verify the full workflow on protected staging. Staff retain control of publishing. Customer records, survey answers and email delivery stay outside the assistant’s permissions.
+The [launch tracker](#pajulahti-launch-progress) shows the delivery order for this milestone. The priorities below group features by importance. Staff retain control of publishing. Customer records, survey answers and email delivery stay outside the assistant’s permissions.
 
 | Priority | Feature | What changes and why it matters | Difficulty |
 | --- | --- | --- | --- |
