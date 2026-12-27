@@ -999,6 +999,11 @@ test('An activity exception can be today, including across New Year, language an
 
 test('Compact home, arrival, Today and the dated week work in all guest languages', async (t) => {
   const { page, site, errors } = await phone(t)
+  const diningLabels = {
+    fi: 'Kysy ruokailusta ravintolasta',
+    en: 'Ask the restaurant about meals',
+    sv: 'Fråga restaurangen om måltider',
+  }
   await page.clock.setFixedTime(new Date('2026-12-25T08:00:00Z'))
   await page.emulateMedia({ reducedMotion: 'reduce' })
   for (const id of campuses) {
@@ -1031,7 +1036,12 @@ test('Compact home, arrival, Today and the dated week work in all guest language
       if (id === 'pajulahti') {
         assert.equal(await page.locator('.week-exception time[datetime="2026-12-23"]').count(), 2)
       }
-      await page.locator('.dining-help[href^="tel:"]').waitFor()
+      const diningHelp = page.locator('.dining-help')
+      assert.equal(await diningHelp.innerText(), diningLabels[lang])
+      assert.equal(
+        await diningHelp.getAttribute('href'),
+        id === 'pajulahti' ? 'tel:+358447755370' : 'tel:+358505296514',
+      )
       await page.locator('.week-panel summary').evaluate((el) => el.scrollIntoView({ block: 'start' }))
       await page.locator('.guest-head.scrolled').waitFor()
       await save('week')

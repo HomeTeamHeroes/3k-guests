@@ -410,8 +410,14 @@ function AgendaItem({ card, topic }) {
   )
 }
 
+// Direct dining services at Iso-Kukkanen and Sport, independent of reception.
+const restaurantCalls = {
+  pajulahti: 'tel:+358447755370',
+  kisakallio: 'tel:+358505296514',
+}
+
 export function Dining({ s }) {
-  const { date, now, lang, t, c, u, design, style } = useGuide()
+  const { date, now, lang, t, c, u, design, style, scope } = useGuide()
   const expanded = s.layout === 'schedule'
   const source = expanded
     ? c.pages.find((p) => p.id === 'home')?.sections.find((i) => i.layout === 'today')
@@ -424,7 +430,7 @@ export function Dining({ s }) {
   const dayFormat = weekdayFormat(lang)
   const day = dayFormat.format(new Date(date + 'T12:00Z'))
   const buttons = items.filter((i) => i.format === 'button')
-  const plan = dayPlan(c, date, t)
+  const restaurantCall = restaurantCalls[scope]
   const clock = helsinkiClock(now)
   const { meal, open, extra } = mealForNow(times, date, clock, t)
   const tomorrow = hybrid && !meal ? nextOpening(source, date, t) : undefined
@@ -475,7 +481,7 @@ export function Dining({ s }) {
           <>
             {times.length > 0 && <MealPreview meal={meal} source={source} tomorrow={tomorrow} open={open} />}
             <DayAgenda
-              plan={plan}
+              plan={dayPlan(c, date, t)}
               clock={clock}
               source={source}
               schedule={times.length ? schedule : null}
@@ -488,13 +494,13 @@ export function Dining({ s }) {
       </div>
       {expanded && hybrid && <Buttons items={buttons} />}
       {expanded && <WeeklyDining times={times} dayFormat={dayFormat} />}
-      {expanded && plan.reception?.target?.startsWith('tel:') && (
-        <Action className="dining-help" target={plan.reception.target}>
+      {expanded && restaurantCall && (
+        <Action className="dining-help" target={restaurantCall}>
           <Icon name="Phone" size={18} />
           {t({
-            fi: 'Kysy ruokailusta vastaanotosta',
-            en: 'Ask reception about meals',
-            sv: 'Fråga receptionen om måltider',
+            fi: 'Kysy ruokailusta ravintolasta',
+            en: 'Ask the restaurant about meals',
+            sv: 'Fråga restaurangen om måltider',
           })}
         </Action>
       )}
