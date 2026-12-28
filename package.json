@@ -11,6 +11,7 @@
     "build:vercel": "node scripts/build-vercel.js",
     "build:staging": "npm run build && node scripts/build-staging.js",
     "demo:surveys": "npm run build && node server.js --survey-demo",
+    "pilot:roster": "node scripts/pilot-roster.js",
     "test:demo": "npm run build:demo && node --test tests/demo.test.js",
     "test:phone": "npm run build:vercel && node --test tests/phone-demo.js",
     "test:postgres": "node --test --test-concurrency=1 tests/postgres.js tests/staff-postgres.js tests/content.test.js tests/assistant-edits.test.js tests/mcp.test.js tests/surveys.test.js tests/coupons.test.js tests/blob-postgres.js tests/outbox-postgres.js tests/public.test.js tests/recovery-postgres.js tests/security-postgres.js tests/staging-postgres.js",
