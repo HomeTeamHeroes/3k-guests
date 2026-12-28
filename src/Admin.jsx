@@ -16,24 +16,30 @@ import './admin.css'
 import SurveyAdmin from './SurveyAdmin'
 import AssistantEdits, { useSnapshots } from './AssistantEdits'
 
-function Login({ setup, onSuccess, a, campus, named }) {
+function Login({ setup, onSuccess, a, campus, named, mfa }) {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState(''),
     [code, setCode] = useState(''),
+    [otp, setOtp] = useState(''),
     [error, fail] = useState('')
   async function login(e) {
     e.preventDefault()
     try {
-      await request('login', { password, code, ...(named && { username }) })
+      await request('login', { password, code, ...(named && { username }), ...(mfa && { otp }) })
       onSuccess()
     } catch (err) {
       fail(
         err.message === 'rate'
           ? a('Yritä uudelleen viiden minuutin kuluttua.', 'Try again in five minutes.')
-          : a(
-              'Tarkista salasana ja mahdollinen asennuskoodi.',
-              'Check your password and setup code, if required.',
-            ),
+          : mfa
+            ? a(
+                'Tarkista käyttäjätunnus, salasana ja koodit. Käytä uutta vahvistuskoodia.',
+                'Check your username, password and codes. Use a fresh authenticator code.',
+              )
+            : a(
+                'Tarkista salasana ja mahdollinen asennuskoodi.',
+                'Check your password and setup code, if required.',
+              ),
       )
     }
   }
@@ -58,7 +64,7 @@ function Login({ setup, onSuccess, a, campus, named }) {
             <Field
               label={a('Asennuskoodi ensimmäisellä kirjautumiskerralla', 'Setup code for first sign-in')}
               type="password"
-              autoComplete="one-time-code"
+              autoComplete={mfa ? 'off' : 'one-time-code'}
               value={code}
               onChange={setCode}
             />
@@ -94,6 +100,18 @@ function Login({ setup, onSuccess, a, campus, named }) {
           maxLength={256}
           required
         />
+        {mfa && (
+          <Field
+            label={a('Vahvistussovelluksen koodi', 'Authenticator code')}
+            value={otp}
+            onChange={setOtp}
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            pattern="[0-9]{6}"
+            maxLength={6}
+            required
+          />
+        )}
         {error && <p role="alert">{error}</p>}
         <button type="submit" className="primary">
           {setup ? a('Luo tili', 'Create account') : a('Kirjaudu', 'Sign in')}
@@ -555,6 +573,7 @@ export default function Admin() {
           <Login
             a={a}
             named={session.named}
+            mfa={session.mfa}
             setup={session.setup}
             campus={session.campus}
             onSuccess={reload}

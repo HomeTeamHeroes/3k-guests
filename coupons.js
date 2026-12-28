@@ -1,4 +1,5 @@
 import { rejected } from './guestRoutes.js'
+import { loginLimiter } from './loginLimits.js'
 import { randomBytes } from 'node:crypto'
 import { z } from 'zod'
 import { digest, secret } from './surveyQueue.js'
@@ -42,7 +43,7 @@ export function installCoupons({ app, db, staff, currentVisit, campusOnly, cooki
   const options = cookies.options
   const pattern = new RegExp('(?:^|; *)' + cookie + '=([a-f0-9]{64})')
   const session = (req) => digest(req.headers.cookie?.match(pattern)?.[1] || '')
-  const attempts = new Map()
+  const attempt = loginLimiter('klubi')
   app.get(
     path,
     campusOnly,
@@ -76,10 +77,6 @@ export function installCoupons({ app, db, staff, currentVisit, campusOnly, cooki
     campusOnly,
     write(async (sql, req) => {
       const now = Date.now()
-      const ip = req.socket.remoteAddress
-      for (const [key, r] of attempts) if (r.until <= now) attempts.delete(key)
-      const record = attempts.get(ip) || { count: 0, until: now + 300000 }
-      if (record.count >= 12) return rejected(429, 'rate')
       const { email, access } = z
         .object({
           email: z.string().trim().toLowerCase().max(254).email(),
@@ -87,15 +84,15 @@ export function installCoupons({ app, db, staff, currentVisit, campusOnly, cooki
         })
         .parse(req.body)
 
-      record.count++
-      attempts.set(ip, record)
+      const success = await attempt(sql, req, email, now)
+      if (!success) return rejected(429, 'rate')
       const member = await sql.get(
         'SELECT id FROM klubi_members WHERE email=? AND "accessHash"=?' + sql.lock,
         email,
         digest(access),
       )
       if (!member) return rejected(403, 'unavailable')
-      record.count--
+      await success(sql)
       const key = secret()
       const duration = 86400000
       await sql.run('DELETE FROM klubi_sessions WHERE expires<=? OR key=?', now, session(req))

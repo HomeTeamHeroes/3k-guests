@@ -60,6 +60,7 @@ test('Operator setup is single-use, mandatory and bound to the named account', a
   assert.equal((await request('surveys/pajulahti', second)).status, 200)
   assert.equal((await request('surveys/kisakallio', second)).status, 404)
   assert.equal((await request('logout', second, {}, { origin: 'https://other.invalid' })).status, 403)
+  assert.equal((await request('logout', second, {}, { origin: origin.replace('http:', 'https:') })).status, 403)
   assert.equal((await request('logout', second, {})).status, 200)
   assert.equal((await request('docs/pajulahti', second)).status, 401)
 })
