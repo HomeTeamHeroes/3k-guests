@@ -1,24 +1,20 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { euArchive } from '../postgres/archive.js'
-import { checkSchedule } from '../postgres/backupSchedule.js'
+import { backupWindow, checkSchedule } from '../postgres/backupSchedule.js'
 
 // The monitor takes a separate, read-only bucket key. It never needs a database
 // connection, an age identity, an image token or the cron bearer.
 async function monitor(env) {
   const {
     GUIDE_PG_ID: source,
-    GUIDE_RELEASE: release,
     GUIDE_BACKUP_SIGNING_KEY: key,
     GUIDE_RECEIPTS: dir,
   } = env
-  const start = Date.parse(env.GUIDE_BACKUP_START)
-  const end = Date.parse(env.GUIDE_BACKUP_STOP)
+  const window = backupWindow(env)
   if (
     !dir ||
     env.GUIDE_PG_ENV !== 'staging' ||
-    !Number.isFinite(start) ||
-    !Number.isFinite(end) ||
     env.GUIDE_PG_URL ||
     env.GUIDE_OPERATOR_URL ||
     env.GUIDE_MIGRATION_URL ||
@@ -33,10 +29,8 @@ async function monitor(env) {
   try {
     const { latest, ageMinutes } = await checkSchedule({
       source,
-      release,
+      ...window,
       key,
-      start,
-      end,
       archive,
       clock: Date.now,
     })

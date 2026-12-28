@@ -4,6 +4,42 @@ const halfHour = 1800000
 const day = 86400000
 const slot = (ms) => Math.floor(ms / halfHour) * halfHour
 const tier = (ms) => (slot(ms) % day === 0 ? 'daily' : 'frequent')
+const commit = /^[a-f0-9]{40}$/
+
+// Both writer and monitor must agree on the time window and the release for each
+// UTC slot. Only an explicit opt-in can extend a rehearsal indefinitely.
+export function backupWindow(env) {
+  const start = Date.parse(env.GUIDE_BACKUP_START)
+  const continuous = env.GUIDE_BACKUP_STOP === 'continuous'
+  const end = continuous ? Number.MAX_SAFE_INTEGER : Date.parse(env.GUIDE_BACKUP_STOP)
+  const release = env.GUIDE_RELEASE
+  const previousRelease = env.GUIDE_PREVIOUS_RELEASE
+  const from = env.GUIDE_RELEASE_FROM
+  if (
+    !Number.isFinite(start) ||
+    !Number.isFinite(end) ||
+    end <= start ||
+    (!continuous && end - start > 7 * day) ||
+    !commit.test(release)
+  )
+    throw Error('Unexpected backup environment')
+  if (previousRelease === undefined && from === undefined) return { start, end, release }
+  const releaseFrom = Date.parse(from)
+  if (
+    !commit.test(previousRelease) ||
+    previousRelease === release ||
+    !from?.endsWith('Z') ||
+    releaseFrom !== slot(releaseFrom) ||
+    releaseFrom <= start ||
+    releaseFrom >= end
+  )
+    throw Error('Unexpected backup environment')
+  return { start, end, release, previousRelease, releaseFrom }
+}
+
+function slotRelease(opts, ms) {
+  return ms < opts.releaseFrom ? opts.previousRelease : opts.release
+}
 
 function requirePoint(ok) {
   if (!ok) throw Error('Invalid or unavailable recovery point')
@@ -26,8 +62,8 @@ function sign(key, path, body) {
 function validate(point, opts, ms) {
   const time = Date.parse(point.snapshot)
   requirePoint(
-    point.release === opts.release &&
-      /^[a-f0-9]{40}$/.test(point.release) &&
+    point.release === slotRelease(opts, ms) &&
+      commit.test(point.release) &&
       slot(time) === slot(ms) &&
       time >= opts.start &&
       time < opts.end &&
@@ -67,6 +103,8 @@ export async function scheduledBackup(opts) {
     requirePoint(locked)
     const previous = await readPoint(opts, now)
     if (previous) return { status: 'verified', point: previous }
+    // A replacement may verify a completed slot, never write for its predecessor.
+    requirePoint(slotRelease(opts, now) === opts.release)
     const path = pointKey(opts, now)
     sign(opts.key, path, '')
     const body = JSON.stringify(await opts.capture())
