@@ -219,6 +219,9 @@ test('Named pilot roles have separate read, write, lookup and export boundaries'
     await call(reception, '/member', { email, tags: [], ...bad }, 422)
   await call(reception, '/tags/' + id, { tags: ['private note'] }, 422)
   await call(reception, '/member', { email, tags: ['group-a'] })
+  assert.deepEqual(Object.keys(await call(reception, '/lookup', { email })), ['stays'])
+  assert.deepEqual(Object.keys(await call(reception, '/lookup', { email, area: 'members' })), ['members'])
+  await call(reception, '/lookup', { email, area: 'all' }, 422)
   const p = {
     code: 'GROUP-A',
     title: 'Group A',

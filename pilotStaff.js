@@ -79,17 +79,21 @@ export function installPilotStaff(app, staff, { inspect, update }, readCoupons) 
   app.post(
     staff + '/lookup',
     inspect('reception', async (sql, req) => {
-      const { email } = lookup.parse(req.body)
+      const { email, area } = lookup
+        .extend({ area: z.enum(['stays', 'members']).default('stays') })
+        .parse(req.body)
+      if (area === 'members') {
+        const members = await sql.all('SELECT id,email,tags FROM klubi_members WHERE email=?', email)
+        return { members: members.map((m) => ({ ...m, tags: allowedTags(m.tags) })) }
+      }
       const stays = await sql.all(
         `SELECT s.id,email,"checkIn","checkOut",code,t.tags FROM stays s
       LEFT JOIN stay_tags t ON t.stay=s.id WHERE campus=? AND email=? ORDER BY "checkOut" DESC`,
         req.params.campus,
         email,
       )
-      const members = await sql.all('SELECT id,email,tags FROM klubi_members WHERE email=?', email)
       return {
         stays: stays.map((s) => ({ ...s, tags: allowedTags(s.tags) })),
-        members: members.map((m) => ({ ...m, tags: allowedTags(m.tags) })),
       }
     }),
   )

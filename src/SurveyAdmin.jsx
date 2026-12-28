@@ -77,12 +77,14 @@ export default function SurveyAdmin({ a, lang, scope, expired, campus, role }) {
     notify('')
     report('')
     try {
-      const result = await request(path + endpoint, body)
+      const area = tab === 'members' ? 'members' : 'stays'
+      const result = await request(path + endpoint, endpoint === '/lookup' ? { ...body, area } : body)
       if (endpoint === '/lookup') {
         lookup.current = body.email
         store(result)
       } else if (!endpoint || reload) {
-        if (reception && lookup.current) store(await request(path + '/lookup', { email: lookup.current }))
+        if (reception && lookup.current)
+          store(await request(path + '/lookup', { email: lookup.current, area }))
         else store(!endpoint ? result : await request(path))
       }
       return result

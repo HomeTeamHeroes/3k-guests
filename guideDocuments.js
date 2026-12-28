@@ -139,6 +139,7 @@ export function createGuideDocuments(store, demo = false, pilot = false) {
       if (pilot) {
         const projected = view(structuredClone(draft.visible))
         for (const [index, change] of batch.changes.entries()) {
+          if (change.pageId === 'map') return { status: 422, error: 'invalidField', index }
           const field = draftField(projected, change)
           if (field.error && !draftField(draft.visible, change).error) return { ...field, index }
         }

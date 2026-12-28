@@ -192,7 +192,7 @@ function Studio({
     [error, report] = useState(''),
     [preview, showPreview] = useState(false)
   const doc = state?.draft
-  const canReview = edit && scope === 'pajulahti' && state?.reviewEnabled
+  const canReview = guide && scope === 'pajulahti' && state?.reviewEnabled
   const reviewing = section === 'assistant'
   const feed = useSnapshots(canReview && section !== 'surveys' && state.version, reviewing)
   const stale = canReview && feed.index?.version > state.version
@@ -535,7 +535,7 @@ function Studio({
               )}
               {doc && (
                 <div inert={busy} className="editor-body" key={scope + section}>
-                  {!edit ? (
+                  {!edit && !reviewing ? (
                     <>
                       <h2>
                         {a('Julkaisun tarkistus', 'Review publication')} · {state.version}
@@ -548,7 +548,11 @@ function Studio({
                       </p>
                     </>
                   ) : reviewing && canReview ? (
-                    <AssistantEdits {...{ feed, lang, a, dirty }} version={state.version} undo={recover} />
+                    <AssistantEdits
+                      {...{ feed, lang, a, dirty }}
+                      version={state.version}
+                      undo={edit ? recover : undefined}
+                    />
                   ) : Panel ? (
                     <Panel />
                   ) : (

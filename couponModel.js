@@ -9,7 +9,7 @@ const id = z.number().int().positive().optional()
 export const memberInput = z.strictObject({
   id,
   email: z.string().trim().toLowerCase().max(254).email(),
-  tags,
+  tags: tags.default([]),
 })
 const date = z.string().regex(/^20\d\d-\d\d-\d\dT\d\d:\d\d$/)
 const translation = (n) =>

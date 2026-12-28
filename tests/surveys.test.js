@@ -216,7 +216,7 @@ test('Private programmes, isolated stays, protected imports, revocation and sing
     if (pg && path === '/programme') {
       const res = await api(base + path, { ...body, visible: false }, cookie)
       if (body.visible && res.ok) {
-        const { items } = await (await api(base + '/releases', null, publisher)).json()
+        const { items } = await (await api(base + '/releases', undefined, publisher)).json()
         const version = items.find((r) => r.item.code === body.code).version
         assert.equal((await api(base + '/release', { version, enabled: true }, publisher)).status, 200)
       }
@@ -230,7 +230,7 @@ test('Private programmes, isolated stays, protected imports, revocation and sing
   const day = guestDate()
   async function hide() {
     if (!pg) return
-    const { items } = await (await api(base + '/releases', null, publisher)).json()
+    const { items } = await (await api(base + '/releases', undefined, publisher)).json()
     const { version } = items.find((r) => r.item.code === 'CAMP')
     assert.equal((await api(base + '/release', { version, enabled: false }, publisher)).status, 200)
   }
@@ -315,6 +315,7 @@ test('Private programmes, isolated stays, protected imports, revocation and sing
   await staff('/programme', { ...p, planner: { ...planner, enabled: false } })
   assert.equal((await myProgramme()).planner, undefined)
   assert.equal((await api(visit + '/plan', update, visitor)).status, 403)
+  await hide()
   await staff('/programme', { ...p, planner })
   assert.deepEqual((await myProgramme()).planner.entries, [row])
   if (pg) assert.equal((await api(other, undefined, visitor)).status, 404)
@@ -426,6 +427,9 @@ test('Staff import, programme, invitation, mobile guest form and reporting in se
     await page.context().addCookies([{ url: host, name, value }])
     await page.goto('/admin/surveys')
     await btn(page, 'EN · English').click()
+    assert.equal(await btn(page, 'Map points').count(), 0)
+    assert.equal(await btn(page, 'Map legend').count(), 0)
+    if (role !== 'publisher') assert.equal(await btn(page, 'Publish').count(), 0)
     return page
   }
   if (pg) admin = await asRole('reception')
@@ -487,6 +491,7 @@ test('Staff import, programme, invitation, mobile guest form and reporting in se
   const guest = await open(360)
   await guest.goto('/pajulahti?lang=en')
   await guest.getByText('My course or camp', { exact: true }).click()
+  if (pg) assert.equal(await guest.locator('a[href*="/map"]').count(), 0)
   await guest.getByLabel('Email', { exact: true }).fill('AINO@example.com')
   await guest.getByLabel('Personal code').fill(access)
   await btn(guest, 'Show my programme').click()

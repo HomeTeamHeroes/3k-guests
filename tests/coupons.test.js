@@ -111,9 +111,9 @@ test('Only staff can see or change tags and scheduling. Guest, member and public
     if (path.startsWith('/remove-coupon')) return api(staff + path, body, marketing, status)
     if (path.startsWith('/access/')) return api(staff + path, { email: 'aino@example.com' }, auth, status)
     if (!path) {
-      const lookup = async (email) => (await api(staff + '/lookup', { email }, auth)).data
+      const lookup = async (email, area) => (await api(staff + '/lookup', { email, area }, auth)).data
       const { stays } = await lookup('aino@example.com')
-      const { members } = await lookup(sampleMember.email)
+      const { members } = await lookup(sampleMember.email, 'members')
       const { coupons } = (await api(staff, null, marketing)).data
       return { data: { members, stays, coupons } }
     }
