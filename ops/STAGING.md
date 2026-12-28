@@ -54,3 +54,16 @@ The second rehearsal on 28 December 2026 used the protected guide and outbox wor
 Temporary credentials issued for these checks were revoked. Both projects redirected anonymous and retired-credential requests to Vercel sign-in. The small runtime log sample did not establish provider-wide redaction. Verify shared campus networks, device enrolment and account recovery with staff, real phones, peak traffic, a worker redeploy interruption, the midnight backup, independent alerting and owner decisions before launch. The restored copy used a disposable local database. No live erasure or customer import was performed.
 
 The [half-hourly staging backup](RECOVERY.md#protected-scheduler-and-s3-checks) produced a signed EU R2 recovery point without manual intervention. Its isolated scheduler is set to stop on 4 January 2027 at 08:00 UTC. No production service or customer backup policy has been activated.
+
+## Protected schema 8 checks
+
+On 28 December 2026 the app, outbox worker and encrypted backup scheduler switched to the same build in three protected Frankfurt projects. Schema 8 combines staff roles and Klubi receipts. The staged app refused the old schema before promotion. The migration checked the staging identity and excluded concurrent backup and staff writes. No active staff, staff sessions or worker claims were present. The guide history and original coupon timestamp survived. The [backup continuity exercise](RECOVERY.md#backup-continuity-across-the-staff-role-upgrade) verified the scheduled snapshots and a restore on each side of the change.
+
+| Exercise | Observed result |
+| --- | --- |
+| Deployment protection | Each project alias and each direct deployment URL redirected anonymous requests to sign-in. The app and worker did the same with their retired test credentials. |
+| Guest guide | The guide loaded in Finnish, English and Swedish in a 375-pixel browser viewport. The campus map was absent. Direct, nested, preview, admin, mixed-case and encoded map paths and the old artwork returned 404. The public guide contained only shared and Pajulahti content. A matching ETag returned 304. |
+| Hosted assets | The browser-facing JavaScript and CSS matched all 11 files in the tested pilot package. Checks found no map controls or embedded database URLs. |
+| Private operations | Without a staff session the app rejected a guide document read, an email lookup and an export. The survey endpoint rejected unexpected fields and an invalid score. The worker refused requests without its own credential and accepted an authenticated local-outbox run. |
+
+These were automated tests with fictional records. The browser viewport does not establish real-device behaviour. Continue the owner review, device and staff rehearsal, provider log checks and recovery exercises before considering production.
