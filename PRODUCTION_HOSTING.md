@@ -1,6 +1,6 @@
 # Pajulahti production hosting plan
 
-Launch the standalone guest guide at **`opas.kolmekampusta.fi`** using **Vercel Pro and Neon Launch**. Start with Pajulahti. Keep the existing Drupal website at `www.kolmekampusta.fi`. An ordinary link from Drupal is enough for launch. [Sharing selected public content with Drupal](#drupal-integration-in-milestone-2) follows in the second [roadmap milestone](FUTURE_PLANS.md#2-reduce-operational-workload).
+Launch the full standalone guest app without the campus map at **`opas.kolmekampusta.fi`** using **Vercel Pro and Neon Launch**. Start with Pajulahti. Keep the existing Drupal website at `www.kolmekampusta.fi`. An ordinary link from Drupal is enough for launch. [Sharing selected public content with Drupal](#drupal-integration-in-milestone-2) follows in the second [roadmap milestone](FUTURE_PLANS.md#2-reduce-operational-workload).
 
 **Status.** The [first hosted rehearsal](ops/STAGING.md#first-hosted-rehearsal) verified the private Vercel guide and worker with Neon, private Blob and an encrypted EU R2 restore. The [temporary backup scheduler](ops/RECOVERY.md#protected-scheduler-and-s3-checks) runs separately in Frankfurt. Its first unattended copy passed signed receipt and manifest verification. Both public demos remain on sample data. The week of measurements, operational checks, owner approval, production release and DNS changes are pending.
 
@@ -71,13 +71,13 @@ Before launch, measure a representative week and a busy arrival in protected sta
 
 ### 3. Rehearse recovery
 
-The [recovery runbook](ops/RECOVERY.md) includes an encrypted logical backup, a twice-hourly worker configuration and a restore rehearsal. The manual EU copy passed. Recurring off-site backups, retention and monitoring still need verification.
+The [recovery runbook](ops/RECOVERY.md) includes an encrypted logical backup, a twice-hourly worker configuration and a restore rehearsal. The first scheduled EU copy and restore passed. Confirm the midnight tier, retention policy and independent alerting.
 
-Aim to lose **at most one hour of changes** and **restore service within four hours**. These are targets to verify with the person who will respond to alerts.
+Aim to lose **at most one hour of changes** and **restore service within four hours**. Verify these agreed targets in a service-level drill. The pilot owner holds responsibility for the recovery key. IT will propose custody and emergency access procedures.
 
-1. Configure seven days of [Neon point-in-time recovery](https://neon.com/docs/postgres/backup-restore/branch-restore). Test recovery of an accidental edit into an isolated copy.
+1. The fictional rehearsal uses seven days of [Neon point-in-time recovery](https://neon.com/docs/postgres/backup-restore/branch-restore). Agree the production window with the privacy owner. Test recovery of an accidental edit into an isolated copy.
 2. Every 30 minutes, run a protected [PostgreSQL export](https://neon.com/docs/guides/export-neon-postgres-compatible) over a direct connection and capture newly referenced images, including drafts and older revisions. Track each set with file checksums, timestamps, schema version and release ID. Mark it complete only after verifying every reference.
-3. Encrypt each set before sending it to a separate [EU-restricted R2 bucket](https://developers.cloudflare.com/r2/reference/data-location/). Keep the recovery key separate. Use [retention locks](https://developers.cloudflare.com/r2/buckets/bucket-locks/) and [expiry rules](https://developers.cloudflare.com/r2/buckets/object-lifecycles/). Subject to privacy review, retain frequent copies for 48 hours and a daily copy for 30 days. Keep shared media until the last referencing backup expires.
+3. Encrypt each set before sending it to a separate [EU-restricted R2 bucket](https://developers.cloudflare.com/r2/reference/data-location/). Keep the recovery key separate. After approval, use [retention locks](https://developers.cloudflare.com/r2/buckets/bucket-locks/) and [expiry rules](https://developers.cloudflare.com/r2/buckets/object-lifecycles/). The privacy owner will propose separate retention periods for frequent and daily copies. Keep shared media until the last referencing backup expires.
 4. Measure outbound data at Neon before committing to this schedule. At 1,460 exports per month, 200 MB sent per export consumes about 292 GB. Sending 1 GB each time would add USD 86.40 in excess transfer alone, before app traffic. If necessary, switch to incremental backups with verified full restores and reprice the worker.
 5. Alert on failures or a verified copy older than one hour. Before launch and monthly thereafter, restore an off-site set into a fresh environment with sending disabled. Check row counts, relationships, media, history, exact undo and pending invitations. Time the exercise and remove test copies securely.
 
@@ -87,9 +87,9 @@ Aim to lose **at most one hour of changes** and **restore service within four ho
 
 The [technical review and data-owner checklist](ops/SECURITY.md) records implemented controls, the staging erasure procedure and outstanding decisions. Customer data remains out of scope until approval.
 
-- Replace the shared staff password with named accounts and multifactor authentication. Set shared rate limits for staff, guest and Klubi sign-in. Test attempts from a shared campus Wi-Fi address and verify proxy handling.
+- Require named accounts with multifactor authentication. Separate stay and code access for reception, content and campaign editing for marketing, publication for designated publishers and guest exports for approved leads. Set shared rate limits for staff, guest and Klubi sign-in. Test attempts from a shared campus Wi-Fi address and verify proxy handling.
 - Separate hosting, database and backup administration. Scope secrets to the correct environment, rehearse rotation and exclude guest details, tokens, cookies and request bodies from logs. Keep any future production Content API key limited to the approved campus and draft workflow.
-- Review provider agreements, data locations, transfers and retention with the data owner. Include [Vercel](https://vercel.com/legal/dpa), [Neon](https://neon.com/platform-terms) and [Cloudflare](https://www.cloudflare.com/cloudflare-customer-dpa/). Check event names, survey free text, photo rights and deletion rules for stays, answers, logs, exports and backups.
+- The pilot owner coordinates the reviews with specialists as needed. Check provider agreements, data locations and transfers. The privacy owner proposes retention periods. Include [Vercel](https://vercel.com/legal/dpa), [Neon](https://neon.com/platform-terms) and [Cloudflare](https://www.cloudflare.com/cloudflare-customer-dpa/). Verify neutral event names, structured feedback without free text, photo rights and deletion rules for stays, answers, logs, exports and backups.
 
 **Ready when** anonymous, guest, staff and assistant access tests pass, and the data owner approves what can be collected and retained.
 
@@ -99,7 +99,7 @@ First complete the [protected staging checklist](ops/STAGING.md). The staging bu
 
 1. Rehearse with fictional data, then freeze edits and take a consistent SQLite backup with its uploads. Import approved shared and Pajulahti content, history, drafts, review records and media. Compare versions and checksums. Exclude sample stays, setup codes, credentials, sessions and test campaigns.
 2. After release approval, add only `opas.kolmekampusta.fi` to the production project. Set the project-specific [CNAME at the existing DNS provider](https://vercel.com/docs/domains/working-with-domains/add-a-domain). Leave `www`, the root domain and mail records unchanged. Verify [HTTPS](https://vercel.com/docs/domains/set-up-custom-domain), allowed origins, staff protection and signed-out guest access. Check Finnish, English and Swedish links on real phones before printing QR codes.
-3. Start with the public guide. Approve real guest imports and email delivery separately. Require a controlled delivery test before wider sending. Assign an owner to monitor errors, availability, queue age, failed sends, backup freshness and spend.
+3. Verify the full Pajulahti release with fictional users, including personal programmes, activities, structured surveys, Klubi, coupon use and staff access. Exclude the campus map and test direct routes. Check that only designated publishers can publish and only approved leads can export guest data. Approve real guest imports and email delivery separately. Require a controlled delivery test before wider sending. The pilot owner leads incident response. Agree how to monitor errors, availability, queue age, failed sends, backup freshness and spend.
 4. For a failed release, roll back compatible code against current data. For damaged data, pause writes and sends, preserve the current state, restore separately and reconcile newer records. Once PostgreSQL accepts new writes, switching directly to the old SQLite copy would lose them.
 
 Review Pajulahti feedback, cost and recovery results before enabling Kisakallio.
