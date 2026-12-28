@@ -491,7 +491,19 @@ test('Staff import, programme, invitation, mobile guest form and reporting in se
   const guest = await open(360)
   await guest.goto('/pajulahti?lang=en')
   await guest.getByText('My course or camp', { exact: true }).click()
-  if (pg) assert.equal(await guest.locator('a[href*="/map"]').count(), 0)
+  if (pg) {
+    // Nearby shops and pharmacies use external directions. The pilot has no campus map route.
+    const campusMaps = await guest.locator('a[href]').evaluateAll((links) =>
+      links
+        .map((link) => new URL(link.href))
+        .filter(
+          (url) =>
+            url.origin === location.origin && /(?:^|\/)map(?:\/|$)/i.test(decodeURIComponent(url.pathname)),
+        )
+        .map((url) => url.pathname),
+    )
+    assert.deepEqual(campusMaps, [])
+  }
   await guest.getByLabel('Email', { exact: true }).fill('AINO@example.com')
   await guest.getByLabel('Personal code').fill(access)
   await btn(guest, 'Show my programme').click()
