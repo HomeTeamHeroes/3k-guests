@@ -56,6 +56,7 @@ export async function pilotDashboard(sql, req, readCoupons) {
   if (req.staff.role !== 'marketing') return rejected(403, 'forbidden')
   return {
     campaigns: reports,
+    publicRequiresLogin: true,
     programmes: await readProgrammes(sql, campus),
     coupons: await readCoupons(sql, campus),
     codes: (await sql.all('SELECT DISTINCT code FROM stays WHERE campus=?', campus)).map((r) => r.code),

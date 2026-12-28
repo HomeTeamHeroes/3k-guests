@@ -116,6 +116,12 @@ for (const id of campuses) guide[id] = demoCampus(guide[id], id, extraPhotos)
 await build({
   mode: 'demo',
   base: process.env.DEMO_BASE_PATH || '/3k-guests/',
+  plugins: [
+    {
+      name: 'sample-robots',
+      transformIndexHtml: () => [{ tag: 'meta', attrs: { name: 'robots', content: 'noindex, nofollow' } }],
+    },
+  ],
   build: { outDir, copyPublicDir: false },
 })
 await writeFile(join(outDir, 'guide.json'), JSON.stringify(guide))

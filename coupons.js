@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto'
 import { z } from 'zod'
 import { digest, secret } from './surveyQueue.js'
 import { couponInput, memberInput, tags } from './couponModel.js'
-import { wallet } from './couponRules.js'
+import { availableCoupon, wallet } from './couponRules.js'
 
 export function installCouponTables(db) {
   db.exec(`
@@ -22,10 +22,18 @@ export function installCouponTables(db) {
       id INTEGER PRIMARY KEY AUTOINCREMENT, campus TEXT NOT NULL, rule TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS campus_coupons ON coupons(campus);
+    CREATE TABLE IF NOT EXISTS coupon_uses (
+      campus TEXT NOT NULL, coupon INTEGER NOT NULL,
+      member INTEGER REFERENCES klubi_members(id) ON DELETE CASCADE,
+      stay INTEGER REFERENCES stays(id) ON DELETE CASCADE,
+      used_at INTEGER NOT NULL, title TEXT NOT NULL, benefit TEXT NOT NULL,
+      CHECK ((member IS NULL) <> (stay IS NULL)),
+      UNIQUE(member,coupon), UNIQUE(stay,coupon)
+    );
   `)
 }
 
-export function installCoupons({ app, db, staff, currentVisit, campusOnly, cookies, routes }) {
+export function installCoupons({ app, db, staff, currentVisit, campusOnly, cookies, routes, demo }) {
   const { read, write, update } = routes
   if (db) installCouponTables(db)
 
@@ -44,32 +52,94 @@ export function installCoupons({ app, db, staff, currentVisit, campusOnly, cooki
   const pattern = new RegExp('(?:^|; *)' + cookie + '=([a-f0-9]{64})')
   const session = (req) => digest(req.headers.cookie?.match(pattern)?.[1] || '')
   const attempt = loginLimiter('klubi')
+  async function viewer(sql, req) {
+    const member =
+      pattern.test(req.headers.cookie || '') &&
+      (await sql.get(
+        "SELECT m.id,'Klubi' AS name,m.tags FROM klubi_members m JOIN klubi_sessions s ON m.id=s.member WHERE s.key=? AND s.expires>?",
+        session(req),
+        Date.now(),
+      ))
+    if (member) member.tags = JSON.parse(member.tags)
+    const visit = await currentVisit(sql, req)
+    const stay =
+      visit &&
+      (await sql.get(
+        'SELECT s.id,s.code,t.tags FROM stays s LEFT JOIN stay_tags t ON s.id=t.stay WHERE s.id=?',
+        visit.id,
+      ))
+    if (stay) stay.tags = JSON.parse(stay.tags || '[]')
+    return { member, stay }
+  }
+  // Keep the original display text even after an edit or expiry. Never retain the shared coupon code.
+  const history = async (sql, campus, member, stay, coupon) =>
+    (
+      await sql.all(
+        `SELECT coupon AS id,used_at AS "usedAt",title,benefit FROM coupon_uses
+       WHERE campus=? AND (member=? OR stay=?)` +
+          (coupon ? ' AND coupon=?' : ' ORDER BY used_at DESC, coupon DESC'),
+        campus,
+        member?.id ?? null,
+        stay?.id ?? null,
+        ...(coupon ? [coupon] : []),
+      )
+    ).map((row) => ({ ...row, title: JSON.parse(row.title) }))
   app.get(
     path,
     campusOnly,
     read(async (sql, req) => {
-      const member =
-        pattern.test(req.headers.cookie || '') &&
-        (await sql.get(
-          "SELECT 'Klubi' AS name,m.tags FROM klubi_members m JOIN klubi_sessions s ON m.id=s.member WHERE s.key=? AND s.expires>?",
-          session(req),
-          Date.now(),
-        ))
-      if (member) member.tags = JSON.parse(member.tags)
-      const visit = await currentVisit(sql, req)
-      const stay =
-        visit &&
-        (await sql.get(
-          'SELECT s.code,t.tags FROM stays s LEFT JOIN stay_tags t ON s.id=t.stay WHERE s.id=?',
-          visit.id,
-        ))
-      if (stay) stay.tags = JSON.parse(stay.tags || '[]')
-      return wallet(
+      const { member, stay } = await viewer(sql, req)
+      const result = wallet(
         await readCoupons(sql, req.params.campus),
         member,
         stay,
         !!(await sql.get('SELECT 1 FROM klubi_members LIMIT 1')),
+        Date.now(),
+        member || stay ? await history(sql, req.params.campus, member, stay) : [],
+        digest,
+        { demo },
       )
+      if (demo) result.demo = true
+      return result
+    }),
+  )
+  app.post(
+    path + '/use',
+    campusOnly,
+    write(async (sql, req) => {
+      const { id, version } = z
+        .object({
+          id: z.number().int().positive(),
+          version: z.string().length(64),
+          cashier: z.literal(true),
+        })
+        .parse(req.body)
+      const campus = req.params.campus
+      // Serialize confirmation with edits and other redemptions, including a first use.
+      const row = await sql.get('SELECT rule FROM coupons WHERE campus=? AND id=?' + sql.lock, campus, id)
+      if (!row) return rejected(404, 'missing')
+      const { member, stay } = await viewer(sql, req)
+      const usedAt = Date.now()
+      const active = availableCoupon({ ...JSON.parse(row.rule), id }, member, stay, usedAt, digest, { demo })
+      if (active?.offer.requiresLogin) return rejected(401, 'login')
+      if (!active || active.offer.version !== version) return rejected(409, 'changed')
+      const { offer, memberId, stayId } = active
+      const receipt = { id, title: offer.title, benefit: offer.benefit, usedAt }
+      if (demo && offer.browserOnly) return receipt
+      if (!memberId && !stayId) return rejected(401, 'login')
+      const [previous] = await history(sql, campus, member, stay, id)
+      if (previous) return { ...previous, alreadyUsed: true }
+      await sql.run(
+        'INSERT INTO coupon_uses(campus,coupon,member,stay,used_at,title,benefit) VALUES(?,?,?,?,?,?,?)',
+        campus,
+        id,
+        memberId,
+        stayId,
+        usedAt,
+        JSON.stringify(offer.title),
+        offer.benefit,
+      )
+      return receipt
     }),
   )
   app.post(
@@ -203,6 +273,7 @@ export function installCoupons({ app, db, staff, currentVisit, campusOnly, cooki
     couponData: async (sql, campus) => ({
       coupons: await readCoupons(sql, campus),
       members: await readMembers(sql),
+      publicRequiresLogin: !demo,
     }),
   }
 }

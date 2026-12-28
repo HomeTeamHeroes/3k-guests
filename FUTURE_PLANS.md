@@ -116,15 +116,15 @@ Test all three languages with the guide open, in the background and closed. Chec
 
 ## 3. Increase customer loyalty and revenue
 
-Build on the current Klubi roster and targeted coupons. An offer displayed on a guest’s phone does not yet prove that a cashier has redeemed it.
+Guests can show a coupon to the cashier and reopen a dated receipt. The checkbox on the guest’s phone does not verify who confirmed it.
 
 | Priority | Feature | What changes and why it matters | Difficulty |
 | --- | --- | --- | --- |
 | 12 | Live Klubi accounts | Connect Oma Klubi to the existing membership system so members can access their actual benefits and staff avoid duplicate records. | Complex |
 | 12 | Personalised member alerts | Once accounts are connected, use membership details, private tags and opt-in preferences to send relevant offers. | Challenging |
 | 13 | Personal digital tickets | Issue individual swimming, gym or meal tickets in Oma Klubi. Members can present them without a paper voucher. | Challenging |
-| 13 | Cashier redemption | Give cashiers a way to confirm a ticket or coupon at the point of use. Staff and members can see the outcome immediately. | Challenging |
-| 13 | Duplicate redemption prevention | Record each use once on the server, even if two devices submit at the same time. This protects the value of each benefit. | Complex |
+| 13 | Verified cashier redemption | Let signed-in staff confirm a ticket or coupon at checkout. Staff and members can see the outcome immediately. | Challenging |
+| 13 | Duplicate redemption prevention | Extend the server’s single-use checks for member and stay coupons to individual tickets. Public coupon history currently stays in the browser. | Complex |
 | 13 | Ticket tearing animation | Visually tear the ticket and mark it used after the server confirms redemption. Both people can recognise a completed transaction. | Easy |
 
 **Redemption check.** Try the same ticket at two tills, refresh the screen and open it on another device. Only one redemption should succeed. If the connection drops, verify the recorded result before showing the ticket as used.
@@ -154,4 +154,5 @@ These features are implemented in the app. The [interactive demo](https://3k-dem
 | Scheduled survey queue | Staff can prepare invitations by date or checkout and test them in the local outbox. | Challenging |
 | Survey analytics | Staff can compare response rates, satisfaction and feedback across events. | Challenging |
 | Scheduled and targeted coupons | Staff can time offers and choose public, member or participant audiences. | Challenging |
+| Coupon history | Guests can open used coupons and see the original date and time in Helsinki. | Moderate |
 | Interactive testing environment | Colleagues can try guest and admin workflows without contacting customers. | Moderate |

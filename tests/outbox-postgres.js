@@ -110,6 +110,7 @@ test('Version 3 upgrade assigns delivery keys to existing invitations and retain
   const [before] = await rows()
   await target.owner.write(async (sql) => {
     await sql.run('DROP INDEX guide.pending_outbox')
+    await sql.run('DROP TABLE guide.coupon_uses')
     await sql.run(
       'ALTER TABLE guide.auth DROP COLUMN mfa_secret, DROP COLUMN mfa_step, DROP COLUMN staff_role, ADD COLUMN publish boolean NOT NULL, ADD COLUMN surveys boolean NOT NULL',
     )

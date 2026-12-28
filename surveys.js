@@ -200,6 +200,7 @@ export function installSurveys({
     campusOnly,
     cookies,
     routes,
+    demo,
   })
   if (!db) installPilotStaff(app, staff, routes, readCoupons)
   app.get(

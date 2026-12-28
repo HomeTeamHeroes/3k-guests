@@ -2,10 +2,12 @@ import React, { useLayoutEffect, useRef, useState } from 'react'
 import { Action, Icon, Photo, useGuide, guestLink } from './common'
 import { guestLocale } from './guestDay'
 import { clubCopy } from './clubCopy'
+import { useClubDemo } from './useClubDemo'
 import CouponWallet, { useWallet } from './CouponWallet'
+import { CouponDialog, UsedCoupons } from './CouponUse'
 import './club.css'
 
-// Fictional, tab-local demonstration. No credentials, account lookup or coupon API.
+// Fictional demonstration. No credentials, account lookup or coupon API.
 const member = { name: 'Elin Lind', email: 'elin.lind@example.com', number: 'DEMO 0842', since: 2023 }
 const purchases = [
   ['winter', 320],
@@ -13,18 +15,6 @@ const purchases = [
   ['autumn', 150],
 ]
 const total = purchases.reduce((sum, [, amount]) => sum + amount, 0)
-const sessionKey = 'guestbook.oma-klubi.demo.v1'
-const initial = { signedIn: true, used: [] }
-
-function readDemo() {
-  try {
-    const saved = JSON.parse(sessionStorage.getItem(sessionKey))
-    if (typeof saved?.signedIn === 'boolean' && Array.isArray(saved.used)) return saved
-  } catch {
-    // Private browsing may disable storage.
-  }
-  return initial
-}
 
 function stayDates(day, lang) {
   const date = new Date(day + 'T12:00Z')
@@ -109,7 +99,7 @@ function Dashboard({ motif, official, managed = false }) {
   const { c, scope, lang, t, date, photo, scroller } = useGuide()
   const { link, badge } = guestLink(official, lang)
   const copy = clubCopy(lang)
-  const [demo, setDemo] = useState(readDemo)
+  const { demo, signIn: setSignedIn, redeem, reset } = useClubDemo()
   const [sheet, show] = useState('')
   const [message, announce] = useState('')
   const opener = useRef(null)
@@ -134,7 +124,7 @@ function Dashboard({ motif, official, managed = false }) {
   const benefits = [
     {
       id: 'meal',
-      saving: lang === 'en' ? '−15%' : '−15 %',
+      benefit: lang === 'en' ? '−15%' : '−15 %',
       label: copy.meal,
       summary: copy.mealSummary,
       place: copy.restaurant(restaurant),
@@ -144,7 +134,7 @@ function Dashboard({ motif, official, managed = false }) {
     pajulahti
       ? {
           id: 'bike',
-          saving: '−' + copy.euros(5),
+          benefit: '−' + copy.euros(5),
           label: copy.bike,
           place: copy.bikePrice,
           photo: 'bike',
@@ -152,31 +142,29 @@ function Dashboard({ motif, official, managed = false }) {
         }
       : {
           id: 'padel',
-          saving: lang === 'en' ? '−50%' : '−50 %',
+          benefit: lang === 'en' ? '−50%' : '−50 %',
           label: copy.padel,
           place: copy.court,
           subtitle: copy.equipment,
           photo: 'v50',
           details: copy.padelInfo,
         },
-  ]
+  ].map((item) => ({ ...item, usedAt: demo.used[scope + '/' + item.id] }))
+  const active = benefits.filter((b) => b.usedAt === undefined)
+  const history = benefits.filter((b) => b.usedAt !== undefined).sort((a, b) => b.usedAt - a.usedAt)
   const offer = benefits.find((item) => item.id === sheet)
-  const used = (id) => demo.used.includes(scope + '/' + id)
   const tip = pajulahti ? copy.sauna : copy.walk
   const changeSignIn = (signedIn) => (event) => {
     opener.current = event.currentTarget
     scroller.current?.scrollTo(0, 0)
-    update({ ...demo, signedIn }, signedIn ? copy.signedIn : copy.signedOut)
-  }
-  function update(next, status) {
-    setDemo(next)
-    announce(status)
+    setSignedIn(signedIn)
+    announce(signedIn ? copy.signedIn : copy.signedOut)
     close()
-    try {
-      sessionStorage.setItem(sessionKey, JSON.stringify(next))
-    } catch {
-      // The demo still works in memory.
-    }
+  }
+  function resetDemo() {
+    reset()
+    announce(copy.resetDone)
+    close()
   }
 
   return (
@@ -191,6 +179,11 @@ function Dashboard({ motif, official, managed = false }) {
           <Icon name="Info" size={16} />
           {copy.demo}
         </p>
+        {demo.signedIn && demo.temporary && (
+          <p role="alert" className="club-disclaimer">
+            {copy.temporaryHistory}
+          </p>
+        )}
       </div>
       <div role="status" aria-atomic="true" className="sr-only">
         {message}
@@ -226,34 +219,24 @@ function Dashboard({ motif, official, managed = false }) {
                   {t(c.name)}
                 </span>
               </h2>
-              <div className="club-list">
-                {benefits.map((b) => (
-                  <button
-                    key={b.id}
-                    className="club-row"
-                    data-used={used(b.id) || undefined}
-                    onClick={open(b.id)}
-                    aria-haspopup="dialog"
-                  >
-                    <Photo image={photo(b.photo)} alt="" />
-                    <span>
-                      <b>{b.summary || b.label}</b>
-                      <span>{b.subtitle || b.place}</span>
-                    </span>
-                    {used(b.id) ? (
-                      <span className="club-used">
-                        <Icon name="Check" size={13} />
-                        {copy.used}
+              {active.length > 0 && (
+                <div className="club-list">
+                  {active.map((b) => (
+                    <button key={b.id} className="club-row" onClick={open(b.id)} aria-haspopup="dialog">
+                      <Photo image={photo(b.photo)} alt="" />
+                      <span>
+                        <b>{b.summary || b.label}</b>
+                        <span>{b.subtitle || b.place}</span>
                       </span>
-                    ) : (
                       <span className="club-saving">
-                        {b.saving}
+                        {b.benefit}
                         <Icon name="ChevronRight" size={15} />
                       </span>
-                    )}
-                  </button>
-                ))}
-              </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+              <UsedCoupons items={history} open={show} />
             </section>
           )}
           <section>
@@ -289,7 +272,7 @@ function Dashboard({ motif, official, managed = false }) {
                 <Icon name="LogOut" size={18} />
                 {copy.signOut}
               </button>
-              <button onClick={() => update(initial, copy.resetDone)}>
+              <button onClick={resetDemo}>
                 <Icon name="RotateCcw" size={18} />
                 {copy.reset}
               </button>
@@ -363,28 +346,15 @@ function Dashboard({ motif, official, managed = false }) {
         </Sheet>
       )}
       {offer && (
-        <Sheet close={close} title={offer.label}>
-          <Photo image={photo(offer.photo)} alt="" />
-          <h3>{offer.place}</h3>
-          <p>{offer.details}</p>
-          <p className="club-disclaimer">{copy.demoCoupon}</p>
-          {used(offer.id) ? (
-            <b>{copy.usedCoupon}</b>
-          ) : (
-            <button
-              className="club-primary"
-              onClick={() =>
-                update(
-                  { ...demo, used: [...demo.used, scope + '/' + offer.id] },
-                  offer.label + ' · ' + copy.redeemed,
-                )
-              }
-            >
-              <Icon name="Ticket" />
-              {copy.redeem}
-            </button>
-          )}
-        </Sheet>
+        <CouponDialog
+          demo
+          offer={offer}
+          close={close}
+          redeem={() => {
+            opener.current = null
+            return redeem(scope + '/' + offer.id)
+          }}
+        />
       )}
     </div>
   )

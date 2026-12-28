@@ -59,7 +59,8 @@ test('Import preserves exact payloads, authors, versions and revocations, then c
       VALUES(25,22,41,'EVENT','2027-01-02','local','2027-01-03T10:00','scheduled','Camp');
     INSERT INTO klubi_members VALUES(19,'Test','member@example.org','[]','fictional');
     INSERT INTO klubi_sessions VALUES('ignored',19,1999999999999);
-    INSERT INTO coupons VALUES(55,'pajulahti','{}'),(56,'kisakallio','{}')
+    INSERT INTO coupons VALUES(55,'pajulahti','{}'),(56,'kisakallio','{}');
+    INSERT INTO coupon_uses VALUES('pajulahti',57,19,NULL,1799964000000,'{"fi":"Kahvi"}','-10 %')
   `)
   const target = await freshPostgres(db, true)
   const store = postgresStore({ url: target.runtime, id: target.id, environment: 'test' })
@@ -77,6 +78,7 @@ test('Import preserves exact payloads, authors, versions and revocations, then c
     ['invitations', 'true'],
     ['klubi_members', 'true'],
     ['coupons', 'id=55'],
+    ['coupon_uses', 'coupon=57'],
     ['visit_sessions', 'false'],
     ['klubi_sessions', 'false'],
     ['sessions', 'false'],
@@ -104,7 +106,7 @@ test('Import preserves exact payloads, authors, versions and revocations, then c
         sql.get("INSERT INTO coupons(campus,rule) VALUES('pajulahti','{}') RETURNING id"),
       )
     ).id,
-    56,
+    58,
   )
   for (const [table, where, order] of [
     ['docs', "id<>'kisakallio'", 'id'],
@@ -175,6 +177,7 @@ test('Version 5 upgrade clears sessions and grants no guest access based on the 
   const target = await freshPostgres()
   t.after(() => target.close())
   await target.owner.write(async (sql) => {
+    await sql.run('DROP TABLE guide.coupon_uses')
     await sql.run(
       'ALTER TABLE guide.auth DROP COLUMN staff_role, ADD COLUMN publish boolean NOT NULL, ADD COLUMN surveys boolean NOT NULL',
     )
@@ -210,8 +213,16 @@ test('Offline upgrade checks the original identity and keeps guide versions inta
   t.after(() => target.close())
   const params = { url: target.url, role: target.name, environment: 'test', upgrade: target.id }
   const before = await target.owner.read((sql) => sql.all('SELECT * FROM docs ORDER BY id'))
+  // Version 7 already has staff roles. Adding receipts must leave existing staff sessions intact.
+  await target.owner.write(async (sql) => {
+    await sql.run('DROP TABLE guide.coupon_uses')
+    await sql.run('UPDATE guide.identity SET schema_version=7')
+  })
+  assert.equal(await migrateGuide(params), target.id)
+  assert.deepEqual(await target.owner.read((sql) => sql.all('SELECT * FROM coupon_uses')), [])
   // Recreate version 1 inside this disposable test database only.
   await target.owner.write(async (sql) => {
+    await sql.run('DROP TABLE guide.coupon_uses')
     await sql.run('DROP TABLE guide.sessions,guide.auth,guide.login_limits')
     await sql.run(
       'DROP TABLE guide.programmes,guide.stays,guide.visit_sessions,guide.activity_plans,guide.campaigns,guide.invitations,guide.klubi_members,guide.klubi_sessions,guide.stay_tags,guide.coupons',

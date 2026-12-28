@@ -67,7 +67,7 @@ export default function Programme(props) {
     <Guestbook
       {...props}
       programme={p}
-      hasOffers={wallet.data?.clubEnabled || wallet.data?.offers.length > 0}
+      hasOffers={wallet.data?.clubEnabled || wallet.data?.offers.length > 0 || wallet.data?.used.length > 0}
     >
       {p?.planner && (
         <React.Suspense fallback={null}>

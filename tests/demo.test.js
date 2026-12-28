@@ -2,6 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs'
 import { once } from 'node:events'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import express from 'express'
 import { chromium } from 'playwright'
 
@@ -27,6 +30,8 @@ test('The demo artifact contains only read-only guest screens and public assets'
     )
     if (file.endsWith('.js'))
       assert.doesNotMatch(readFileSync('dist-demo/' + file, 'utf8'), /\/api\/|\/admin|\/preview/)
+    if (file.endsWith('.html'))
+      assert.match(readFileSync('dist-demo/' + file, 'utf8'), /name="robots" content="noindex, nofollow"/)
   }
   for (const id of campuses) {
     const campus = guide[id]
@@ -88,24 +93,28 @@ test('Campus photos agree across entry points and preserve dining and booking im
   }
 })
 
-async function phone(t) {
+const executablePath =
+  process.env.CHROME_PATH ||
+  [
+    'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
+    'C:/Program Files/Google/Chrome/Application/chrome.exe',
+    '/usr/bin/google-chrome',
+    '/usr/bin/chromium',
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  ].find(existsSync)
+
+async function demoSite(t) {
   const app = express()
   app.use(base, express.static('dist-demo'))
   const server = app.listen(0, '127.0.0.1')
   t.after(() => server.close())
   await once(server, 'listening')
-  const site = 'http://127.0.0.1:' + server.address().port + base
-  const browser = await chromium.launch({
-    executablePath:
-      process.env.CHROME_PATH ||
-      [
-        'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
-        'C:/Program Files/Google/Chrome/Application/chrome.exe',
-        '/usr/bin/google-chrome',
-        '/usr/bin/chromium',
-        '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-      ].find(existsSync),
-  })
+  return 'http://127.0.0.1:' + server.address().port + base
+}
+
+async function phone(t) {
+  const site = await demoSite(t)
+  const browser = await chromium.launch({ executablePath })
   t.after(() => browser.close())
   const page = await browser.newPage({
     viewport: { width: 390, height: 844 },
@@ -202,6 +211,8 @@ test(`Phone demos support direct links, switching, events, navigation and refres
       await page.goto(home)
       await page.locator('.home-page[data-style="glass"] .welcome').waitFor()
       const styles = page.getByRole('group', { name: { fi: 'Ulkoasu', en: 'Style', sv: 'Utseende' }[lang] })
+      assert.equal(await styles.locator('.sample-badge').textContent(), 'Demo')
+      assert.match(await page.title(), /^Demo · /)
       assert.equal(await styles.getByRole('button', { pressed: true }).innerText(), 'Glass')
       const palette = await page.locator('.guide').evaluate((el) => {
         const style = getComputedStyle(el)
@@ -501,6 +512,7 @@ test('The style bar ignores old dismissals and keeps the selected style across v
   await page.goto(site + 'kisakallio/services/?lang=en')
   await page.locator('[data-style="classic"] .directory').waitFor()
   assert.equal(await banner.count(), 0)
+  assert.ok(await page.locator('.page-banner .sample-badge').isVisible())
   await page.locator('.tabs a').first().tap()
   await checkBar('classic')
   await choice('Glass').tap()
@@ -1491,7 +1503,8 @@ test('Oma Klubi works in Finnish and English and keeps coupons when switching la
     await page.locator('[data-design="hybrid"] .club-pass').waitFor()
     await page.getByText('Omat edut').waitFor()
     await page.getByText(pajulahti ? 'Fatbike 3 tunniksi' : 'Padel kahdelle').waitFor()
-    assert.equal(await page.locator('.club-used').count(), 0)
+    const history = page.locator('.coupon-history')
+    assert.equal(await history.count(), 0)
     await page.locator('.club-pass-button').tap()
     await dialog.getByText('Oma jäsenkortti').waitFor()
     await button('Sulje').tap()
@@ -1502,19 +1515,39 @@ test('Oma Klubi works in Finnish and English and keeps coupons when switching la
     const first = page.locator('.club-list button').first()
     await first.tap()
     await dialog.getByText('15 % alennusta yhdestä ateriasta').waitFor()
+    await dialog.getByText('Näytä kuponki myyjälle').waitFor()
+    assert.ok(await button('Käytä demokuponki').isDisabled())
+    await dialog.getByRole('checkbox', { name: /Olen myyjä/ }).check()
+    await button('Peruuta').tap()
+    assert.equal(await history.count(), 0)
+    await first.tap()
+    assert.ok(await button('Käytä demokuponki').isDisabled())
+    await dialog.getByRole('checkbox').check()
     await button('Käytä demokuponki').tap()
-    await first.getByText('Käytetty').waitFor()
+    await dialog.getByText('Kuponki käytetty').waitFor()
+    const recorded = '2026-12-21T09:00:00.000Z'
+    assert.equal(await dialog.locator('time').getAttribute('datetime'), recorded)
+    assert.match(await dialog.locator('time').innerText(), /21\.12\.2026.*11\.00/)
+    await button('Valmis').tap()
+    await history.getByRole('heading', { name: 'Käytetyt kupongit' }).waitFor()
+    assert.equal(await history.locator('time').getAttribute('datetime'), recorded)
+    assert.equal(await page.locator('.club-list button').count(), 1)
     await button('Kirjaudu ulos').tap()
+    assert.equal(await history.count(), 0)
     await button('Kokeile demoa').tap()
-    await first.getByText('Käytetty').waitFor()
+    await history.getByText('Käytetyt kupongit').waitFor()
     await choose('en')
     await page.waitForURL(url + 'en')
     await page.locator('[data-design="hybrid"] .club-pass').waitFor()
-    await first.getByText('Used').waitFor()
+    await history.getByText('Used coupons').waitFor()
     await page.reload()
     await page.getByText('My benefits').waitFor()
-    await first.tap()
-    await dialog.getByText('Already used in this demo').waitFor()
+    await history.getByRole('button', { name: /15% off one meal/ }).tap()
+    await dialog.getByText('Coupon already used').waitFor()
+    assert.equal(await dialog.locator('time').getAttribute('datetime'), recorded)
+    assert.match(await dialog.locator('time').innerText(), /21\/12\/2026.*11:00/)
+    assert.equal(await dialog.getByRole('checkbox').count(), 0)
+    assert.equal(await button('Use demo coupon').count(), 0)
     await button('Close').tap()
     await page.locator('.club-list button').last().tap()
     await dialog.getByText(pajulahti ? '3-hour fatbike hire' : 'Padel for two').waitFor()
@@ -1525,7 +1558,7 @@ test('Oma Klubi works in Finnish and English and keeps coupons when switching la
     assert.ok((await dialog.getByRole('link').getAttribute('href')).endsWith('/arrival/?lang=en'))
     await button('Close').tap()
     const images = await page.locator('.club-row img').evaluateAll((els) => els.map((el) => el.src))
-    assert.equal(images.length, 3)
+    assert.equal(images.length, 2)
     assert.ok(images.every((src) => src.endsWith('.webp')))
     assert.equal(
       await page.locator('.club-official').getAttribute('href'),
@@ -1535,10 +1568,10 @@ test('Oma Klubi works in Finnish and English and keeps coupons when switching la
     await button('Sign in with email').tap()
     await dialog.getByText('Simulated email').waitFor()
     await button('Open demo link').tap()
-    await first.getByText('Used').waitFor()
+    await history.getByText('Used coupons').waitFor()
     await choose('sv')
     await page.waitForURL(url + 'sv')
-    await first.getByText('Använd').waitFor()
+    await history.getByText('Använda kuponger').waitFor()
   }
   await choose('fi')
   await button('Palauta demo').tap()
@@ -1547,7 +1580,119 @@ test('Oma Klubi works in Finnish and English and keeps coupons when switching la
   await page.locator('.campus-card').first().tap()
   await page.waitForURL(site + 'pajulahti/oma-klubi/?lang=fi')
   await page.getByText('Fatbike 3 tunniksi').waitFor()
-  assert.equal(await page.locator('.club-used').count(), 0)
+  assert.equal(await page.locator('.coupon-history').count(), 0)
+  assert.deepEqual(errors, [])
+})
+
+test('Oma Klubi preserves old and new receipt times across a browser restart and shares resets', async (t) => {
+  const site = await demoSite(t)
+  const profile = await mkdtemp(join(tmpdir(), 'oma-klubi-test-'))
+  let browser
+  t.after(async () => {
+    await browser?.close()
+    await rm(profile, { recursive: true, force: true, maxRetries: 3 })
+  })
+  async function launch() {
+    browser = await chromium.launchPersistentContext(profile, {
+      executablePath,
+      viewport: { width: 390, height: 844 },
+      isMobile: true,
+      hasTouch: true,
+    })
+    return browser.pages()[0]
+  }
+  const link = site + 'pajulahti/oma-klubi/?lang=fi'
+  const first = await launch()
+  const oldTime = '2026-12-20T08:13:59.000Z'
+  const newTime = '2026-12-21T09:00:21.000Z'
+  await first.clock.setFixedTime(new Date(newTime))
+  await first.goto(site)
+  await first.evaluate((time) => {
+    sessionStorage.setItem(
+      'guestbook.oma-klubi.demo.v1',
+      JSON.stringify({ signedIn: true, used: { 'pajulahti/meal': Date.parse(time) } }),
+    )
+  }, oldTime)
+  await first.goto(link)
+  const times = (page) => page.locator('.coupon-history time').evaluateAll((els) => els.map((e) => e.dateTime))
+  await first.locator('.coupon-history time').waitFor()
+  assert.deepEqual(await times(first), [oldTime])
+  await first.locator('.club-list button').tap()
+  await first.getByRole('checkbox', { name: /Olen myyjä/ }).check()
+  await first.getByRole('button', { name: 'Käytä demokuponki' }).tap()
+  await first.getByText('Kuponki käytetty', { exact: true }).waitFor()
+  await browser.close()
+
+  const reopened = await launch()
+  await reopened.goto(link)
+  await reopened.locator('.coupon-history time').first().waitFor()
+  assert.deepEqual(await times(reopened), [newTime, oldTime])
+  assert.equal(await reopened.locator('.club-list button').count(), 0)
+  await reopened.locator('.coupon-history button').first().tap()
+  await reopened.getByText('Kuponki on jo käytetty').waitFor()
+  assert.equal(await reopened.getByRole('dialog').locator('time').getAttribute('datetime'), newTime)
+  await reopened.getByRole('button', { name: 'Valmis' }).tap()
+
+  const other = await browser.newPage()
+  await other.goto(site + 'kisakallio/oma-klubi/?lang=fi')
+  await other.getByText('Padel kahdelle').waitFor()
+  assert.deepEqual(await times(other), [])
+  await other.getByRole('button', { name: 'Palauta demo' }).tap()
+  await reopened.locator('.club-list button').first().waitFor()
+  assert.deepEqual(await times(reopened), [])
+  await reopened.reload()
+  await reopened.getByText('Fatbike 3 tunniksi').waitFor()
+  assert.equal(await reopened.locator('.club-list button').count(), 2)
+})
+
+test('Oma Klubi warns when persistent storage is blocked and keeps the receipt in this tab', async (t) => {
+  const { page, site } = await phone(t)
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {
+      get() {
+        throw new DOMException('Storage blocked', 'SecurityError')
+      },
+    })
+  })
+  await page.goto(site + 'pajulahti/oma-klubi/?lang=fi')
+  await page.locator('.club-list button').first().tap()
+  await page.getByRole('checkbox').check()
+  await page.getByRole('button', { name: 'Käytä demokuponki' }).tap()
+  await page.getByRole('button', { name: 'Valmis' }).tap()
+  await page.getByRole('alert').filter({ hasText: 'Kuponkihistoriaa ei voitu' }).waitFor()
+  await page.reload()
+  assert.equal(await page.locator('.coupon-history time').getAttribute('datetime'), '2026-12-21T09:00:00.000Z')
+})
+
+test('Oma Klubi keeps earlier coupons spent without assigning a false redemption time', async (t) => {
+  const { page, site, errors } = await phone(t)
+  await page.addInitScript(() => {
+    sessionStorage.setItem(
+      'guestbook.oma-klubi.demo.v1',
+      JSON.stringify({
+        signedIn: true,
+        used: ['pajulahti/meal', 'kisakallio/padel'],
+      }),
+    )
+  })
+  await page.goto(site + 'pajulahti/oma-klubi/?lang=fi')
+  const history = page.locator('.coupon-history')
+  await history.getByText('Käyttöaika ei tiedossa', { exact: false }).waitFor()
+  assert.equal(await history.locator('li').count(), 1)
+  await history.getByRole('button').tap()
+  const receipt = page.getByRole('dialog')
+  await receipt.getByText('Kuponki on jo käytetty').waitFor()
+  assert.equal(await receipt.locator('time, input').count(), 0)
+  await receipt.getByRole('button', { name: 'Valmis' }).tap()
+  await page.clock.setFixedTime(new Date('2027-06-20T21:34:12Z'))
+  await page.locator('.club-list button').tap()
+  await receipt.getByRole('checkbox').check()
+  await receipt.getByRole('button', { name: 'Käytä demokuponki' }).tap()
+  assert.match(await receipt.locator('time').innerText(), /21\.6\.2027.*00\.34/)
+  assert.equal(await receipt.locator('time').getAttribute('datetime'), '2027-06-20T21:34:12.000Z')
+  await receipt.getByRole('button', { name: 'Valmis' }).tap()
+  assert.equal(await history.locator('li').count(), 2)
+  await history.locator('li').first().getByText('Fatbike 3 tunniksi').waitFor()
   assert.deepEqual(errors, [])
 })
 
@@ -1577,21 +1722,24 @@ test('Oma Klubi simulates membership within one tab, with separate campus benefi
     await dialog.getByText(/fiktiv bokning/).waitFor()
     await button('Stäng').tap()
     const firstOffer = page.locator('.club-list button').first()
-    const secondOffer = page.locator('.club-list button').last()
-    const before = await secondOffer.evaluate((e) => e.offsetTop)
+    const history = page.locator('.coupon-history')
     await firstOffer.getByText('−15 %').waitFor()
     await button(/Måltid för en/).tap()
     await dialog.getByText('15 % på en måltid').waitFor()
+    await dialog.getByRole('checkbox').check()
+    await page.keyboard.press('Escape')
+    assert.equal(await history.count(), 0)
+    await firstOffer.tap()
+    assert.ok(await button('Använd demokupong').isDisabled())
+    await dialog.getByRole('checkbox').check()
     await button('Använd demokupong').tap()
-    await firstOffer.locator('.club-used').waitFor()
+    await button('Klar').tap()
+    await history.locator('button:focus').waitFor()
+    await page.keyboard.press('Shift+Tab')
     assert.ok(await firstOffer.evaluate((e) => e === document.activeElement))
-    assert.equal(await secondOffer.evaluate((e) => e.offsetTop), before)
-    await page.keyboard.press('Tab')
-    assert.ok(await secondOffer.evaluate((e) => e === document.activeElement))
     await page.reload()
-    await page.getByText('Använd', { exact: true }).waitFor()
-    await button(/Måltid för en/).tap()
-    await dialog.getByText('Redan använd i demon').waitFor()
+    await history.getByRole('button').tap()
+    await dialog.getByText('Kupongen är redan använd').waitFor()
     await button('Stäng').tap()
     await button('Logga ut').tap()
     await page.reload()
@@ -1599,10 +1747,19 @@ test('Oma Klubi simulates membership within one tab, with separate campus benefi
     await dialog.getByText('Simulerat mejl').waitFor()
     assert.equal(await page.locator('input').count(), 0)
     await button('Öppna demolänken').tap()
-    await page.getByText('Använd', { exact: true }).waitFor()
+    await history.getByText('Använda kuponger').waitFor()
+    await page.clock.setFixedTime(new Date('2026-12-21T10:27:00Z'))
+    await firstOffer.tap()
+    await dialog.getByRole('checkbox').check()
+    await button('Använd demokupong').tap()
+    await button('Klar').tap()
+    const dates = await history.locator('time').evaluateAll((times) => times.map((el) => el.dateTime))
+    assert.deepEqual(dates, ['2026-12-21T10:27:00.000Z', '2026-12-21T09:00:00.000Z'])
+    assert.equal(await page.locator('.club-list button').count(), 0)
+    await page.clock.setFixedTime(new Date('2026-12-21T09:00:00Z'))
   }
   await button('Återställ demo').tap()
-  assert.equal(await page.locator('.club-used').count(), 0)
+  assert.equal(await page.locator('.coupon-history').count(), 0)
   await button('FI · Suomi').tap()
   await page.waitForURL(site + 'kisakallio/oma-klubi/?lang=fi')
   await page.locator('.club-pass-button').getByText('Elin Lind').waitFor()

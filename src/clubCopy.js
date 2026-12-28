@@ -13,6 +13,11 @@ export function clubCopy(lang) {
       'Demo · Fictional member details',
       'Demo med fiktiva medlemsuppgifter',
     ),
+    temporaryHistory: local(
+      'Kuponkihistoriaa ei voitu tallentaa pysyvästi tähän selaimeen.',
+      'This browser could not save your coupon history for future visits.',
+      'Kuponghistoriken kunde inte sparas för kommande besök i den här webbläsaren.',
+    ),
     spending: local('Vuoden ostot', 'Spending this year', 'Årets köp'),
     remaining: (amount) =>
       local(
@@ -21,7 +26,6 @@ export function clubCopy(lang) {
         euros(amount) + ' kvar till ett presentkort på 100 €',
       ),
     benefits: local('Omat edut', 'My benefits', 'Mina förmåner'),
-    used: local('Käytetty', 'Used', 'Använd'),
     stay: local('Seuraava vierailu', 'Next stay', 'Nästa vistelse'),
     nights: local('2 yötä', '2 nights', '2 nätter'),
     hotel: local('Hotelli Omenatarha', 'Hotel Omenatarha', 'Hotell Omenatarha'),
@@ -93,14 +97,6 @@ export function clubCopy(lang) {
       'Dubbelrum för två personer med frukost. Det här är en fiktiv bokning.',
     ),
     directions: local('Saapuminen', 'Getting here', 'Hitta hit'),
-    demoCoupon: local(
-      'Demokuponki · Ei kelpaa kassalla',
-      'Demo coupon · Not valid at checkout',
-      'Demokupong · Gäller inte i kassan',
-    ),
-    usedCoupon: local('Kuponki on jo käytetty demossa', 'Already used in this demo', 'Redan använd i demon'),
-    redeemed: local('Demokuponki käytetty.', 'Demo coupon used.', 'Demokupongen har använts.'),
-    redeem: local('Käytä demokuponki', 'Use demo coupon', 'Använd demokupong'),
     meal: local('15 % alennusta yhdestä ateriasta', '15% off one meal', '15 % på en måltid'),
     mealSummary: local('Ateria yhdelle', 'Meal for one', 'Måltid för en'),
     restaurant: (name) => local('Ravintola ' + name, name + ' Restaurant', 'Restaurang ' + name),

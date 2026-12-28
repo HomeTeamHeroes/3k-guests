@@ -31,6 +31,34 @@
 .style-banner > span {
   margin-right: clamp(6px, 3vw, 24px);
 }
+.sample-badge {
+  display: inline-block;
+  vertical-align: middle;
+  border-radius: 6px;
+  padding: 4px 7px;
+  font:
+    700 11px/1.1 Inter,
+    system-ui,
+    sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #052d42;
+  background: #9deafa;
+}
+.style-banner .sample-badge {
+  margin-right: 8px;
+}
+.page-banner .sample-badge {
+  grid-area: 1 / 2;
+  place-self: start;
+  margin-top: 12px;
+}
+@media (max-width: 380px) {
+  .style-banner .sample-badge + #style-label {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+}
 .style-banner button {
   min-height: 44px;
   padding-inline: clamp(8px, 3vw, 20px);
@@ -959,10 +987,7 @@
 [data-style='glass'] .club-pass .contours {
   opacity: 0.1;
 }
-[data-style='glass'] .club-used {
-  color: var(--ink);
-}
-[data-style='glass'] :is(.club-saving, .club-used, .link-language) {
+[data-style='glass'] :is(.club-saving, .link-language) {
   border-radius: 6px;
   font-weight: 550;
 }

@@ -100,6 +100,7 @@ async function start() {
         return
       try {
         await post('demo/reset')
+        if (!phone) localStorage.removeItem('guestbook.public-coupons.pajulahti')
         location.reload()
       } catch {
         problem()

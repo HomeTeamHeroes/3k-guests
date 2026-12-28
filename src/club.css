@@ -278,11 +278,9 @@
   box-shadow: inset 4px 0 var(--accent);
   gap: 10px;
 }
-.club-list .club-row[data-used] {
-  box-shadow: inset 4px 0 #98b3c5;
-  background: #f6fafc;
+.club-list + .coupon-history {
+  margin-top: 20px;
 }
-.club-used,
 .club-saving {
   display: inline-flex;
   align-items: center;
@@ -292,16 +290,9 @@
   border-radius: 12px;
   padding: 6px 2px;
   font-weight: 700;
-}
-.club-saving {
   background: var(--wash);
   color: var(--accent);
   font-size: 15px;
-}
-.club-used {
-  background: #e4edf4;
-  color: #37546a;
-  font-size: 13px;
 }
 .club-tools {
   justify-content: space-between;
