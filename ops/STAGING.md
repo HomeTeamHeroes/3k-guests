@@ -15,11 +15,11 @@
 
 | Exercise | Expected result |
 | --- | --- |
-| Browser and mobile | Sign in through the platform. Verify the guide opens directly to Pajulahti, the map and deep links work, and Finnish, English and Swedish remain available. No starter photos or second campus. |
-| Health and security | Check `/healthz` and `/readyz` under protection, trusted address limits, origin policy, secure staff cookies, MFA reset and offboarding. Verify no private data in logs and no cookies or API keys in the build. |
+| Browser and mobile | Sign in through the platform. Verify the guide opens directly to Pajulahti, guide deep links work, and Finnish, English and Swedish remain available. Check the pilot build excludes map navigation, embedded map assets and direct map routes. No starter photos or second campus. |
+| Health and security | Check `/healthz` and `/readyz` under protection, trusted address limits, origin policy, secure staff cookies, MFA reset and offboarding. Test the separate reception, marketing, publisher and lead permissions in both the interface and API. Reject free-text feedback in direct submissions. Verify no private data in logs and no cookies or API keys in the build. |
 | Publishing | Two editors contend on one version. A separate guest sees the last published text. Publish, withdraw and restore a revision. Verify draft-only Content API access and exact undo. |
 | Files | Upload a near-limit phone image directly. Verify conversion, inaccessible originals, publication, withdrawal and historical access. |
-| Guest data | Rehearse a fictional stay, activity plan, Klubi, targeted coupon, survey completion and deletion with separate devices. Check overlapping worker runs, downtime and recovery using only the local test outbox. |
+| Guest data | Rehearse a fictional stay, activity plan, Klubi, targeted coupon, structured survey completion and deletion with separate devices. Check overlapping worker runs, downtime and recovery using only the local test outbox. |
 | Operations | Record a representative week and arrival peak, apply budget alerts, run the [recovery drill](RECOVERY.md), complete [security and data-owner checks](SECURITY.md) and assign an incident owner. |
 
 Record exceptions and approvals outside the public repository. Keep the release on hold until they are resolved. Production needs a separate target and reviewed production configuration, approved content, a frozen migration, release approval and separate DNS authorisation. Only the exact guest subdomain may change. Real guest imports and email each need a separate decision.
@@ -30,7 +30,7 @@ On 28 December 2026 the [tested package](https://github.com/HomeTeamHeroes/3k-gu
 
 | Exercise | Observed result |
 | --- | --- |
-| Access | A signed-in browser opened the guide in Finnish, English and Swedish and loaded the campus map. Staff signed in with an authenticator. The editor could neither publish nor open survey data. After disabling test accounts and revoking temporary credentials, all 20 anonymous and revoked-access probes redirected to Vercel sign-in. |
+| Access | A signed-in browser opened the guide in Finnish, English and Swedish and loaded the campus map in that earlier build. The selected pilot scope now excludes the map. Staff signed in with an authenticator. The editor could neither publish nor open survey data. After disabling test accounts and revoking temporary credentials, all 20 anonymous and revoked-access probes redirected to Vercel sign-in. |
 | Drafts | Two HTTPS edits at one version returned 200 and 409. Guest content stayed unchanged. Staff undo restored the exact draft. The Content API key could neither publish nor access another campus. A separate transaction test against Neon verified rollback and reads during a lock. |
 | Images and caching | A browser uploaded a synthetic 16,668,901-byte PNG. The app returned a 4,096-pixel-wide WebP. A private-store check confirmed direct access returned 403 and the temporary source was removed. Guests could see a published image until withdrawal. Staff retained history access. All 20 concurrent requests with the current guide ETag returned 304 with no body. |
 | Test outbox | A fictional stay had a private programme. The 15-minute worker released a test invitation due at 10:43 at 10:45 Helsinki time. Two concurrent repeat runs found no pending work. A request missing the worker credential returned 401. Two simultaneous submissions yielded one response in reporting. No mail was sent. |
