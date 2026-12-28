@@ -1,0 +1,170 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { randomBytes, randomUUID } from 'node:crypto'
+import { createServer, request } from 'node:http'
+import { once } from 'node:events'
+import { execFileSync } from 'node:child_process'
+import { readdirSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { URI } from 'otpauth'
+import { freshPostgres } from './guide-fixture.js'
+import { staffFactor } from '../postgres/mfa.js'
+import { provisionStaff } from '../postgres/staff.js'
+import { createContentKey } from '../contentKeys.js'
+import { stagingOrigin } from '../staging.js'
+
+const host = 'fictional-guide-stage.vercel.app'
+const origin = 'https://' + host
+const config = {
+  NODE_ENV: 'production',
+  VERCEL: '1',
+  VERCEL_ENV: 'production',
+  VERCEL_PROJECT_ID: 'prj_Fictional',
+  VERCEL_PROJECT_PRODUCTION_URL: host,
+  GUIDE_STAGING_ORIGIN: origin,
+  GUIDE_STAGING_PROJECT_ID: 'prj_Fictional',
+  GUIDE_PG_ENV: 'staging',
+  GUIDE_PG_ID: randomUUID(),
+  GUIDE_PG_URL: 'postgres://sample@127.0.0.1/placeholder',
+  GUIDE_STAFF_MFA_KEY: randomBytes(32).toString('base64url'),
+  GUIDE_BLOB_READ_WRITE_TOKEN: 'vercel_blob_rw_fictional_' + randomUUID(),
+}
+test('Only the configured staging project and alias can use the rehearsal package', () => {
+  assert.equal(stagingOrigin(config), origin)
+  for (const override of [
+    { VERCEL_PROJECT_ID: 'prj_Demo' },
+    { VERCEL_ENV: 'preview' },
+    { GUIDE_PG_ENV: 'test' },
+    {
+      GUIDE_STAGING_ORIGIN: 'https://opas.kolmekampusta.fi',
+      VERCEL_PROJECT_PRODUCTION_URL: 'opas.kolmekampusta.fi',
+    },
+    { GUIDE_BLOB_READ_WRITE_TOKEN: '' },
+    { GUIDE_STAFF_MFA_KEY: '' },
+    { GUIDE_PG_URL: '' },
+    { GUIDE_PG_ID: '' },
+    { GUIDE_BACKUP_URL: 'forbidden' },
+    { SURVEY_SMTP_HOST: 'forbidden' },
+    { PHOTO_REUSE_CONFIRMED: '1' },
+    { DATA_DIR: 'data' },
+  ])
+    assert.throws(() => stagingOrigin({ ...config, ...override }), /staging/)
+})
+
+test('Packaged Express app serves a private Pajulahti rehearsal with the production Node settings', async (t) => {
+  const target = await freshPostgres(null, false, undefined, 'staging')
+  let listener, app
+  t.after(async () => {
+    listener?.close()
+    listener?.closeAllConnections()
+    await app?.guideStore.close()
+    await target.close()
+  })
+  for (const key of Object.keys(process.env))
+    if (
+      key.startsWith('GUIDE_') ||
+      key.startsWith('SURVEY_') ||
+      ['HOST', 'DATA_DIR', 'PHOTO_REUSE_CONFIRMED'].includes(key)
+    )
+      delete process.env[key]
+  Object.assign(process.env, config, { GUIDE_PG_URL: target.runtime, GUIDE_PG_ID: target.id })
+  const root = execFileSync(process.execPath, ['scripts/build-staging.js'], { encoding: 'utf8' }).trim()
+  const files = readdirSync(root, { recursive: true }).map((name) => name.replaceAll('\\', '/'))
+  assert.ok(
+    files.every(
+      (file) =>
+        !/(?:\.env|\.sqlite|\.webp|^data|uploads|migrate|privacy|recovery|^ops|^tests|^poc|^demo|^mcp)/i.test(
+          file,
+        ),
+    ),
+  )
+  const read = (file) => readFileSync(resolve(root, file), 'utf8')
+  const manifest = JSON.parse(read('vercel.json'))
+  assert.deepEqual(manifest.regions, ['fra1'])
+  assert.equal(manifest.git.deploymentEnabled, false)
+  assert.ok(!manifest.crons)
+  assert.ok(!JSON.parse(read('package.json')).dependencies.vite)
+  const html = read('dist/index.html')
+  for (const ref of html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g))
+    assert.ok(files.includes('public' + ref[1]))
+  for (const file of files.filter((f) => f.startsWith('public/') && f.endsWith('.js'))) {
+    const text = read(file)
+    for (const secret of [config.GUIDE_STAFF_MFA_KEY, config.GUIDE_BLOB_READ_WRITE_TOKEN, target.runtime])
+      assert.ok(!text.includes(secret))
+  }
+  app = await import(pathToFileURL(resolve(root, 'server.js')))
+  assert.equal(app.server.listening, false)
+  assert.equal(app.db, null)
+  listener = createServer(app.default).listen(0, '127.0.0.1')
+  await once(listener, 'listening')
+  const call = (path, data, headers = {}) =>
+    new Promise((resolve, reject) => {
+      const req = request(
+        {
+          hostname: '127.0.0.1',
+          port: listener.address().port,
+          path,
+          method: data ? 'POST' : 'GET',
+          headers: {
+            host,
+            'x-forwarded-proto': 'https',
+            'x-vercel-forwarded-for': '192.0.2.1',
+            'x-guide': 'staff',
+            ...(data && { origin, 'content-type': 'application/json' }),
+            ...headers,
+          },
+        },
+        async (res) => {
+          const buffers = []
+          for await (const chunk of res) buffers.push(chunk)
+          resolve({ status: res.statusCode, headers: res.headers, text: Buffer.concat(buffers).toString() })
+        },
+      )
+      req.on('error', reject)
+      req.end(data && JSON.stringify(data))
+    })
+  assert.equal((await call('/readyz')).status, 200)
+  assert.equal((await call('/readyz', undefined, { host: 'other.vercel.app' })).status, 403)
+  assert.equal((await call('/admin', undefined, { 'x-forwarded-proto': 'http' })).status, 403)
+  for (const path of ['/', '/pajulahti', '/pajulahti/arrival', '/survey', '/admin', '/preview/pajulahti']) {
+    const response = await call(path)
+    assert.equal(response.text, html)
+    assert.equal(response.headers['cache-control'], 'no-store')
+    assert.match(response.headers['x-robots-tag'], /noindex/)
+  }
+  for (const path of [
+    '/kisakallio',
+    '/images/22.webp',
+    '/data/guide.sqlite',
+    '/scripts/staff.js',
+    '/server.js',
+  ])
+    assert.equal((await call(path)).status, 404)
+  const guide = JSON.parse((await call('/api/public/guide')).text)
+  assert.deepEqual(Object.keys(guide).sort(), ['pajulahti', 'shared'])
+  assert.equal(guide.pajulahti.media.length, 0)
+  assert.equal((await call('/api/guide?preview=1')).status, 401)
+  const { username, code, uri } = await provisionStaff(
+    target.owner,
+    'add',
+    'test.publisher',
+    'publisher',
+    false,
+    staffFactor(process.env),
+  )
+  const credentials = { username, code, password: randomUUID(), otp: URI.parse(uri).generate() }
+  assert.equal((await call('/api/login', credentials, { origin: 'https://other.invalid' })).status, 403)
+  const login = await call('/api/login', credentials)
+  assert.equal(login.status, 200)
+  const cookie = login.headers['set-cookie'][0]
+  assert.match(cookie, /^__Host-guide-staging-guide=/)
+  for (const part of ['Secure', 'HttpOnly', 'SameSite=Strict', 'Path=/']) assert.ok(cookie.includes(part))
+  const staff = { cookie: cookie.split(';')[0] }
+  assert.equal((await call('/api/docs/pajulahti', undefined, staff)).status, 200)
+  assert.equal((await call('/api/surveys/pajulahti', undefined, staff)).status, 403)
+  const key = await createContentKey(target.owner, 'Fictional staging', { draftWrite: true })
+  const token = { authorization: 'Bearer ' + key.token }
+  assert.equal((await call('/api/content/v1/pajulahti/draft', undefined, token)).status, 200)
+  assert.equal((await call('/api/docs/pajulahti/publish', {}, { ...staff, ...token })).status, 403)
+})

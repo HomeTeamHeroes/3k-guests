@@ -1,0 +1,98 @@
+import { copyFile, mkdir, mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+
+// Use an explicit allowlist. No local data, operator scripts, migrations,
+// tests, proof credentials or unapproved photos enter the staging project.
+await mkdir('tmp', { recursive: true })
+const root = await mkdtemp('tmp/guide-staging-')
+const files = [
+  'server.js',
+  'staging.js',
+  'lifecycle.js',
+  'storage.js',
+  'activityPlan.js',
+  'contentApi.js',
+  'contentKeys.js',
+  'contentSchema.js',
+  'couponModel.js',
+  'couponRules.js',
+  'coupons.js',
+  'draftChanges.js',
+  'draftSnapshots.js',
+  'guestbook.js',
+  'guestRoutes.js',
+  'guideDocuments.js',
+  'guideStore.js',
+  'imageStorage.js',
+  'loginLimits.js',
+  'model.js',
+  'seed.js',
+  'surveyModel.js',
+  'surveyQueue.js',
+  'surveys.js',
+  'photos.json',
+  'facilities.json',
+  'postgres/mfa.js',
+  'postgres/outbox.js',
+  'postgres/staff.js',
+  'postgres/store.js',
+  'src/guestDay.js',
+  'src/activityDescriptions.js',
+  'scripts/localize.js',
+  'scripts/sv.json',
+  'dist/index.html',
+]
+async function copy(from, to = from) {
+  const destination = join(root, to)
+  await mkdir(dirname(destination), { recursive: true })
+  await copyFile(from, destination)
+}
+for (const file of files) await copy(file)
+for (const name of ['mark.svg', 'images/logo.svg', 'images/logo-color.svg', 'images/pajulahti.svg'])
+  await copy('dist/' + name, 'public/' + name)
+for (const name of await readdir('dist/assets')) {
+  if (!/^[a-zA-Z0-9._-]+-[a-zA-Z0-9_-]{8}\.(?:js|css|woff2?)$/.test(name))
+    throw new Error('Unexpected asset in staging build')
+  await copy('dist/assets/' + name, 'public/assets/' + name)
+}
+const pkg = JSON.parse(await readFile('package.json', 'utf8'))
+const lock = JSON.parse(await readFile('package-lock.json', 'utf8'))
+const dependencies = Object.fromEntries(
+  ['@vercel/blob', 'csv-parse', 'express', 'nodemailer', 'otpauth', 'pg', 'sharp', 'zod'].map((name) => [
+    name,
+    pkg.dependencies[name],
+  ]),
+)
+const manifest = {
+  name: 'guide-staging',
+  type: 'module',
+  private: true,
+  engines: { node: '24.x' },
+  dependencies,
+}
+lock.name = manifest.name
+lock.packages[''] = manifest
+const config = {
+  regions: ['fra1'],
+  git: { deploymentEnabled: false },
+  headers: [
+    {
+      source: '/(.*)',
+      headers: [
+        { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
+        { key: 'X-Content-Type-Options', value: 'nosniff' },
+      ],
+    },
+    {
+      source: '/assets/(.*)',
+      headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
+    },
+  ],
+}
+for (const [file, data] of Object.entries({
+  'package.json': manifest,
+  'package-lock.json': lock,
+  'vercel.json': config,
+}))
+  await writeFile(join(root, file), JSON.stringify(data, null, 2))
+console.log(root)

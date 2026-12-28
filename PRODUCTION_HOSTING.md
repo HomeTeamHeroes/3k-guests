@@ -95,6 +95,8 @@ The [technical review and data-owner checklist](ops/SECURITY.md) records impleme
 
 ### 5. Open the guest address
 
+First complete the [protected staging checklist](ops/STAGING.md). The staging build accepts only its pinned Vercel project alias and staging database. It cannot serve the production domain.
+
 1. Rehearse with fictional data, then freeze edits and take a consistent SQLite backup with its uploads. Import approved shared and Pajulahti content, history, drafts, review records and media. Compare versions and checksums. Exclude sample stays, setup codes, credentials, sessions and test campaigns.
 2. After release approval, add only `opas.kolmekampusta.fi` to the production project. Set the project-specific [CNAME at the existing DNS provider](https://vercel.com/docs/domains/working-with-domains/add-a-domain). Leave `www`, the root domain and mail records unchanged. Verify [HTTPS](https://vercel.com/docs/domains/set-up-custom-domain), allowed origins, staff protection and signed-out guest access. Check Finnish, English and Swedish links on real phones before printing QR codes.
 3. Start with the public guide. Approve real guest imports and email delivery separately. Require a controlled delivery test before wider sending. Assign an owner to monitor errors, availability, queue age, failed sends, backup freshness and spend.

@@ -475,7 +475,9 @@ function Guest() {
         })
       : preview
         ? request('guide?preview=1')
-        : fetch('/api/public/guide', { credentials: 'omit' }).then((response) => {
+        : fetch('/api/public/guide', {
+            credentials: location.hostname.endsWith('.vercel.app') ? 'same-origin' : 'omit',
+          }).then((response) => {
             if (!response.ok) throw new Error('Unable to load public guide')
             return response.json()
           })
