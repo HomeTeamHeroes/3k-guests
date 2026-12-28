@@ -59,7 +59,9 @@ See the [independent recovery runbook](../ops/RECOVERY.md) for the staging backu
 
 ## Staff access
 
-Fresh installations use schema version 8 for this local integration of receipts and staff roles. For staging on versions 1 to 7, stop the app and worker and back up with the current release. Use the original migration shell with the expected `GUIDE_PG_ID` and run `npm run guide:migrate -- --upgrade` from the new release. Deploy the matching app and worker together. The migration checks the identity, environment, role and original version. Version 6 adds `coupon_uses` for timestamped member and stay receipts. Deleting a member or stay removes their receipts. Version 7 has staff roles without receipts. Combining both features requires version 8. Upgrading legacy staff accounts revokes their sessions and discards the old survey flag.
+Fresh installations and the protected rehearsal use schema version 8. Version 6 adds `coupon_uses` for timestamped member and stay receipts. Deleting a member or stay removes their receipts. Version 7 has staff roles without receipts. Combining both features requires version 8. Upgrading legacy staff accounts revokes their sessions and discards the old survey flag.
+
+For staging on versions 1 to 7, back up with the current release and test the upgrade on a restored copy. Quiesce the app and worker between backup runs. Use the original migration shell with the expected `GUIDE_PG_ID` and run `npm run guide:migrate -- --upgrade` from the new release. The migration checks the identity, environment, role and original version. Deploy the matching app, worker and backup scheduler together. Follow the [backup continuity checks](../ops/RECOVERY.md#backup-continuity-across-the-staff-role-upgrade) before retiring the old monitor configuration.
 
 For versions 1 to 4, the upgrade also adds any missing guest tables, assigns delivery keys to existing invitations and clears older staff sessions. It keeps PostgreSQL accounts, guide records and invitation status. Reset every earlier staff account to enrol an authenticator before signing in. Existing staff passwords, setup codes and sessions from SQLite are excluded.
 

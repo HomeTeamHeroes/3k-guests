@@ -21,7 +21,9 @@ The [protected rehearsal](STAGING.md#follow-up-hosted-checks) used fictional dat
 
 New imports use email and stay dates, with an optional event code and tags from a fixed list. Klubi uses email and optional tags. Legacy name columns remain empty on new records. Survey submissions reject comments, unexpected fields and out-of-range values. Previously stored text stays subject to the privacy review and is excluded from reports and exports. The privacy owner has not chosen retention periods.
 
-**Hosted verification is pending.** The earlier coupon rehearsal uses a different database version. Do not deploy the new application against it. Rehearse a matching release in isolation, rerun these checks on hosted devices and record the results before any release decision.
+**Hosted verification is in progress.** The [schema 8 rehearsal](STAGING.md#protected-schema-8-checks) put the app, worker and backup scheduler on the same release. The guest guide, map exclusion, unauthenticated staff denials and worker credential checks passed. Test each named role and its revocation with fictional MFA accounts before considering a release.
+
+The first request-log sample after the change covered 83 guide requests, nine worker requests and three backup requests. It contained no matching fictional guest emails, staff test names, credential markers, token query parameters or survey answer objects. The runtime log query for that interval returned no entries. This sample cannot establish what the providers retain, redact or expose elsewhere. Verify handling of sign-ins, invitation links, uploads, errors and exports with the providers and the privacy owner.
 
 ### Pilot access checks
 
