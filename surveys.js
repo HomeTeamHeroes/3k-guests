@@ -2,15 +2,8 @@ import { guestRoutes, rejected } from './guestRoutes.js'
 import { randomBytes } from 'node:crypto'
 import { z } from 'zod'
 import { guestDate } from './src/guestDay.js'
-import {
-  address,
-  answers,
-  campaign,
-  programme,
-  readStays,
-  activitySelection,
-  localMinute,
-} from './surveyModel.js'
+import { address, answers, campaign, programme, readStays, activitySelection } from './surveyModel.js'
+import { immediate } from './postgres/outbox.js'
 import { guestPlanner, validEntries } from './activityPlan.js'
 import { installCoupons } from './coupons.js'
 import {
@@ -49,7 +42,8 @@ export function installSurveys({
   const visitPattern = new RegExp('(?:^|; *)' + visitCookie + '=([a-f0-9]{64})')
   const routes = guestRoutes(store, fail, authorize)
   const { read, write, update } = routes
-  const send = demo || paused ? null : smtp(process.env)
+  const send = !db || demo || paused ? null : smtp(process.env)
+  const clearClaim = db ? '' : ',claim_id=NULL,claim_until=NULL'
   const queue = db ? createQueue(db, transaction, send, { paused, campus }) : { stop() {} }
   const processDue = () => queue.tick().catch(() => console.error('Survey queue processing failed'))
   if (db && !paused) {
@@ -284,7 +278,7 @@ export function installSurveys({
         return rejected(409, 'changed')
       await sql.run(
         `UPDATE invitations SET token=NULL,status=CASE WHEN status IN ('scheduled','failed')
-        THEN 'cancelled' ELSE status END WHERE stay=?`,
+        THEN 'cancelled' ELSE status END${clearClaim} WHERE stay=?`,
         id,
       )
       await sql.run('DELETE FROM stays WHERE id=?', id)
@@ -301,18 +295,7 @@ export function installSurveys({
       const result = await scheduleInvitations(sql, req.params.campus, settings, confirmation)
       if (!result) return rejected(409, 'changed')
       if (!confirmation) return result
-      if (!db) {
-        // Only explicit local-outbox campaigns can be created during the private rehearsal.
-        const now = new Date()
-        await sql.run(
-          `UPDATE invitations SET status='ready',token=replace(gen_random_uuid()::text,'-','')||replace(gen_random_uuid()::text,'-',''),
-        expires=?,processed=? WHERE campaign=? AND status='scheduled' AND mode='local' AND due<=?`,
-          now.getTime() + 30 * 86400000,
-          now.getTime(),
-          result.id,
-          localMinute(now),
-        )
-      }
+      if (!db && !paused) await immediate(sql, result.id, new Date())
       return (res) => {
         if (db) processDue()
         res.json(result)
@@ -323,7 +306,7 @@ export function installSurveys({
     staff + '/cancel/:id',
     update(async (sql, req) => {
       const count = await sql.run(
-        `UPDATE invitations SET status='cancelled',token=NULL
+        `UPDATE invitations SET status='cancelled',token=NULL${clearClaim}
       WHERE campaign=? AND campaign IN (SELECT id FROM campaigns WHERE campus=?)
       AND status IN ('scheduled','ready','failed') AND responded IS NULL`,
         req.params.id,
@@ -337,9 +320,11 @@ export function installSurveys({
     update(async (sql, req) => {
       const changed = await sql.run(
         `UPDATE invitations SET status='scheduled',token=NULL
-      WHERE id=? AND campaign IN (SELECT id FROM campaigns WHERE campus=?) AND status='failed'`,
+      WHERE id=? AND campaign IN (SELECT id FROM campaigns WHERE campus=?) AND status='failed'
+      AND (mode='local' OR ?=1)`,
         req.params.id,
         req.params.campus,
+        Number(!!db),
       )
       if (!changed) return rejected(409, 'changed')
       return (res) => {

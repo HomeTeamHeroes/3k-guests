@@ -57,7 +57,7 @@ const blobToken = process.env.GUIDE_BLOB_READ_WRITE_TOKEN
 if (blobToken !== undefined && (!pgMode || !blobToken))
   throw new Error('Private Blob requires a configured PostgreSQL rehearsal')
 const images = blobToken ? privateImages(blobToken, process.env.GUIDE_PG_ID) : null
-const paused = pgMode || initialize || (!demo && process.env.SURVEY_QUEUE_PAUSED === '1')
+const paused = initialize || (!demo && process.env.SURVEY_QUEUE_PAUSED === '1')
 if (hosted) {
   if (!initialize && !reset && !existsSync(join(root, 'dist/index.html')))
     throw new Error('Run npm run build before starting the hosted app')

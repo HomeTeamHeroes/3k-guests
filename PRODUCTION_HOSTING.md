@@ -2,7 +2,7 @@
 
 Launch the standalone guest guide at **`opas.kolmekampusta.fi`** using **Vercel Pro and Neon Launch**. Start with Pajulahti. Keep the existing Drupal website at `www.kolmekampusta.fi`. An ordinary link from Drupal is enough for launch. [Sharing selected public content with Drupal](#drupal-integration-in-milestone-2) follows in the second [roadmap milestone](FUTURE_PLANS.md#2-reduce-operational-workload).
 
-**Status.** The [private rehearsal](postgres/README.md) supports all 16 application tables on disposable PostgreSQL. Staff can use private Blob uploads or local files. The Blob tests simulate the storage service. The PostgreSQL outbox supports immediate test invitations. A scheduled worker, protected staging, production migration, deployment and DNS changes are pending.
+**Status.** The [private rehearsal](postgres/README.md) supports all 16 application tables on disposable PostgreSQL. Staff can use private Blob uploads or local files. The Blob tests simulate the storage service. The [scheduled worker](postgres/README.md#scheduled-test-outbox) processes local test invitations. Hosted scheduling, protected staging, production migration, deployment and DNS changes are pending.
 
 ## Monthly cost
 
@@ -25,7 +25,7 @@ Prices checked 27 December 2026. Convert USD totals before rounding using [the E
 
 The estimates exclude VAT, additional developer seats, separately billed staging or backup workers, email delivery, existing Drupal costs and one-time migration work. Recalculate after a representative week and a busy arrival day. Set spend alerts on Vercel and Neon. Compare the increase in the first bills with the last column.
 
-**What changes the bill most?** Neon Launch can [suspend compute after five idle minutes](https://neon.com/docs/guides/scale-to-zero-guide). The current [survey timer](surveys.js) checks every 30 seconds. The visible [programme](src/Programme.jsx) and [coupon wallet](src/CouponWallet.jsx) also refresh about once a minute. Frequent database checks, monitoring and backups all count towards active time. Schedule work around due times, cache public information and measure database activity before budgeting for the intermittent case.
+**What changes the bill most?** Neon Launch can [suspend compute after five idle minutes](https://neon.com/docs/guides/scale-to-zero-guide). The SQLite [survey timer](surveys.js) checks every 30 seconds. The private PostgreSQL rehearsal packages a separate worker for up to 96 scheduled runs per day. The visible [programme](src/Programme.jsx) and [coupon wallet](src/CouponWallet.jsx) also refresh about once a minute. Frequent database checks, monitoring and backups all count towards active time. Schedule work around due times, cache public information and measure database activity before budgeting for the intermittent case.
 
 ## What the prototype proved
 
