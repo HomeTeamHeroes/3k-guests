@@ -98,14 +98,15 @@ export async function migrateGuide({ url, environment, role, source, upgrade, in
       throw new Error('Use a separate restricted runtime login')
     if (upgrade) {
       const current = await sql.get(
-        'SELECT schema_version FROM guide.identity WHERE environment=? AND id=? AND runtime_role=? AND schema_version IN (1,2) FOR UPDATE',
+        'SELECT schema_version FROM guide.identity WHERE environment=? AND id=? AND runtime_role=? AND schema_version IN (1,2,3) FOR UPDATE',
         environment,
         upgrade,
         role,
       )
       if (!current) throw new Error('Unexpected identity or schema')
       if (current.schema_version === 1) await installStaff(client, role)
-      await installGuests(client, role)
+      if (current.schema_version <= 2) await installGuests(client, role)
+      await client.query(readFileSync(new URL('./worker.sql', import.meta.url), 'utf8'))
       await client.query('COMMIT')
       return upgrade
     }
@@ -119,6 +120,7 @@ export async function migrateGuide({ url, environment, role, source, upgrade, in
     )
     await installStaff(client, role)
     await installGuests(client, role)
+    await client.query(readFileSync(new URL('./worker.sql', import.meta.url), 'utf8'))
     if (source) await copyGuide(sql, source, includeGuests)
     else
       for (const scope of ['shared', 'pajulahti']) {

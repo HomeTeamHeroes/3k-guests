@@ -89,7 +89,14 @@ test('Import preserves exact payloads, authors, versions and revocations, then c
             .prepare(`SELECT * FROM ${table} WHERE ${where}`)
             .all()
             .map((row) => ({ ...row }))
-    assert.deepEqual(await store.read((sql) => sql.all(`SELECT * FROM ${table}`)), expected, table)
+    const actual = await store.read((sql) => sql.all(`SELECT * FROM ${table}`))
+    if (table === 'invitations') {
+      const { delivery_key, claim_id, claim_until, ...imported } = actual[0]
+      assert.match(delivery_key, /^[a-f0-9-]{36}$/)
+      assert.equal(claim_id, null)
+      assert.equal(claim_until, null)
+      assert.deepEqual([imported], expected)
+    } else assert.deepEqual(actual, expected, table)
   }
   assert.equal(
     (
