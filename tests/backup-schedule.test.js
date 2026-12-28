@@ -7,7 +7,13 @@ import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
-import { readPoint, checkSchedule, scheduledBackup, pointKey } from '../postgres/backupSchedule.js'
+import {
+  backupWindow,
+  readPoint,
+  checkSchedule,
+  scheduledBackup,
+  pointKey,
+} from '../postgres/backupSchedule.js'
 
 const slot = Date.parse('2026-12-29T00:00:00Z')
 const minute = 60000
@@ -32,7 +38,7 @@ function fixture() {
     capture: async () => {
       const ms = opts.clock()
       const bytes = randomBytes(28)
-      const tier = ms < slot + 30 * minute ? 'daily' : 'frequent'
+      const tier = ms % 86400000 < 30 * minute ? 'daily' : 'frequent'
       const set = [tier, randomUUID(), createHash('sha256').update(bytes).digest('hex')].join('/')
       await archive.put(set + '.age', bytes)
       return { set, snapshot: new Date(ms), release: opts.release, tables: 17, images: 1 }
@@ -40,6 +46,62 @@ function fixture() {
   }
   return { opts, values }
 }
+test('Only explicit continuous preview backups survive the original seven-day stop', async () => {
+  const { opts } = fixture()
+  const env = {
+    GUIDE_RELEASE: opts.release,
+    GUIDE_BACKUP_START: '2026-12-28T08:00:00Z',
+    GUIDE_BACKUP_STOP: '2027-01-04T08:00:00Z',
+  }
+  const stop = Date.parse(env.GUIDE_BACKUP_STOP)
+  opts.clock = () => stop
+  assert.equal((await scheduledBackup({ ...opts, ...backupWindow(env) })).status, 'stopped')
+  for (const bad of [undefined, '', 'forever', 'continuous ', '2027-01-04T08:00:01Z'])
+    assert.throws(() => backupWindow({ ...env, GUIDE_BACKUP_STOP: bad }))
+  env.GUIDE_BACKUP_STOP = 'continuous'
+  assert.throws(() => backupWindow({ ...env, GUIDE_BACKUP_START: undefined }))
+  Object.assign(opts, backupWindow(env))
+  // During the midnight run the monitor still requires yesterday's daily copy.
+  opts.clock = () => stop - 480 * minute - 86400000
+  await scheduledBackup(opts)
+  for (const ms of [stop - 480 * minute, stop - 30 * minute, stop, stop + 30 * minute]) {
+    opts.clock = () => ms
+    assert.equal((await scheduledBackup(opts)).status, 'written')
+    assert.equal((await checkSchedule(opts)).ageMinutes, 0)
+  }
+})
+test('A release change preserves the midnight receipt and pins each half hour to one build', async () => {
+  const { opts, values } = fixture()
+  const env = {
+    GUIDE_RELEASE: 'c'.repeat(40),
+    GUIDE_PREVIOUS_RELEASE: opts.release,
+    GUIDE_RELEASE_FROM: '2026-12-29T00:30:00Z',
+    GUIDE_BACKUP_START: '2026-12-28T08:00:00Z',
+    GUIDE_BACKUP_STOP: 'continuous',
+  }
+  for (const bad of [
+    { GUIDE_PREVIOUS_RELEASE: undefined },
+    { GUIDE_PREVIOUS_RELEASE: env.GUIDE_RELEASE },
+    { GUIDE_RELEASE: 'typo' },
+    { GUIDE_RELEASE_FROM: undefined },
+    { GUIDE_RELEASE_FROM: '2026-12-29T00:31:00Z' },
+    { GUIDE_RELEASE_FROM: '2026-12-28T08:00:00Z' },
+  ])
+    assert.throws(() => backupWindow({ ...env, ...bad }))
+  const next = backupWindow(env)
+  await assert.rejects(scheduledBackup({ ...opts, ...next }))
+  assert.equal(values.size, 0)
+  await scheduledBackup(opts)
+  Object.assign(opts, next)
+  assert.equal((await scheduledBackup(opts)).status, 'verified')
+  assert.equal(values.size, 2)
+  opts.clock = () => slot + 31 * minute
+  assert.equal((await checkSchedule(opts)).latest.release, env.GUIDE_PREVIOUS_RELEASE)
+  assert.equal((await scheduledBackup(opts)).status, 'written')
+  assert.equal((await checkSchedule(opts)).latest.release, env.GUIDE_RELEASE)
+  await assert.rejects(checkSchedule({ ...opts, previousRelease: 'a'.repeat(40) }))
+  await assert.rejects(checkSchedule({ ...opts, releaseFrom: slot + 60 * minute }))
+})
 test('A repeated slot reuses only a verified receipt and the matching encrypted manifest', async () => {
   const { opts, values } = fixture()
   const first = await scheduledBackup(opts)

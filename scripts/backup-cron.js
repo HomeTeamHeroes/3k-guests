@@ -3,20 +3,18 @@ import { postgresStore } from '../postgres/store.js'
 import { privateImages } from '../imageStorage.js'
 import { euArchive } from '../postgres/archive.js'
 import { backup } from '../postgres/recovery.js'
-import { scheduledBackup } from '../postgres/backupSchedule.js'
+import { backupWindow, scheduledBackup } from '../postgres/backupSchedule.js'
 
 export async function run(env) {
   const {
     GUIDE_PG_ID: source,
     GUIDE_BACKUP_URL: url,
-    GUIDE_RELEASE: release,
     GUIDE_BACKUP_RECIPIENT: recipient,
     GUIDE_BACKUP_PROJECT_ID: project,
     GUIDE_BACKUP_SIGNING_KEY: key,
     GUIDE_BLOB_READ_WRITE_TOKEN: token,
   } = env
-  const start = Date.parse(env.GUIDE_BACKUP_START)
-  const end = Date.parse(env.GUIDE_BACKUP_STOP)
+  const window = backupWindow(env)
   if (
     !project ||
     env.VERCEL_PROJECT_ID !== project ||
@@ -28,21 +26,16 @@ export async function run(env) {
     !recipient ||
     !token ||
     !key ||
-    !release ||
     env.GUIDE_RECOVERY_KEY_FILE ||
     env.GUIDE_RESTORE_URL ||
     env.GUIDE_PG_URL ||
     env.GUIDE_MIGRATION_URL ||
     env.GUIDE_OPERATOR_URL ||
     env.SURVEY_SMTP_HOST ||
-    env.GUIDE_STAFF_MFA_KEY ||
-    !Number.isFinite(start) ||
-    !Number.isFinite(end) ||
-    end <= start ||
-    end - start > 7 * 86400000
+    env.GUIDE_STAFF_MFA_KEY
   )
     throw Error('Unexpected backup environment')
-  if (Date.now() < start || Date.now() >= end) return { status: 'stopped' }
+  if (Date.now() < window.start || Date.now() >= window.end) return { status: 'stopped' }
   const db = new URL(url)
   if (
     !db.hostname.endsWith('.eu-central-1.aws.neon.tech') ||
@@ -59,12 +52,10 @@ export async function run(env) {
       store,
       archive,
       source,
-      release,
+      ...window,
       key,
-      start,
-      end,
       clock: Date.now,
-      capture: () => backup({ store, archive, images, recipient, release }),
+      capture: () => backup({ store, archive, images, recipient, release: window.release }),
     })
     return {
       status: result.status,

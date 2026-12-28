@@ -53,7 +53,7 @@ The second rehearsal on 28 December 2026 used the protected guide and outbox wor
 
 Temporary credentials issued for these checks were revoked. Both projects redirected anonymous and retired-credential requests to Vercel sign-in. The small runtime log sample did not establish provider-wide redaction. Verify shared campus networks, device enrolment and account recovery with staff, real phones, peak traffic, a worker redeploy interruption, the midnight backup, independent alerting and owner decisions before launch. The restored copy used a disposable local database. No live erasure or customer import was performed.
 
-The [half-hourly staging backup](RECOVERY.md#protected-scheduler-and-s3-checks) produced a signed EU R2 recovery point without manual intervention. Its isolated scheduler is set to stop on 4 January 2027 at 08:00 UTC. No production service or customer backup policy has been activated.
+The [half-hourly staging backup](RECOVERY.md#protected-scheduler-and-s3-checks) produced a signed EU R2 recovery point without manual intervention. The ongoing preview uses the [continuous backup procedure](RECOVERY.md#continuous-preview-backups). No production service or customer backup policy has been activated.
 
 ## Protected schema 8 checks
 
