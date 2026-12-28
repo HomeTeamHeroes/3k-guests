@@ -30,6 +30,7 @@ const files = [
   'surveyModel.js',
   'surveyQueue.js',
   'surveys.js',
+  'pilotStaff.js',
   'photos.json',
   'facilities.json',
   'postgres/mfa.js',
@@ -40,7 +41,8 @@ const files = [
   'src/activityDescriptions.js',
   'scripts/localize.js',
   'scripts/sv.json',
-  'dist/index.html',
+  'src/surveyLabels.js',
+  'src/surveyStats.js',
 ]
 async function copy(from, to = from) {
   const destination = join(root, to)
@@ -48,12 +50,13 @@ async function copy(from, to = from) {
   await copyFile(from, destination)
 }
 for (const file of files) await copy(file)
-for (const name of ['mark.svg', 'images/logo.svg', 'images/logo-color.svg', 'images/pajulahti.svg'])
+await copy('dist/pilot/index.html', 'dist/index.html')
+for (const name of ['mark.svg', 'images/logo.svg', 'images/logo-color.svg'])
   await copy('dist/' + name, 'public/' + name)
-for (const name of await readdir('dist/assets')) {
+for (const name of await readdir('dist/pilot/assets')) {
   if (!/^[a-zA-Z0-9._-]+-[a-zA-Z0-9_-]{8}\.(?:js|css|woff2?)$/.test(name))
     throw new Error('Unexpected asset in staging build')
-  await copy('dist/assets/' + name, 'public/assets/' + name)
+  await copy('dist/pilot/assets/' + name, 'public/assets/' + name)
 }
 const pkg = JSON.parse(await readFile('package.json', 'utf8'))
 const lock = JSON.parse(await readFile('package-lock.json', 'utf8'))

@@ -36,7 +36,6 @@ export default function Results({ a, campus, data, eventOptions }) {
   const [code, filter] = useState('*')
   const [from, setFrom] = useState('')
   const [until, setUntil] = useState('')
-  const [limit, more] = useState(10)
   const local = mode === 'local'
   const campaigns = data.campaigns.filter((c) => c.mode === mode)
   const rows = data.invitations.filter(
@@ -49,7 +48,6 @@ export default function Results({ a, campus, data, eventOptions }) {
   )
   const stats = summarize(rows)
   const { scores, responses, count } = stats
-  const comments = responses.filter((i) => i.answers.comment)
   const days = Object.entries(Object.groupBy(responses, (i) => guestDate(new Date(i.responded))))
   const events = Object.entries(
     Object.groupBy(
@@ -262,24 +260,6 @@ export default function Results({ a, campus, data, eventOptions }) {
                 total={count}
               />
             </div>
-          </div>
-          <div className="editor-body">
-            <h2>
-              {a('Avoin palaute', 'Comments')} · {comments.length}
-            </h2>
-            {comments.slice(0, limit).map((i) => (
-              <div className="survey-comment" key={i.id}>
-                <b>
-                  {[guestDate(new Date(i.responded)), i.code, i.answers.overall + ' / 5']
-                    .filter(Boolean)
-                    .join(' · ')}
-                </b>
-                <p>{i.answers.comment}</p>
-              </div>
-            ))}
-            {comments.length > limit && (
-              <button onClick={() => more(limit + 10)}>{a('Näytä lisää', 'Show more')}</button>
-            )}
           </div>
         </>
       )}

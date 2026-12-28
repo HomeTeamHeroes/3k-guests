@@ -34,7 +34,7 @@ function SurveyForm({ token }) {
     event.preventDefault()
     const answers = {}
     for (const [k, v] of new FormData(event.currentTarget)) {
-      if (v !== '') answers[k] = k === 'comment' ? v : Number(v)
+      if (v !== '') answers[k] = Number(v)
     }
     setStatus('saving')
     try {
@@ -95,19 +95,11 @@ function SurveyForm({ token }) {
                 '0 = inte alls sannolikt, 10 = mycket sannolikt',
               )}
             />
-            <label>
-              {t(
-                'Mitä haluaisit kertoa meille?',
-                'What else would you like us to know?',
-                'Vad mer vill du berätta?',
-              )}
-              <textarea name="comment" rows="4" maxLength={2000} />
-            </label>
             <p>
               {t(
-                'Vastaus yhdistetään kutsuusi. Älä kirjoita henkilötietoja.',
-                'Your response is linked to your invitation. Please leave out personal details.',
-                'Ditt svar kopplas till inbjudan. Utelämna personuppgifter.',
+                'Vastaus yhdistetään kutsuusi. Tallennamme vain arvosanat.',
+                'Your response is linked to your invitation. Only your ratings are recorded.',
+                'Ditt svar kopplas till inbjudan. Endast dina betyg sparas.',
               )}
             </p>
             {status === 'error' && (

@@ -63,7 +63,7 @@ export function postgresStore({ url, id, environment, operator = false }) {
        CROSS JOIN LATERAL (
          SELECT rev FROM guide.history WHERE doc=d.id ORDER BY rev DESC LIMIT 1
        ) h
-       WHERE i.id=$1 AND i.environment=$2 AND i.schema_version=5 AND i.runtime_role=current_user
+       WHERE i.id=$1 AND i.environment=$2 AND i.schema_version=7 AND i.runtime_role=current_user
        ORDER BY d.id`,
       [id, environment, known.shared, known.pajulahti],
     )
@@ -79,7 +79,7 @@ export function postgresStore({ url, id, environment, operator = false }) {
       await client.query('SET LOCAL search_path = pg_catalog, guide, pg_temp')
       const sql = statements(client)
       const match = await sql.get(
-        `SELECT 1 FROM guide.identity WHERE id=? AND environment=? AND schema_version=5
+        `SELECT 1 FROM guide.identity WHERE id=? AND environment=? AND schema_version=7
         AND (runtime_role=current_user)=? AND (SELECT count(*) FROM guide.docs)=2`,
         id,
         environment,

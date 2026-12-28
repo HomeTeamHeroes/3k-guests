@@ -1,4 +1,4 @@
-import { guideFixture } from './guide-fixture.js'
+import { guideFixture, staffCookie } from './guide-fixture.js'
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
@@ -20,7 +20,8 @@ process.env.HOST = '127.0.0.1'
 process.env.PORT = '0'
 process.env.SECURE_COOKIE = '0'
 delete process.env.SURVEY_SMTP_HOST
-const { server, owner, close, credentials } = await guideFixture()
+let publisher
+const { server, owner, close, credentials, pg } = await guideFixture()
 if (!server.listening) await once(server, 'listening')
 const origin = 'http://127.0.0.1:' + server.address().port
 const entry = join(import.meta.dirname, '../scripts/content-mcp.js')
@@ -42,7 +43,7 @@ let codex, claude, copilot
 
 async function asStaff(path = '', data) {
   const res = await fetch(origin + '/api/docs/pajulahti' + path, {
-    headers: staff,
+    headers: publisher && path === '/publish' ? { ...staff, cookie: publisher } : staff,
     method: data ? 'POST' : 'GET',
     body: data && JSON.stringify(data),
   })
@@ -142,6 +143,7 @@ before(async () => {
     body: JSON.stringify({ ...credentials, password: randomUUID() }),
   })
   assert.equal(login.status, 200)
+  if (pg) publisher = await staffCookie(server, owner, 'publisher')
   staff.cookie = login.headers.get('set-cookie').split(';')[0]
   ;[codex, claude, copilot] = await Promise.all(
     ['codex', 'claude', 'copilot'].map(async (kind) =>

@@ -11,13 +11,25 @@ const normalize = (name) =>
     ? name.trim().toLowerCase()
     : null
 
+// Every account has one operator-assigned role. No client-supplied grants.
+const grants = {
+  editor: ['guide', 'edit'],
+  marketing: ['guide', 'edit', 'campaigns', 'dashboard'],
+  publisher: ['guide', 'publish'],
+  reception: ['reception', 'dashboard'],
+  'export-lead': ['export', 'dashboard'],
+}
+export function permits(staff, permission) {
+  return !!staff && Object.hasOwn(grants, staff.role) && grants[staff.role].includes(permission)
+}
+
 // Operator-only. Changing access clears every session and retires the previous credential.
-export async function provisionStaff(store, action, name, role, surveys = false, factor = null) {
+export async function provisionStaff(store, action, name, role, factor = null) {
   const username = normalize(name)
   if (
     !username ||
     !['add', 'reset', 'disable'].includes(action) ||
-    (action === 'disable' ? role !== undefined || surveys : !['editor', 'publisher'].includes(role))
+    (action === 'disable' ? role !== undefined : typeof role !== 'string' || !Object.hasOwn(grants, role))
   )
     throw new Error('Invalid staff operation')
   return store.write(async (sql) => {
@@ -33,22 +45,15 @@ export async function provisionStaff(store, action, name, role, surveys = false,
     const code = secret()
     const expires = Date.now() + 3600000
     const enrollment = factor?.enroll(username)
-    const values = [
-      role === 'publisher',
-      surveys,
-      digest(code),
-      expires,
-      enrollment?.encrypted ?? null,
-      username,
-    ]
+    const values = [role, digest(code), expires, enrollment?.encrypted ?? null, username]
     if (action === 'add')
       await sql.run(
-        `INSERT INTO auth(campus,publish,surveys,setup,setup_expires,mfa_secret,username) VALUES('pajulahti',?,?,?,?,?,?)`,
+        `INSERT INTO auth(campus,staff_role,setup,setup_expires,mfa_secret,username) VALUES('pajulahti',?,?,?,?,?)`,
         ...values,
       )
     else {
       const changed = await sql.run(
-        `UPDATE auth SET publish=?,surveys=?,setup=?,setup_expires=?,mfa_secret=?,mfa_step=NULL,hash=NULL,salt=NULL,disabled=false WHERE username=?`,
+        `UPDATE auth SET staff_role=?,setup=?,setup_expires=?,mfa_secret=?,mfa_step=NULL,hash=NULL,salt=NULL,disabled=false WHERE username=?`,
         ...values,
       )
       if (!changed) throw new Error('Unknown staff account')
@@ -69,7 +74,7 @@ export function staffAccounts(store, staffCookie, options, fail, factor = null) 
   const keyOf = (req) => digest(req.headers.cookie?.match(pattern)?.[1] || '')
   function lookup(sql, req, lock = false) {
     return sql.get(
-      `SELECT a.username,a.campus,a.publish,a.surveys FROM sessions s JOIN auth a ON a.username=s.username
+      `SELECT a.username,a.campus,a.staff_role AS role FROM sessions s JOIN auth a ON a.username=s.username
         WHERE s.key=? AND s.expires>? AND NOT a.disabled AND a.hash IS NOT NULL` +
         (lock ? ' FOR SHARE OF a' : ''),
       keyOf(req),
@@ -82,11 +87,11 @@ export function staffAccounts(store, staffCookie, options, fail, factor = null) 
   }
   // A queued edit must still be authorized after the document lock becomes available.
   const authorize =
-    (req, surveys = false) =>
+    (req, permission = 'edit') =>
     async (sql) => {
       const staff = await lookup(sql, req, true)
       if (!staff) return { status: 401, error: 'login' }
-      if ((req.params.action === 'publish' && !staff.publish) || (surveys && !staff.surveys))
+      if (staff.campus !== req.staff?.campus || staff.role !== req.staff?.role || !permits(staff, permission))
         return { status: 403, error: 'forbidden' }
     }
 

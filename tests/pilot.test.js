@@ -25,10 +25,8 @@ test("Each training roster imports two distinct fictional stays for the current 
       /^tmp[\\/]pajulahti-\d{4}-\d{2}-\d{2}-[a-f0-9]{8}\.csv$/,
     );
     const { rows } = readStays(readFileSync(join(cwd, file), "utf8"));
-    assert.deepEqual(
-      rows.map((r) => r.name),
-      ["Aino Harjoitus", "Eeli Harjoitus"],
-    );
+    assert.equal(rows.length, 2);
+    assert.ok(rows.every((r) => !("name" in r)));
     for (const [i, row] of rows.entries()) {
       assert.ok(days.has(row.checkIn));
       assert.equal(row.checkOut, row.checkIn);

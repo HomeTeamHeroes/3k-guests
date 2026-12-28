@@ -1,3 +1,4 @@
+import { installPilotStaff, pilotDashboard, structuredAnswers } from './pilotStaff.js'
 import { guestRoutes, rejected } from './guestRoutes.js'
 import { loginLimiter } from './loginLimits.js'
 import { randomBytes } from 'node:crypto'
@@ -42,7 +43,7 @@ export function installSurveys({
   const visitCookie = cookies.prefix + 'visit'
   const visitPattern = new RegExp('(?:^|; *)' + visitCookie + '=([a-f0-9]{64})')
   const routes = guestRoutes(store, fail, authorize)
-  const { read, write, update } = routes
+  const { read, write, update, inspect } = routes
   const send = !db || demo || paused ? null : smtp(process.env)
   const clearClaim = db ? '' : ',claim_id=NULL,claim_until=NULL'
   const queue = db ? createQueue(db, transaction, send, { paused, campus }) : { stop() {} }
@@ -128,7 +129,7 @@ export function installSurveys({
     campusOnly,
     write(async (sql, req) => {
       const now = Date.now()
-      const input = z.object({ email: address, access }).safeParse(req.body)
+      const input = z.strictObject({ email: address, access }).safeParse(req.body)
       const success = await attempt(sql, req, input.data?.email || 'invalid', now)
       if (!success) return rejected(429, 'rate')
       const stay =
@@ -164,7 +165,7 @@ export function installSurveys({
   app.post(
     '/api/survey',
     write(async (sql, req) => {
-      const input = z.object({ token, answers: answers.optional() }).parse(req.body)
+      const input = z.strictObject({ token, answers: answers.optional() }).parse(req.body)
       const now = Date.now()
       const row = await sql.get(
         `SELECT i.id,i.title,i.responded,c.campus FROM invitations i JOIN campaigns c ON c.id=i.campaign
@@ -191,10 +192,20 @@ export function installSurveys({
 
   const staff = '/api/surveys/:campus'
   app.use(staff, campusOnly, (req, res, next) => (logged(req) ? next() : fail(res, 401, 'login')))
-  const couponData = installCoupons({ app, db, staff, currentVisit, campusOnly, cookies, routes })
+  const { couponData, readCoupons } = installCoupons({
+    app,
+    db,
+    staff,
+    currentVisit,
+    campusOnly,
+    cookies,
+    routes,
+  })
+  if (!db) installPilotStaff(app, staff, routes, readCoupons)
   app.get(
     staff,
-    read(async (sql, req) => {
+    inspect('dashboard', async (sql, req) => {
+      if (!db) return pilotDashboard(sql, req, readCoupons)
       const { campus } = req.params
       const programmes = (
         await sql.all('SELECT * FROM programmes WHERE campus=? ORDER BY title', campus)
@@ -209,7 +220,7 @@ export function installSurveys({
           'SELECT id,name,email,"checkIn","checkOut",code,t.tags FROM stays s LEFT JOIN stay_tags t ON t.stay=s.id WHERE campus=? ORDER BY "checkOut" DESC,id DESC',
           campus,
         )
-      ).map((p) => ({ ...p, tags: JSON.parse(p.tags || '[]') }))
+      ).map((p) => ({ ...p, name: demo ? p.name : undefined, tags: JSON.parse(p.tags || '[]') }))
       const campaigns = (
         await sql.all('SELECT id,settings,created FROM campaigns WHERE campus=? ORDER BY id DESC', campus)
       ).map((c) => ({ id: c.id, created: c.created, ...JSON.parse(c.settings) }))
@@ -219,14 +230,24 @@ export function installSurveys({
       FROM invitations i JOIN campaigns c ON c.id=i.campaign WHERE c.campus=? ORDER BY i.due,i.id`,
           campus,
         )
-      ).map((i) => ({ ...i, answers: JSON.parse(i.answers) }))
+      ).map((i) => ({ ...i, answers: structuredAnswers(i.answers) }))
       return { programmes, stays, campaigns, invitations, smtp: !!send, ...(await couponData(sql, campus)) }
     }),
   )
   app.post(
     staff + '/programme',
-    update(async (sql, req) => {
+    update('campaigns', async (sql, req) => {
       const p = programme.parse(req.body)
+      if (
+        !db &&
+        (p.visible ||
+          (await sql.get(
+            'SELECT 1 FROM programmes WHERE campus=? AND code=? AND visible=1',
+            req.params.campus,
+            p.code,
+          )))
+      )
+        return rejected(403, 'forbidden')
       await sql.run(
         `INSERT INTO programmes(campus,code,title,body,url,visible,planner) VALUES(?,?,?,?,?,?,?) ON CONFLICT(campus,code) DO UPDATE SET
       title=excluded.title, body=excluded.body, url=excluded.url, visible=excluded.visible, planner=excluded.planner`,
@@ -244,9 +265,11 @@ export function installSurveys({
   )
   app.post(
     staff + '/import',
-    update(async (sql, req) => {
+    update('reception', async (sql, req) => {
       const { campus } = req.params
-      const { csv, save } = z.object({ csv: z.string().max(2000000), save: z.boolean() }).parse(req.body)
+      const { csv, save } = z
+        .strictObject({ csv: z.string().max(2000000), save: z.boolean() })
+        .parse(req.body)
       const { rows, error, row } = readStays(csv)
       if (error) return (res) => res.status(422).json({ error, row })
       const count = await importStays(sql, campus, rows, save)
@@ -255,7 +278,7 @@ export function installSurveys({
   )
   app.get(
     staff + '/access/:id',
-    read(async (sql, req) => {
+    inspect('local', async (sql, req) => {
       return (
         (await sql.get(
           'SELECT access FROM stays WHERE campus=? AND id=?',
@@ -267,7 +290,7 @@ export function installSurveys({
   )
   app.post(
     staff + '/remove/:id',
-    update(async (sql, req) => {
+    update('reception', async (sql, req) => {
       const { campus, id } = req.params
       if (
         !(await sql.get('SELECT 1 FROM stays WHERE campus=? AND id=?' + sql.lock, campus, id)) ||
@@ -285,14 +308,18 @@ export function installSurveys({
   )
   app.post(
     staff + '/campaign',
-    update(async (sql, req) => {
+    update('campaigns', async (sql, req) => {
       const { settings, confirmation } = z
-        .object({ settings: campaign, confirmation: token.optional() })
+        .strictObject({ settings: campaign, confirmation: token.optional() })
         .parse(req.body)
       if (settings.mode === 'smtp' && !send) return rejected(422, 'disabled')
       const result = await scheduleInvitations(sql, req.params.campus, settings, confirmation)
       if (!result) return rejected(409, 'changed')
-      if (!confirmation) return result
+      if (!confirmation) {
+        if (db) return result
+        const { count, skipped, immediate, fingerprint } = result
+        return { count, skipped, immediate, fingerprint }
+      }
       if (!db && !paused) await immediate(sql, result.id, new Date())
       return (res) => {
         if (db) processDue()
@@ -302,7 +329,7 @@ export function installSurveys({
   )
   app.post(
     staff + '/cancel/:id',
-    update(async (sql, req) => {
+    update('campaigns', async (sql, req) => {
       const count = await sql.run(
         `UPDATE invitations SET status='cancelled',token=NULL${clearClaim}
       WHERE campaign=? AND campaign IN (SELECT id FROM campaigns WHERE campus=?)
@@ -315,7 +342,7 @@ export function installSurveys({
   )
   app.post(
     staff + '/retry/:id',
-    update(async (sql, req) => {
+    update('campaigns', async (sql, req) => {
       const changed = await sql.run(
         `UPDATE invitations SET status='scheduled',token=NULL
       WHERE id=? AND campaign IN (SELECT id FROM campaigns WHERE campus=?) AND status='failed'
@@ -333,7 +360,7 @@ export function installSurveys({
   )
   app.get(
     staff + '/outbox/:id',
-    read(async (sql, req) => {
+    inspect('local', async (sql, req) => {
       const row = await sql.get(
         messageQuery +
           ` AND c.campus=? AND i.status='ready' AND i.token IS NOT NULL AND i.expires>? AND i.responded IS NULL`,
@@ -371,7 +398,7 @@ async function importStays(sql, campus, rows, save) {
       ON CONFLICT(campus,email,"checkIn","checkOut",code) DO NOTHING RETURNING id,email,"checkIn","checkOut",code`,
       ...group.flatMap((p) => [
         campus,
-        p.name,
+        '',
         p.email,
         p.checkIn,
         p.checkOut,

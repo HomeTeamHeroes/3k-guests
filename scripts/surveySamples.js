@@ -118,23 +118,23 @@ export const event = programme.parse({
     sv: 'Välkommen till julen i Pajulahti! Här är dagens exempelprogram.\n\n09.30  Vinterpromenad · samling vid receptionen\n13.00  Pepparkaksverkstad för hela familjen · restaurangen\n16.30  Strandbastu · ta med en handduk\n19.00  Julsånger och glögg · brasrummet',
   },
 })
-// Overall, service, dining, facilities, recommendation and optional comment.
+// Overall, service, dining, facilities, recommendation.
 const feedback = [
-  [5, 5, 5, 5, 10, 'Piparipaja oli lasten suosikki. Kiitos ohjaajille!'],
-  [4, 5, 4, 4, 9, 'Talvikävelyllä oli mukava tunnelma.'],
+  [5, 5, 5, 5, 10],
+  [4, 5, 4, 4, 9],
   [5, 5, 4, 5, 10],
-  [4, 4, 4, 3, 8, 'Saunalle olisi hyvä saada lisää opasteita.'],
-  [3, 4, 2, 4, 6, 'Toivoisin enemmän kasvisvaihtoehtoja joulupöytään.'],
+  [4, 4, 4, 3, 8],
+  [3, 4, 2, 4, 6],
   [5, 5, 5, 4, 9],
-  [4, 5, 4, 4, 8, 'The reception team helped us find everything on our first evening.'],
-  [5, 5, 5, 5, 10, 'Joululauluilta oli ihana!'],
+  [4, 5, 4, 4, 8],
+  [5, 5, 5, 5, 10],
   [4, 4, 4, 5, 9],
-  [2, 3, 3, 2, 4, 'Huone oli liian lämmin yöllä.'],
-  [5, 5, 5, 5, 10, 'Vi kommer gärna tillbaka nästa jul.'],
+  [2, 3, 3, 2, 4],
+  [5, 5, 5, 5, 10],
   [4, 5, undefined, 4, 8],
-  [5, 5, 4, 5, 9, 'Hyvin järjestettyä ohjelmaa myös isovanhemmille.'],
+  [5, 5, 4, 5, 9],
   [4, 4, 5, 4, 8],
-  [5, 5, 5, 5, 10, 'Rantasauna oli koko perheen kohokohta.'],
+  [5, 5, 5, 5, 10],
 ]
 
 export function samples(now = new Date()) {
@@ -170,8 +170,8 @@ export function samples(now = new Date()) {
     schedule(1, 'Joulumuistoja · {event}', ''),
     schedule(2, 'Miten joulusi sujui? · {event}', day(-2)),
   ]
-  const responses = feedback.map(([overall, service, dining, facilities, recommend, comment], i) => ({
-    answers: answers.parse({ overall, service, dining, facilities, recommend, comment }),
+  const responses = feedback.map(([overall, service, dining, facilities, recommend], i) => ({
+    answers: answers.parse({ overall, service, dining, facilities, recommend }),
     responded: start.getTime() + Math.floor(((now - start) * (i + 1)) / feedback.length),
   }))
   return { start, stays, campaigns, responses }

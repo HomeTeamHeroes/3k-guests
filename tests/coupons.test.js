@@ -5,7 +5,7 @@ import { couponInput } from '../couponModel.js'
 import { instant, eligible, status } from '../couponRules.js'
 import { sampleCoupons, sampleMember } from '../scripts/couponSamples.js'
 import { readStays } from '../surveyModel.js'
-import { guideFixture } from './guide-fixture.js'
+import { guideFixture, staffCookie } from './guide-fixture.js'
 import { guestDate } from '../src/guestDay.js'
 import { event } from '../scripts/surveySamples.js'
 import { randomUUID } from 'node:crypto'
@@ -38,7 +38,7 @@ test('Helsinki publication windows include the start, exclude the end and suppor
 
 test('Audience checks keep event and member tags separate, with case-insensitive CSV deduplication', () => {
   const rows = readStays(
-    'name,email,checkin,checkout,event,tags\nTest,t@example.com,2026-12-22,2026-12-27,CAMP, VIP|business|vip',
+    'email,checkin,checkout,event,tags\nt@example.com,2026-12-22,2026-12-27,CAMP, VIP|business|vip',
   )
   assert.deepEqual(rows.rows[0].tags, ['vip', 'business'])
   const member = { tags: ['staff'] }
@@ -58,13 +58,7 @@ if (!process.env.GUIDE_TEST_POSTGRES) {
   process.argv.push('--survey-demo')
   process.env.SURVEY_DEMO_PORT = '0'
 }
-const {
-  server,
-  owner,
-  close,
-  pg,
-  credentials: staffAccount,
-} = await guideFixture({ demo: !process.env.GUIDE_TEST_POSTGRES })
+const { server, owner, close, pg } = await guideFixture({ demo: !process.env.GUIDE_TEST_POSTGRES })
 if (!server.listening) await once(server, 'listening')
 const host = 'http://127.0.0.1:' + server.address().port
 after(async () => {
@@ -88,24 +82,52 @@ async function check(cookie, expected) {
   assert.doesNotMatch(JSON.stringify(data), /tags|business|vip|staff|JOULU26|audience|accessHash|AAMU5/i)
 }
 test('Only staff can see or change tags and scheduling. Guest, member and public offers are isolated', async () => {
-  const auth = pg
-    ? (await api('login', { ...staffAccount, password: randomUUID() })).cookie
-    : (await api('demo/admin', {})).cookie
-  const admin = (path, body, status) => api(staff + path, body, auth, status)
+  const auth = pg ? await staffCookie(server, owner, 'reception') : (await api('demo/admin', {})).cookie
+  const marketing = pg ? await staffCookie(server, owner, 'marketing') : auth
+  const publisher = pg ? await staffCookie(server, owner, 'publisher') : auth
+  async function release(id, enabled, type = 'coupon') {
+    const { items } = (await api(staff + '/releases', null, publisher)).data
+    const { version } = items.find(
+      (r) => r.type === type && (type === 'programme' ? r.item.code === id : r.item.id === id),
+    )
+    await api(staff + '/release', { version, enabled }, publisher)
+  }
+  async function admin(path, body, status) {
+    if (!pg) return api(staff + path, body, auth, status)
+    if (path === '/coupon' || path === '/programme') {
+      const programme = path === '/programme'
+      const live = programme ? body.visible : body.enabled
+      if (!programme && body.id && !live) await release(body.id, false)
+      const result = await api(
+        staff + path,
+        { ...body, [programme ? 'visible' : 'enabled']: false },
+        marketing,
+        status,
+      )
+      if (live)
+        await release(programme ? body.code : result.data.id, true, programme ? 'programme' : 'coupon')
+      return result
+    }
+    if (path.startsWith('/remove-coupon')) return api(staff + path, body, marketing, status)
+    if (path.startsWith('/access/')) return api(staff + path, { email: 'aino@example.com' }, auth, status)
+    if (!path) {
+      const lookup = async (email, area) => (await api(staff + '/lookup', { email, area }, auth)).data
+      const { stays } = await lookup('aino@example.com')
+      const { members } = await lookup(sampleMember.email, 'members')
+      const { coupons } = (await api(staff, null, marketing)).data
+      return { data: { members, stays, coupons } }
+    }
+    return api(staff + path, body, auth, status)
+  }
   let member = sampleMember
   if (pg) {
     for (const coupon of sampleCoupons()) await admin('/coupon', coupon)
-    const saved = await admin('/member', sampleMember)
+    const saved = await admin('/member', { email: sampleMember.email, tags: sampleMember.tags })
     member = { ...sampleMember, access: saved.data.access }
     await admin('/programme', event)
     const day = guestDate()
     await admin('/import', {
-      csv:
-        'name,email,checkIn,checkOut,eventCode,tags\nAino,aino@example.com,' +
-        day +
-        ',' +
-        day +
-        ',JOULU26,vip',
+      csv: 'email,checkIn,checkOut,eventCode,tags\naino@example.com,' + day + ',' + day + ',JOULU26,vip',
       save: true,
     })
   }
@@ -140,7 +162,7 @@ test('Only staff can see or change tags and scheduling. Guest, member and public
   await check(klubi, ['KAHVI15', 'KLUBI2'])
   await api(offers + '/logout', {}, klubi)
   await check(klubi, ['KAHVI15'])
-  const account = { name: 'Test customer', email: 'account@example.com', tags: ['staff'] }
+  const account = { email: 'account@example.com', tags: ['staff'] }
   const newMember = (await admin('/member', account)).data
   await admin('/member', account, 409)
   const login = async (access) => (await api(offers + '/login', { email: account.email, access })).cookie

@@ -8,9 +8,9 @@ const day = guestDate();
 const group = randomBytes(4).toString("hex");
 const event = "HARJ-" + group.toUpperCase();
 const rows = [
-  "Nimi;Sähköposti;Saapumispäivä;Lähtöpäivä;Tapahtumakoodi",
-  `Aino Harjoitus;aino.${group}@example.invalid;${day};${day};${event}-A`,
-  `Eeli Harjoitus;eeli.${group}@example.invalid;${day};${day};${event}-B`,
+  "Sähköposti;Saapumispäivä;Lähtöpäivä;Tapahtumakoodi",
+  `aino.${group}@example.invalid;${day};${day};${event}-A`,
+  `eeli.${group}@example.invalid;${day};${day};${event}-B`,
 ];
 await mkdir("tmp", { recursive: true });
 const file = join("tmp", `pajulahti-${day}-${group}.csv`);
