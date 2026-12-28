@@ -19,7 +19,17 @@ Use a separate empty staging database. For Neon use a private Frankfurt staging 
 3. In a separate operator shell, set the same ID and environment and use `GUIDE_OPERATOR_URL` for a login with schema usage, read access to identity and docs, and select, insert and revocation privileges on content_keys. Use the [key CLI](../README.md) to issue a fresh Pajulahti key and revoke it after testing. Never give the assistant a database login or staff cookie.
 4. Save a draft, preview it, check the guest copy in a separate session, publish, and restore an earlier revision to draft. Verify that staff can undo assistant changes and that an overlapping edit blocks undo.
 
-Every guide transaction checks the environment, schema version, database identity, login and scope count on the checked-out connection. The app runtime can publish through the staff routes. The Content API exposes only scoped reads and targeted draft writes. Uploads still depend on local storage. Do not expose this rehearsal as a hosted server. A protected Vercel deployment against pooled Neon, production migration and recovery are separate checks.
+Every guide transaction checks the environment, schema version, database identity, login and scope count on the checked-out connection. The app runtime can publish through the staff routes. The Content API exposes only scoped reads and targeted draft writes. Uploads default to a separate local directory. Do not expose this rehearsal as a hosted server. A protected Vercel deployment against pooled Neon, production migration and recovery are separate checks.
+
+## Private images
+
+Use a dedicated **private** Frankfurt Blob store for fictional staging. In the PostgreSQL app shell set `GUIDE_BLOB_READ_WRITE_TOKEN` to that store's secret instead of using `DATA_DIR`. The app ignores automatic Blob variables. Keep the token out of public demos, browser build variables and logs. Verify private access on the provider before testing. Do not mix stores between environments.
+
+Staff request a ten-minute ticket limited to one incoming path, the declared image type and at most 16 MiB. The browser uploads directly. The server verifies the staff namespace, counts streamed bytes and decodes the image. Only the processed WebP is available through the guide. The original is removed after processing and has a one-day expiry for abandoned uploads. Historical images are retained. The guest route checks the current publication on every read.
+
+After a fictional database import, freeze edits and use a separate operator shell with `GUIDE_OPERATOR_URL` (read access to identity, docs, history and draft_snapshots), the matching ID, environment and staging Blob token. Run `npm run guide:images -- path/to/frozen/uploads`. This copies and reads back referenced WebPs from drafts, live copies, history and assistant snapshots. A missing file or different existing object stops the check. Fix the problem before retrying. Do not switch stores until it passes.
+
+The [browser and migration tests](../tests/blob-postgres.js) use real SDK calls with simulated storage HTTP. On protected staging, verify a near-limit phone photo, CORS, token expiry, original cleanup, direct URL denial, historical restore, guest reads and withdrawal with the actual private store.
 
 ## Guest workflows
 

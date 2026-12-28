@@ -2,7 +2,7 @@
 
 Launch the standalone guest guide at **`opas.kolmekampusta.fi`** using **Vercel Pro and Neon Launch**. Start with Pajulahti. Keep the existing Drupal website at `www.kolmekampusta.fi`. An ordinary link from Drupal is enough for launch. [Sharing selected public content with Drupal](#drupal-integration-in-milestone-2) follows in the second [roadmap milestone](FUTURE_PLANS.md#2-reduce-operational-workload).
 
-**Status.** The [private rehearsal](postgres/README.md) supports all 16 application tables on disposable PostgreSQL. Uploads still use local files. The PostgreSQL outbox supports immediate test invitations. A scheduled worker, protected staging, production migration, deployment and DNS changes are pending.
+**Status.** The [private rehearsal](postgres/README.md) supports all 16 application tables on disposable PostgreSQL. Staff can use private Blob uploads or local files. The Blob tests simulate the storage service. The PostgreSQL outbox supports immediate test invitations. A scheduled worker, protected staging, production migration, deployment and DNS changes are pending.
 
 ## Monthly cost
 

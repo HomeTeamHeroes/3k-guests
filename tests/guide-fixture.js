@@ -46,9 +46,10 @@ export async function freshPostgres(source, includeGuests = false) {
   }
 }
 
-export async function guideFixture({ demo = false } = {}) {
+export async function guideFixture({ demo = false, blobToken } = {}) {
   const pg = process.env.GUIDE_TEST_POSTGRES ? await freshPostgres() : null
   for (const key of [
+    'GUIDE_BLOB_READ_WRITE_TOKEN',
     'GUIDE_OPERATOR_URL',
     'GUIDE_MIGRATION_URL',
     'GUIDE_PG_URL',
@@ -57,6 +58,7 @@ export async function guideFixture({ demo = false } = {}) {
   ])
     delete process.env[key]
   if (pg) Object.assign(process.env, { GUIDE_PG_ENV: 'test', GUIDE_PG_URL: pg.runtime, GUIDE_PG_ID: pg.id })
+  if (blobToken) process.env.GUIDE_BLOB_READ_WRITE_TOKEN = blobToken
   const { server, db, guideStore } = await import('../server.js')
   const owner = pg?.owner ?? guideStore
   async function close() {
