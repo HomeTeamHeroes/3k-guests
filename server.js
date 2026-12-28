@@ -12,7 +12,7 @@ import { published, validate } from './model.js'
 import { createGuideDocuments, staffBodyLimit } from './guideDocuments.js'
 import { authenticateContentKey, installContentKeys } from './contentKeys.js'
 import { sqliteStore } from './guideStore.js'
-import { staffAccounts } from './postgres/staff.js'
+import { staffAccounts, permits } from './postgres/staff.js'
 import { staffFactor } from './postgres/mfa.js'
 import { postgresStore } from './postgres/store.js'
 import { installDraftSnapshots } from './draftSnapshots.js'
@@ -108,7 +108,7 @@ const guideStore = pgMode
     })
   : sqliteStore(db)
 if (pgMode) await guideStore.read(() => {})
-const documents = createGuideDocuments(guideStore, demo)
+const documents = createGuideDocuments(guideStore, demo, pgMode)
 const scopes = hosted || pgMode ? ['shared', 'pajulahti'] : ['shared', 'pajulahti', 'kisakallio']
 const seedAllowed = !hosted || initialize
 for (const id of seedAllowed && !pgMode ? scopes : [])
@@ -243,6 +243,9 @@ const factor = pgMode ? staffFactor(process.env) : null
 const accounts = pgMode ? staffAccounts(guideStore, staffCookie, cookies.options, fail, factor) : null
 const logged = (req) =>
   pgMode ? !!req.staff : !!get('SELECT 1 FROM sessions WHERE key=? AND expires>?', keyOf(req), Date.now())
+const allowed = (req, permission) => (pgMode ? permits(req.staff, permission) : logged(req))
+const guard = (permission) => (req, res, next) =>
+  allowed(req, permission) ? next() : fail(res, 403, 'forbidden')
 if (!demo) {
   app.use(
     '/api/content/v1',
@@ -269,7 +272,7 @@ app.use(['/api', '/uploads'], (req, res, next) => {
 })
 if (accounts) app.use(['/uploads', '/images'], accounts.identify)
 app.use('/images', (req, res, next) =>
-  /\.webp$/i.test(req.path) && !allowPhotos(req) && !logged(req) ? res.sendStatus(404) : next(),
+  /\.webp$/i.test(req.path) && !allowPhotos(req) && !allowed(req, 'guide') ? res.sendStatus(404) : next(),
 )
 app.use('/api', (req, res, next) => {
   res.set('Cache-Control', 'no-store')
@@ -299,24 +302,27 @@ app.get('/api/public/guide', async (req, res) => {
   if (req.headers['if-none-match'] === etag) return res.status(304).end()
   res.send(body)
 })
-if (accounts) {
-  app.use('/api', accounts.identify)
-  app.use('/api/surveys', (req, res, next) =>
-    req.staff && !req.staff.surveys ? fail(res, 403, 'forbidden') : next(),
-  )
-}
+if (accounts) app.use('/api', accounts.identify)
 app.get('/api/guide', async (req, res) => {
   const preview = req.query.preview === '1'
   if (preview && !logged(req)) return fail(res, 401, 'login')
+  if (preview && !allowed(req, 'guide')) return fail(res, 403, 'forbidden')
   res.json(await documents.readGuide(preview, allowPhotos(req)))
 })
 app.get('/api/session', (req, res) =>
   res.json({
     logged: logged(req),
     ...(factor && { mfa: true }),
-    ...(images && logged(req) && { directUploads: true }),
+    ...(images && allowed(req, 'edit') && { directUploads: true }),
     setup: !pgMode && !!get('SELECT setup FROM auth').setup,
-    ...(pgMode && { named: true, publish: !!req.staff?.publish, surveys: !!req.staff?.surveys }),
+    ...(pgMode && {
+      named: true,
+      role: req.staff?.role,
+      publish: allowed(req, 'publish'),
+      edit: allowed(req, 'edit'),
+      guide: allowed(req, 'guide'),
+      surveys: ['campaigns', 'reception', 'export'].some((grant) => allowed(req, grant)),
+    }),
     ...((hosted || pgMode) && { campus: 'pajulahti' }),
   }),
 )
@@ -376,9 +382,10 @@ app.post(
       res.clearCookie(staffCookie, cookies.options).json({ ok: true })
     }),
 )
+app.use('/api/upload', guard('edit'))
 installUploads(app, { images, dir: up, fail })
 app.use('/api/docs/:id', (req, res, next) =>
-  scopes.includes(req.params.id) ? next() : fail(res, 404, 'missing'),
+  scopes.includes(req.params.id) ? guard('guide')(req, res, next) : fail(res, 404, 'missing'),
 )
 app.get('/api/docs/:id', async (req, res) => res.json(await documents.staffState(req.params.id)))
 if (documents.reviews) {
@@ -389,7 +396,7 @@ if (documents.reviews) {
     if (!review) return fail(res, 404, 'missing')
     res.json(review)
   })
-  app.post(path + '/:snapshot/undo', async (req, res) => {
+  app.post(path + '/:snapshot/undo', guard('edit'), async (req, res) => {
     const result = await documents.reviews.undo(req.params.snapshot, req.body, accounts?.authorize(req))
     if (result.error) return fail(res, result.status, result.error)
     res.json(result.state)
@@ -397,13 +404,14 @@ if (documents.reviews) {
 }
 app.post('/api/docs/:id/:action', async (req, res) => {
   const { id, action } = req.params
-  if (pgMode && action === 'publish' && !req.staff.publish) return fail(res, 403, 'forbidden')
-  const result = await documents.staffEdit(id, action, req.body || {}, accounts?.authorize(req))
+  const permission = action === 'publish' ? 'publish' : 'edit'
+  if (!allowed(req, permission)) return fail(res, 403, 'forbidden')
+  const result = await documents.staffEdit(id, action, req.body || {}, accounts?.authorize(req, permission))
   if (result.error) return fail(res, result.status, result.error)
   res.json(result.state)
 })
 app.use('/api', (req, res) => fail(res, 404, 'missing'))
-app.get('/uploads/:name', serveUpload({ images, dir: up, logged, documents }))
+app.get('/uploads/:name', serveUpload({ images, dir: up, logged: (req) => allowed(req, 'guide'), documents }))
 if (dev) {
   const vite = await import('vite')
   const v = await vite.createServer({
@@ -416,19 +424,34 @@ if (dev) {
   })
   app.use(v.middlewares)
 } else if (hosted || pgMode) {
-  const dist = join(root, staging ? 'public' : 'dist')
+  const dist = join(root, staging ? 'public' : pgMode ? 'dist/pilot' : 'dist')
+  if (pgMode)
+    app.use((req, res, next) => {
+      let path
+      try {
+        path = decodeURIComponent(req.path)
+      } catch {
+        return res.sendStatus(400)
+      }
+      if (/(?:^|\/)map(?:\/|$)/i.test(path)) return res.sendStatus(404)
+      next()
+    })
   const html = staging ? readFileSync(new URL('./dist/index.html', import.meta.url), 'utf8') : null
   const images = new Set([
     '/images/logo.svg',
     '/images/logo-color.svg',
-    '/images/pajulahti.svg',
+    ...(!pgMode ? ['/images/pajulahti.svg'] : []),
     ...seed('pajulahti').media.map((item) => item.src),
   ])
   app.use('/assets', express.static(join(dist, 'assets'), { index: false, immutable: true, maxAge: '1y' }))
   app.get('/images/:name', (req, res) =>
-    images.has(req.path) ? res.sendFile(join(dist, req.path)) : res.sendStatus(404),
+    images.has(req.path)
+      ? res.sendFile(join(pgMode && !staging ? join(root, 'dist') : dist, req.path))
+      : res.sendStatus(404),
   )
-  app.get('/mark.svg', (req, res) => res.sendFile(join(dist, 'mark.svg')))
+  app.get('/mark.svg', (req, res) =>
+    res.sendFile(join(pgMode && !staging ? join(root, 'dist') : dist, 'mark.svg')),
+  )
   app.get(/^(?:\/|\/survey|\/admin(?:\/.*)?|\/(?:preview\/)?pajulahti(?:\/.*)?|\/preview\/?)$/, (req, res) =>
     staging
       ? res.set('Cache-Control', 'no-store').type('html').send(html)

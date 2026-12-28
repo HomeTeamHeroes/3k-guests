@@ -98,7 +98,8 @@ test('Staff can review a private assistant edit, preview, cancel and undo it on 
   ])
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await button('Reload draft').waitFor()
-  assert.ok(await button('Publish').isDisabled())
+  if (pg) assert.equal(await button('Publish').count(), 0)
+  else assert.ok(await button('Publish').isDisabled())
   page.once('dialog', (dialog) => dialog.dismiss())
   await button('Reload draft').click()
   assert.equal(await intro.inputValue(), 'Unsaved staff notes')
@@ -123,10 +124,12 @@ test('Staff can review a private assistant edit, preview, cancel and undo it on 
     ).violations.map((v) => [v.id, v.nodes.map((n) => n.target)]),
   )
   assert.deepEqual(violations, [])
-  const confirmation = page.waitForEvent('dialog')
-  page.once('dialog', (dialog) => dialog.dismiss())
-  await button('Publish').click()
-  assert.match((await confirmation).message(), /This draft includes assistant edits/)
+  if (!pg) {
+    const confirmation = page.waitForEvent('dialog')
+    page.once('dialog', (dialog) => dialog.dismiss())
+    await button('Publish').click()
+    assert.match((await confirmation).message(), /This draft includes assistant edits/)
+  }
   assert.deepEqual(await guide(), live)
   await button('Preview').click()
   await page.frameLocator('iframe').getByRole('heading', { name: newTitle, exact: true }).waitFor()

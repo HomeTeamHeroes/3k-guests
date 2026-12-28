@@ -1,9 +1,10 @@
 import { upgradeGuestbook } from './guestbook.js'
 import { published, ready, validate, validEventLinks } from './model.js'
 import { addSwedish } from './scripts/localize.js'
-import { applyDraftChanges, checkDraft, draftCopies } from './draftChanges.js'
+import { applyDraftChanges, checkDraft, draftCopies, draftField } from './draftChanges.js'
 import { draftBatch } from './contentSchema.js'
 import { createDraftSnapshots } from './draftSnapshots.js'
+import { isDeepStrictEqual } from 'node:util'
 import { createHash } from 'node:crypto'
 
 export const staffBodyLimit = 3 * 1024 * 1024
@@ -18,7 +19,42 @@ function guestDocument(raw, preview, showStarterPhotos) {
   return result
 }
 
-export function createGuideDocuments(store, demo = false) {
+// Project only after upgrading legacy documents. Never rewrite a backup or snapshot on read.
+function withoutMap(doc) {
+  if (doc.ui) {
+    for (const key of [
+      'places',
+      'map',
+      'legend',
+      'zoomIn',
+      'zoomOut',
+      'reset',
+      'original',
+      'unavailable',
+      'directions',
+      'pin',
+    ])
+      delete doc.ui[key]
+    return doc
+  }
+  const links = (items) =>
+    items
+      .filter((i) => i.icon !== 'Map' && !/^page:map$/i.test(i.target))
+      .map((i) => (/^(place|category):/i.test(i.target) ? { ...i, target: '' } : i))
+  delete doc.map
+  delete doc.places
+  delete doc.categories
+  doc.menu = links(doc.menu)
+  doc.pages = doc.pages.filter((p) => p.id.toLowerCase() !== 'map')
+  for (const page of doc.pages) {
+    page.sections = page.sections.filter((s) => s.layout !== 'map' && s.id.toLowerCase() !== 'map')
+    for (const section of page.sections) section.items = links(section.items)
+  }
+  return doc
+}
+
+export function createGuideDocuments(store, demo = false, pilot = false) {
+  const view = (doc) => (pilot ? withoutMap(doc) : doc)
   // Only live content enters this cache. All three languages travel together so
   // switching language remains instant. Keep starter-photo permissions separate.
   const cache = new Map()
@@ -35,7 +71,7 @@ export function createGuideDocuments(store, demo = false) {
       uploads = new Set()
     for (const { id, doc, rev } of rows) {
       revisions[id] = rev
-      const part = doc === null ? previous.parts[id] : guestDocument(doc, false, photos)
+      const part = doc === null ? previous.parts[id] : view(guestDocument(doc, false, photos))
       parts[id] = part
       if (part.map?.src) uploads.add(part.map.src)
       for (const image of part.media ?? []) uploads.add(image.src)
@@ -69,17 +105,19 @@ export function createGuideDocuments(store, demo = false) {
     const rows = await store.read((sql) =>
       sql.all(preview ? 'SELECT id,draft AS doc FROM docs' : 'SELECT id,live AS doc FROM docs'),
     )
-    return Object.fromEntries(rows.map(({ id, doc }) => [id, guestDocument(doc, preview, showStarterPhotos)]))
+    return Object.fromEntries(
+      rows.map(({ id, doc }) => [id, view(guestDocument(doc, preview, showStarterPhotos))]),
+    )
   }
 
   async function readLive(id, showStarterPhotos) {
     const row = await store.read((sql) => sql.get('SELECT live FROM docs WHERE id=?', id))
-    return guestDocument(row.live, false, showStarterPhotos)
+    return view(guestDocument(row.live, false, showStarterPhotos))
   }
 
   async function readDraft(sql, id) {
     const { draft, version } = await storedDraft(sql, id)
-    return { draft: upgradeGuestbook(JSON.parse(draft)), version }
+    return { draft: view(upgradeGuestbook(JSON.parse(draft))), version }
   }
 
   async function editDraft(id, input, save, key) {
@@ -98,6 +136,13 @@ export function createGuideDocuments(store, demo = false) {
       if (!active) return { status: 401, error: 'unauthorized' }
       if (batch.version !== version) return { status: 409, error: 'conflict', version }
       const draft = draftCopies(original)
+      if (pilot) {
+        const projected = view(structuredClone(draft.visible))
+        for (const [index, change] of batch.changes.entries()) {
+          const field = draftField(projected, change)
+          if (field.error && !draftField(draft.visible, change).error) return { ...field, index }
+        }
+      }
       const result = applyDraftChanges(draft, batch.changes)
       if (result.error) return result
       const checked = checkDraft(id, draft, version + 1, staffBodyLimit)
@@ -121,7 +166,7 @@ export function createGuideDocuments(store, demo = false) {
     if (!['save', 'publish', 'restore'].includes(action)) return { status: 404, error: 'missing' }
     // All writers take the same document lock before checking the version.
     return store.write(async (sql) => {
-      const current = await sql.get('SELECT version FROM docs WHERE id=?' + sql.lock, id)
+      const current = await storedDraft(sql, id, true)
       const denied = await authorize?.(sql)
       if (denied) return denied
       if (version !== current.version) return { status: 409, error: 'conflict' }
@@ -130,6 +175,23 @@ export function createGuideDocuments(store, demo = false) {
         const row = await sql.get('SELECT content FROM history WHERE doc=? AND rev=?', id, rev)
         if (!row) return { status: 404, error: 'missing' }
         draft = JSON.parse(row.content)
+      }
+      if (pilot) {
+        if (action === 'publish') {
+          // A publisher may approve the exact version reviewed. Never trust a replacement payload.
+          const saved = view(upgradeGuestbook(JSON.parse(current.draft)))
+          if (draft !== undefined && !isDeepStrictEqual(draft, saved))
+            return { status: 403, error: 'forbidden' }
+          draft = saved
+        } else if (action === 'restore') draft = view(upgradeGuestbook(draft))
+        else if (
+          !draft ||
+          (id !== 'shared' && (!Array.isArray(draft.pages) || !Array.isArray(draft.menu))) ||
+          !isDeepStrictEqual(draft, view(structuredClone(draft)))
+        )
+          return { status: 422, error: 'validation' }
+        // The shared document schema also reads historical, map-enabled SQLite guides.
+        if (id !== 'shared') draft = { ...draft, map: { src: '', pdf: '' }, places: [], categories: [] }
       }
       const parsed = validate(id, draft)
       if (action === 'publish' && !validEventLinks(parsed)) return { status: 422, error: 'eventLink' }

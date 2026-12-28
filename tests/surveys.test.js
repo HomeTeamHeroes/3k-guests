@@ -12,7 +12,7 @@ import nodemailer from 'nodemailer'
 import { createQueue, smtp } from '../surveyQueue.js'
 import { readStays, dueTime, localMinute } from '../surveyModel.js'
 import { guestDate } from '../src/guestDay.js'
-import { guideFixture } from './guide-fixture.js'
+import { guideFixture, staffCookie } from './guide-fixture.js'
 import { summarize, resultsCsv } from '../src/surveyStats.js'
 
 const dir = mkdtempSync(join(tmpdir(), 'survey-test-'))
@@ -42,10 +42,9 @@ const settings = {
 }
 test('Import handles quoted values, Finnish dates, invalid rows, missing codes and tab-separated headers', () => {
   const csv =
-    '\ufeffNimi;Sähköposti;Saapumispäivä;Lähtöpäivä;Tapahtumakoodi\r\n"Test; A"; TEST@Example.org ;23.12.2026;26.12.2026;joulu26'
+    '\ufeffSähköposti;Saapumispäivä;Lähtöpäivä;Tapahtumakoodi\r\n" TEST@Example.org ";23.12.2026;26.12.2026;joulu26'
   assert.deepEqual(readStays(csv).rows, [
     {
-      name: 'Test; A',
       email: 'test@example.org',
       checkIn: '2026-12-23',
       checkOut: '2026-12-26',
@@ -56,10 +55,23 @@ test('Import handles quoted values, Finnish dates, invalid rows, missing codes a
   assert.equal(readStays(csv.replace('23.12', '30.2')).row, 2)
   assert.equal(readStays(csv.replace('TEST@', 'bad')).row, 2)
   assert.equal(
-    readStays('Name\tEmail\tCheck-in date\tCheck-out date\nA\ta@example.com\t2026-02-01\t2026-02-01').rows[0]
-      .code,
+    readStays('Email\tCheck-in date\tCheck-out date\na@example.com\t2026-02-01\t2026-02-01').rows[0].code,
     '',
   )
+})
+
+test('CSV rejects excess data and arbitrary tags before importing anything', () => {
+  const header = 'email,checkIn,checkOut'
+  const stay = 'person@example.invalid,2026-01-01,2026-01-02'
+  for (const key of ['name', 'nimi', 'birthdate', 'notes', 'email', '']) {
+    assert.equal(readStays(header + ',' + key + '\n' + stay + ',extra').row, 1)
+  }
+  for (const [key, data] of [
+    ['tags', 'health'],
+    ['tags', 'vip|notes'],
+    ['eventCode', 'sensitive note'],
+  ])
+    assert.equal(readStays(header + ',' + key + '\n' + stay + ',\n' + stay + ',' + data).row, 3)
 })
 
 test('Mail delivery stays opt-in and builds a single-recipient invitation with the configured HTTPS origin', async (t) => {
@@ -143,11 +155,12 @@ test('Results use released invitations, ignore skipped ratings and export spread
     status: 'sent',
     responded: 123 + i,
     email: 'private@example.com',
+    code: ' =1,"a"',
     answers: {
       overall: 2 + i,
       recommend: n,
       dining: i ? undefined : 3,
-      comment: ' =1,"a"',
+      comment: 'PRIVATE',
     },
   }))
   const report = summarize([
@@ -165,7 +178,7 @@ test('Results use released invitations, ignore skipped ratings and export spread
   assert.equal(report.scores.service.average, '—')
   assert.deepEqual(report.scores.overall.bins, [0, 1, 1, 1, 1])
   const csv = resultsCsv(report.responses)
-  assert.doesNotMatch(csv, /private@example/)
+  assert.doesNotMatch(csv, /private@example|PRIVATE|comment/)
   assert.match(csv, /' =1,""a""/)
 })
 
@@ -194,19 +207,40 @@ test('Private programmes, isolated stays, protected imports, revocation and sing
     assert.equal((await api(base + url, ['/import', '/campaign'].includes(url) ? {} : undefined)).status, 401)
   }
   const login = await api('login', { ...account, password })
-  const auth = cookieOf(login)
+  const local = cookieOf(login)
+  const auth = pg ? await staffCookie(server, owner, 'marketing') : local
+  const reception = pg ? await staffCookie(server, owner, 'reception') : local
+  const publisher = pg ? await staffCookie(server, owner, 'publisher') : local
   const staff = async (path = '', body, status = 200) => {
-    const res = await api(base + path, body, auth)
+    const cookie = /^\/(import|access|remove|lookup|invitation)/.test(path) ? reception : auth
+    if (pg && path === '/programme') {
+      const res = await api(base + path, { ...body, visible: false }, cookie)
+      if (body.visible && res.ok) {
+        const { items } = await (await api(base + '/releases', null, publisher)).json()
+        const version = items.find((r) => r.item.code === body.code).version
+        assert.equal((await api(base + '/release', { version, enabled: true }, publisher)).status, 200)
+      }
+      assert.equal(res.status, status, path)
+      return res.json()
+    }
+    const res = await api(base + path, body, cookie)
     assert.equal(res.status, status, path)
     return res.json()
   }
   const day = guestDate()
-  const csv = 'name,email,checkIn,checkOut,eventCode\nA,test@example.com,' + day + ',' + day + ',CAMP'
-  const expired = '\nB,old@example.com,2001-01-01,2001-01-02,CAMP'
-  const future = '\nC,new@example.com,2098-01-01,2098-01-01,CAMP'
-  await staff('/import', { csv: csv + '\nBad,invalid,2026-01-01,2026-02-01,NO', save: true }, 422)
+  async function hide() {
+    if (!pg) return
+    const { items } = await (await api(base + '/releases', null, publisher)).json()
+    const { version } = items.find((r) => r.item.code === 'CAMP')
+    assert.equal((await api(base + '/release', { version, enabled: false }, publisher)).status, 200)
+  }
+  const lookup = (email) => (pg ? staff('/lookup', { email }) : staff())
+  const csv = 'email,checkIn,checkOut,eventCode\ntest@example.com,' + day + ',' + day + ',CAMP'
+  const expired = '\nold@example.com,2001-01-01,2001-01-02,CAMP'
+  const future = '\nnew@example.com,2098-01-01,2098-01-01,CAMP'
+  await staff('/import', { csv: csv + '\ninvalid,2026-01-01,2026-02-01,NO', save: true }, 422)
   await staff('/import', { csv, save: false })
-  assert.equal((await staff()).stays.length, 0)
+  assert.equal((await lookup('test@example.com')).stays.length, 0)
   const imports = await Promise.all(
     [1, 2].map(() => staff('/import', { csv: csv + expired + future, save: true })),
   )
@@ -225,13 +259,17 @@ test('Private programmes, isolated stays, protected imports, revocation and sing
   assert.doesNotMatch(publicGuide, /Only for campers|test@example.com/)
   const visit = 'visit/' + campus
   assert.deepEqual(await (await api(visit)).json(), { enabled: true })
-  const { stays } = await staff()
+  const stays = pg
+    ? (await Promise.all(['test', 'new', 'old'].map((s) => lookup(s + '@example.com')))).flatMap(
+        (r) => r.stays,
+      )
+    : (await staff()).stays
   for (const { email, id } of stays.filter((p) => p.email !== 'test@example.com')) {
-    const { access } = await staff('/access/' + id)
+    const { access } = await staff('/access/' + id, pg ? { email } : undefined)
     assert.equal((await api(visit, { email, access })).status, 403)
   }
   const { id } = stays.find((p) => p.email === 'test@example.com')
-  const { access } = await staff('/access/' + id)
+  const { access } = await staff('/access/' + id, pg ? { email: 'test@example.com' } : undefined)
   const credentials = { email: ' Test@Example.com ', access }
   assert.equal((await api(visit, { email: credentials.email })).status, 403)
   assert.equal((await api(other, credentials)).status, pg ? 404 : 403)
@@ -248,6 +286,7 @@ test('Private programmes, isolated stays, protected imports, revocation and sing
       { ...walk, id: 'old', date: '2001-01-01' },
     ],
   }
+  await hide()
   await staff('/programme', { ...p, planner: { ...planner, activities: [walk, walk] } }, 422)
   await staff('/programme', { ...p, planner })
   const plan = (await myProgramme()).planner
@@ -272,6 +311,7 @@ test('Private programmes, isolated stays, protected imports, revocation and sing
   assert.deepEqual(edits.map((r) => r.status).sort(), [200, 409])
   assert.equal((await api(visit + '/plan', update, visitor)).status, 409)
   assert.deepEqual((await myProgramme()).planner.entries, [row])
+  await hide()
   await staff('/programme', { ...p, planner: { ...planner, enabled: false } })
   assert.equal((await myProgramme()).planner, undefined)
   assert.equal((await api(visit + '/plan', update, visitor)).status, 403)
@@ -279,6 +319,7 @@ test('Private programmes, isolated stays, protected imports, revocation and sing
   assert.deepEqual((await myProgramme()).planner.entries, [row])
   if (pg) assert.equal((await api(other, undefined, visitor)).status, 404)
   else assert.deepEqual(await (await api(other, undefined, visitor)).json(), { enabled: false })
+  await hide()
   await staff('/programme', { ...p, visible: false })
   assert.deepEqual(await (await api(visit, undefined, visitor)).json(), { enabled: false })
   await staff('/programme', p)
@@ -295,18 +336,29 @@ test('Private programmes, isolated stays, protected imports, revocation and sing
   }
   const scheduled = await schedule()
   const link = async (i) => (await staff('/outbox/' + i.id)).path.split('#')[1]
-  const revoked = await link((await staff()).invitations[0])
+  const individual = async () =>
+    (await staff('/invitation/' + id, { email: 'test@example.com' })).path.split('#')[1]
+  const revoked = pg ? await individual() : await link((await staff()).invitations[0])
   await staff('/cancel/' + scheduled.id, {})
   assert.equal((await api('survey', { token: revoked })).status, 404)
   const second = await schedule()
-  const item = (await staff()).invitations.find((i) => i.campaign === second.id && i.stay === id)
-  const token = await link(item)
+  const item = !pg && (await staff()).invitations.find((i) => i.campaign === second.id && i.stay === id)
+  const token = pg ? await individual() : await link(item)
   assert.deepEqual(await (await api('survey', { token })).json(), {
     campus: pg ? 'Pajulahti' : 'Kisakallio',
     title: p.title,
   })
   const answers = { overall: 4, recommend: 0 }
   assert.equal((await api('survey', { token, answers: { ...answers, overall: 8 } })).status, 422)
+  for (const extra of [
+    { comment: '' },
+    { comment: 'sensitive' },
+    { dateOfBirth: '2000-01-01' },
+    { notes: 'x' },
+  ]) {
+    assert.equal((await api('survey', { token, answers: { ...answers, ...extra } })).status, 422)
+  }
+  assert.equal((await api('survey', { token, answers, comment: 'x' })).status, 422)
   const results = await Promise.all([api('survey', { token, answers }), api('survey', { token, answers })])
   assert.deepEqual(results.map((r) => r.status).sort(), [200, 409])
   await staff('/remove/' + id, {})
@@ -316,7 +368,12 @@ test('Private programmes, isolated stays, protected imports, revocation and sing
   )
   assert.equal((await api('survey', { token })).status, 404)
   assert.deepEqual(await (await api(visit, undefined, visitor)).json(), { enabled: true })
-  assert.equal((await staff()).invitations.find((i) => i.id === item.id).answers.overall, 4)
+  if (pg)
+    assert.equal(
+      (await staff()).campaigns.find((c) => c.id === second.id).summary.scores.overall.average,
+      '4.00',
+    )
+  else assert.equal((await staff()).invitations.find((i) => i.id === item.id).answers.overall, 4)
   if (pg)
     await owner.write(async (sql) => {
       // The following browser test needs a fresh Pajulahti cohort in the single-campus fixture.
@@ -361,31 +418,52 @@ test('Staff import, programme, invitation, mobile guest form and reporting in se
     p.on('pageerror', (e) => errors.push(e.message))
     return p
   }
-  const admin = await open(1366)
+  let admin = await open(1366)
+  async function asRole(role) {
+    const page = await open(1366)
+    const cookie = await staffCookie(server, owner, role)
+    const [name, value] = cookie.split('=')
+    await page.context().addCookies([{ url: host, name, value }])
+    await page.goto('/admin/surveys')
+    await btn(page, 'EN · English').click()
+    return page
+  }
+  if (pg) admin = await asRole('reception')
   const field = (name) => admin.getByLabel(name, { exact: true })
-  await admin.goto('/admin')
-  await btn(admin, 'EN · English').click()
-  const tokenPath = join(dir, 'admin-setup.txt')
-  const setup = existsSync(tokenPath)
-  if (pg) await field('Username').fill(account.username)
-  if (setup) await field('Setup code').fill(readFileSync(tokenPath, 'utf8').trim())
-  await field('Password').fill(password)
-  await btn(admin, setup ? 'Create account' : 'Sign in').click()
-  await btn(admin, 'Guests and surveys').click()
+  if (!pg) {
+    await admin.goto('/admin')
+    await btn(admin, 'EN · English').click()
+    const tokenPath = join(dir, 'admin-setup.txt')
+    const setup = existsSync(tokenPath)
+    if (setup) await field('Setup code').fill(readFileSync(tokenPath, 'utf8').trim())
+    await field('Password').fill(password)
+    await btn(admin, setup ? 'Create account' : 'Sign in').click()
+    await btn(admin, 'Guests and surveys').click()
+  }
   const day = guestDate()
   await field('Guest data').fill(
-    'name,email,checkIn,checkOut,eventCode\nAino,aino@example.com,' + day + ',' + day + ',JOULU26',
+    'email,checkIn,checkOut,eventCode\naino@example.com,' + day + ',' + day + ',JOULU26',
   )
   await btn(admin, 'Check list').click()
   await btn(admin, 'Import guests').click()
+  const reception = admin
+  if (pg) {
+    await field('Exact email address').fill('aino@example.com')
+    await btn(admin, 'Look up').click()
+    assert.equal(await btn(admin, 'Save draft').count(), 0)
+    assert.equal(await btn(admin, 'Results').count(), 0)
+  }
   await btn(admin, 'Show code').click()
   const access = await admin.locator('.survey-row code').textContent()
   // Switching tabs refreshes the roster and makes the form inert. Wait for
   // this request and React's update before entering the required fields.
   const endpoint = host + '/api/surveys/pajulahti'
-  const loaded = admin.waitForResponse((r) => r.url() === endpoint && r.request().method() === 'GET')
-  await btn(admin, 'Programmes').click()
-  assert.equal((await loaded).status(), 200)
+  if (pg) admin = await asRole('marketing')
+  else {
+    const loaded = admin.waitForResponse((r) => r.url() === endpoint && r.request().method() === 'GET')
+    await btn(admin, 'Programmes').click()
+    assert.equal((await loaded).status(), 200)
+  }
   await admin.locator('.survey-admin[aria-busy="false"] .survey-section:not([inert])').waitFor()
   await field('Event code').fill('JOULU26')
   await field('Event name').fill('Joulu Pajulahdessa')
@@ -397,6 +475,15 @@ test('Staff import, programme, invitation, mobile guest form and reporting in se
   await btn(admin, 'Save programme').click()
   assert.equal((await saved).status(), 200)
   await admin.getByText('Programme saved.').waitFor()
+  if (pg) {
+    const publisher = await asRole('publisher')
+    await btn(publisher, 'Programmes and coupons').click()
+    await publisher.locator('summary').filter({ hasText: 'Joulu Pajulahdessa' }).click()
+    publisher.once('dialog', (d) => d.accept())
+    const release = publisher.waitForResponse(endpoint + '/release')
+    await btn(publisher, 'Publish').click()
+    assert.equal((await release).status(), 200)
+  }
   const guest = await open(360)
   await guest.goto('/pajulahti?lang=en')
   await guest.getByText('My course or camp', { exact: true }).click()
@@ -416,26 +503,53 @@ test('Staff import, programme, invitation, mobile guest form and reporting in se
   await admin.getByRole('combobox', { name: 'Timing', exact: true }).selectOption('fixed')
   await field('Send date').fill('2020-12-26')
   await btn(admin, 'Preview invitation').click()
-  await admin.getByText(/Hello Aino/).waitFor()
+  await btn(admin, 'Schedule test').waitFor()
+  if (pg) {
+    assert.equal(await admin.locator('.survey-letter').count(), 0)
+    assert.equal(await btn(admin, 'Guests').count(), 0)
+  } else
+    await admin
+      .locator('.survey-letter')
+      .getByText(/Hello,/)
+      .waitFor()
   await inspect(admin, 'preview')
   await btn(admin, 'Schedule test').click()
-  await btn(admin, 'Open invitation').click()
-  const path = await admin.locator('.survey-letter a').getAttribute('href')
+  let path
+  if (pg) {
+    await admin.getByText('Test ready', { exact: true }).waitFor()
+    await btn(reception, 'Find test invitation').click()
+    path = await reception.getByRole('link', { name: 'Open invitation' }).getAttribute('href')
+  } else {
+    await btn(admin, 'Open invitation').click()
+    path = await admin.locator('.survey-letter a').getAttribute('href')
+  }
   await guest.goto(path)
   await btn(guest, 'Submit feedback').waitFor()
   await inspect(guest, 'form')
   await guest.locator('[name=overall][value="5"]').check()
   await guest.locator('[name=recommend][value="10"]').check()
   await guest.locator('[name=service][value="4"]').check()
-  await guest.locator('textarea').fill('Helpful reception team')
+  assert.equal(await guest.locator('textarea').count(), 0)
   await btn(guest, 'Submit feedback').click()
   await guest.getByText('Thank you for your feedback!').waitFor()
   await guest.reload()
   await guest.getByText('This survey has already been completed.').waitFor()
 
   await btn(admin, 'Results').click()
-  await admin.getByText('Helpful reception team').waitFor()
+  await admin.locator('.survey-metrics b').nth(2).filter({ hasText: '100%' }).waitFor()
   assert.equal(await admin.locator('.survey-metrics b').nth(2).innerText(), '100%')
+  if (pg) {
+    assert.equal(await btn(admin, 'Export responses (CSV)').count(), 0)
+    await inspect(admin, 'marketing')
+    const lead = await asRole('export-lead')
+    assert.equal(await btn(lead, 'Guests').count(), 0)
+    const download = lead.waitForEvent('download')
+    await btn(lead, 'Export responses (CSV)').click()
+    const csv = readFileSync(await (await download).path(), 'utf8')
+    assert.equal(csv.trim(), 'overall,service,dining,facilities,recommend\r\n5,4,,,10')
+    assert.deepEqual(errors, [])
+    return
+  }
   // Import a second cohort to check the event and campaign filters against actual invitations.
   async function staffPost(path, data) {
     const result = await admin.request.post(endpoint + path, { data, headers: { 'X-Guide': 'staff' } })
@@ -443,10 +557,10 @@ test('Staff import, programme, invitation, mobile guest form and reporting in se
     return result.json()
   }
   const guests = Array.from({ length: 11 }, (_, i) =>
-    ['Test ' + i, 'guest' + i + '@example.com', day, day, i < 6 ? 'JOULU26' : 'CAMP26'].join(','),
+    ['guest' + i + '@example.com', day, day, i < 6 ? 'JOULU26' : 'CAMP26'].join(','),
   )
   await staffPost('/import', {
-    csv: ['name,email,checkIn,checkOut,eventCode', ...guests].join('\n'),
+    csv: ['email,checkIn,checkOut,eventCode', ...guests].join('\n'),
     save: true,
   })
   const draft = { ...settings, date: '2020-12-26' }
@@ -485,7 +599,7 @@ test('Staff import, programme, invitation, mobile guest form and reporting in se
   const download = admin.waitForEvent('download')
   await btn(admin, 'Export responses (CSV)').click()
   const csv = readFileSync(await (await download).path(), 'utf8')
-  assert.match(csv, /Helpful reception team/)
+  assert.doesNotMatch(csv, /comment/)
   assert.doesNotMatch(csv, /aino@example.com/)
   assert.deepEqual(errors, [])
 })

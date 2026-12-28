@@ -1,4 +1,4 @@
-import { guideFixture } from './guide-fixture.js'
+import { guideFixture, staffCookie } from './guide-fixture.js'
 import { sqliteStore } from '../guideStore.js'
 import sharp from 'sharp'
 import test, { after, before } from 'node:test'
@@ -36,8 +36,13 @@ const campus = 'pajulahti'
 const staff = { 'X-Guide': 'staff', 'Content-Type': 'application/json' }
 const auth = (key) => ({ Authorization: 'Bearer ' + key.token })
 const get = (path, headers) => fetch(host + path, { headers })
+let publisher
 const post = (path, data) =>
-  fetch(host + path, { method: 'POST', headers: staff, body: JSON.stringify(data) })
+  fetch(host + path, {
+    method: 'POST',
+    headers: publisher && path.endsWith('/publish') ? { ...staff, cookie: publisher } : staff,
+    body: JSON.stringify(data),
+  })
 const edit = (body, headers, { validate = false, scope = campus } = {}) =>
   fetch(host + api + scope + (validate ? '/validate' : '/draft'), {
     method: validate ? 'POST' : 'PATCH',
@@ -63,6 +68,7 @@ async function json(response, status = 200) {
 }
 
 before(async () => {
+  if (pg) publisher = await staffCookie(server, owner, 'publisher')
   const login = await post('/api/login', { ...credentials, password: randomUUID() })
   assert.equal(login.status, 200)
   staff.cookie = login.headers.get('set-cookie').split(';')[0]

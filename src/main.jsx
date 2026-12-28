@@ -37,7 +37,7 @@ const hybrid = guestDesign === 'hybrid'
 const OmaKlubi = demo && lazy(() => import('./OmaKlubi'))
 const Admin = phone ? lazy(() => import('./PhoneAdmin')) : !demo && lazy(() => import('./Admin'))
 const Survey = (!demo || phone) && lazy(() => import('./Survey'))
-const CampusMap = !demo && lazy(() => import('./Map'))
+const CampusMap = import.meta.env.MODE !== 'pilot' && !demo && lazy(() => import('./Map'))
 const preview = !demo && location.pathname.startsWith('/preview')
 const Home = (demo && !phone) || preview ? Guestbook : Programme
 const base = demo ? import.meta.env.BASE_URL.slice(0, -1) : preview ? '/preview' : ''
@@ -345,7 +345,7 @@ function Section({ s, selectedCard }) {
   const list = isDir ? searchGuide(c, s, term, date, t) : s.items
   const hybridSearch = isDir && hybrid
   const receptionHours = s.id === 'reception' && t(s.title) && t(s.body)
-  if (!demo && s.layout === 'map')
+  if (CampusMap && s.layout === 'map')
     return (
       <Suspense fallback={<Loading />}>
         <CampusMap />
@@ -459,8 +459,8 @@ function Guest() {
   function href(target) {
     const [kind, key] = target.split(':')
     if (kind === 'topic') return campusPath(id) + '#' + key
-    if (!demo && kind === 'place') return campusPath(id, '/map/' + key)
-    if (!demo && kind === 'category') return campusPath(id, '/map?category=' + key)
+    if (CampusMap && kind === 'place') return campusPath(id, '/map/' + key)
+    if (CampusMap && kind === 'category') return campusPath(id, '/map?category=' + key)
     return campusPath(id, key === 'home' ? '' : '/' + key)
   }
   // Repeated taps on the active tab take the guest to the top without
@@ -612,7 +612,7 @@ function Guest() {
     scroller,
   }
   const home = page === 'home',
-    isMap = page === 'map'
+    isMap = CampusMap && page === 'map'
   const activeTopic = home && c?.menu.find((i) => i.target === 'topic:' + topic.split('/')[0])
   const activeTab = activeTopic || c?.menu.find((i) => i.target === 'page:' + page)
   return (

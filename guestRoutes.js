@@ -1,12 +1,15 @@
-// Finish the database transaction before sending any HTTP response or session cookie.
+import { permits } from './postgres/staff.js'
+
+// Staff requests declare their grant at the route. Recheck the session after any wait
+// for the roster lock and hold the account until the operation commits.
 export function guestRoutes(store, fail, authorize) {
-  function transaction(mode, staff = false) {
-    return (handler) => async (req, res) => {
+  function transaction(mode, permission, handler, serialize = false) {
+    return async (req, res) => {
+      if (permission && authorize && !permits(req.staff, permission)) return fail(res, 403, 'forbidden')
       const result = await store[mode](async (sql) => {
-        // Serialize staff roster and campaign changes so a confirmation sees the latest audience.
-        if (staff && sql.lock) {
-          await sql.get('SELECT pg_advisory_xact_lock(301,1)')
-          const denied = await authorize(req, true)(sql)
+        if (permission && authorize) {
+          if (serialize) await sql.get('SELECT pg_advisory_xact_lock(301,1)')
+          const denied = await authorize(req, permission)(sql)
           if (denied) return denied
         }
         return handler(sql, req)
@@ -16,7 +19,12 @@ export function guestRoutes(store, fail, authorize) {
       res.json(result)
     }
   }
-  return { read: transaction('read'), write: transaction('write'), update: transaction('write', true) }
+  return {
+    read: (handler) => transaction('read', null, handler),
+    write: (handler) => transaction('write', null, handler),
+    inspect: (permission, handler) => transaction(authorize ? 'write' : 'read', permission, handler),
+    update: (permission, handler) => transaction('write', permission, handler, true),
+  }
 }
 
 export const rejected = (status, error) => ({ status, error })

@@ -6,10 +6,20 @@ import Results from './Results'
 import PlannerEditor, { invalidPlanner } from './PlannerEditor'
 import { Coupons, Members, GuestTags } from './CouponAdmin'
 import './surveyAdmin.css'
+import { Lookup, Campaigns } from './PilotStaff'
 
-export default function SurveyAdmin({ a, lang, scope, expired, campus }) {
+export default function SurveyAdmin({ a, lang, scope, expired, campus, role }) {
+  const reception = role === 'reception'
+  const marketing = role === 'marketing'
+  const lookup = useRef('')
   const [tab, select] = useState(
-    /\/admin\/surveys\/results\/?$/.test(location.pathname) ? 'results' : 'people',
+    role === 'export-lead'
+      ? 'results'
+      : !reception && /\/admin\/surveys\/results\/?$/.test(location.pathname)
+        ? 'results'
+        : marketing
+          ? 'courses'
+          : 'people',
   )
   const [data, setData] = useState()
   const [busy, setBusy] = useState(false)
@@ -22,12 +32,20 @@ export default function SurveyAdmin({ a, lang, scope, expired, campus }) {
     ['coupons', 'Ticket', a('Kupongit', 'Coupons'), Coupons],
     ['members', 'Star', a('Klubi', 'Klubi'), Members],
     ['compose', 'SquarePen', a('Uusi kutsu', 'New invitation'), Invitations],
-    ['outbox', 'Mail', a('Lähtevät', 'Outbox'), Outbox],
-    ['results', 'Layers', a('Tulokset', 'Results'), Results],
-  ]
+    ['outbox', 'Mail', a('Lähtevät', 'Outbox'), role ? Campaigns : Outbox],
+    ['results', 'Layers', a('Tulokset', 'Results'), role ? Campaigns : Results],
+  ].filter(
+    ([key]) =>
+      !role ||
+      (reception
+        ? ['people', 'members'].includes(key)
+        : marketing
+          ? !['people', 'members'].includes(key)
+          : key === 'results'),
+  )
   const Panel = tabs.find(([key]) => key === tab)[3]
   function handleError(e) {
-    if (e.message === 'login') return expired()
+    if (e.message === 'login' || e.message === 'forbidden') return expired()
     const messages = {
       csv: a(
         'Tarkista CSV-tiedoston sarakkeet ja tiedot.',
@@ -46,14 +64,27 @@ export default function SurveyAdmin({ a, lang, scope, expired, campus }) {
         (e.row ? a(' Rivi ', ' Row ') + e.row : ''),
     )
   }
+  function store(result) {
+    setData({ members: [], stays: [], programmes: [], coupons: [], invitations: [], ...result, role })
+  }
+  function clear() {
+    lookup.current = ''
+    store({})
+    report('')
+  }
   async function run(endpoint = '', body, reload = false) {
     setBusy(true)
     notify('')
     report('')
     try {
       const result = await request(path + endpoint, body)
-      if (!endpoint) setData(result)
-      else if (reload) setData(await request(path))
+      if (endpoint === '/lookup') {
+        lookup.current = body.email
+        store(result)
+      } else if (!endpoint || reload) {
+        if (reception && lookup.current) store(await request(path + '/lookup', { email: lookup.current }))
+        else store(!endpoint ? result : await request(path))
+      }
       return result
     } catch (e) {
       handleError(e)
@@ -62,10 +93,17 @@ export default function SurveyAdmin({ a, lang, scope, expired, campus }) {
     }
   }
   useEffect(() => {
+    if (reception) clear()
     run()
   }, [tab])
   const codes =
-    data && [...new Set([...data.programmes, ...data.stays, ...data.invitations].map((p) => p.code))].sort()
+    data &&
+    [
+      ...new Set([
+        ...(data.codes || []),
+        ...[...data.programmes, ...data.stays, ...data.invitations].map((p) => p.code),
+      ]),
+    ].sort()
   const eventOptions = data && [
     ['*', a('Kaikki tapahtumat', 'All events')],
     ...codes.map((code) => {
@@ -111,15 +149,16 @@ export default function SurveyAdmin({ a, lang, scope, expired, campus }) {
       <div role="status">{busy ? '…' : message}</div>
       {data && (
         <div inert={busy} className="survey-section">
-          <Panel {...{ a, lang, campus, scope, data, run, notify, report, select, eventOptions }} />
+          {reception && <Lookup key={tab} {...{ a, run, clear }} />}
+          <Panel {...{ a, lang, campus, scope, data, run, notify, report, select, eventOptions, tab }} />
         </div>
       )}
     </div>
   )
 }
 
-const header = 'name,email,checkIn,checkOut,eventCode,tags'
-const sample = header + '\nAino Esimerkki,aino@example.com,2026-12-23,2026-12-26,JOULU26,vip|business'
+const header = 'email,checkIn,checkOut,eventCode,tags'
+const sample = header + '\naino@example.com,2026-12-23,2026-12-26,JOULU26,vip|business'
 function People({ a, data, run, notify, report, select, eventOptions }) {
   const [csv, setCsv] = useState('')
   const [preview, setPreview] = useState()
@@ -127,6 +166,11 @@ function People({ a, data, run, notify, report, select, eventOptions }) {
   const [event, filter] = useState('*')
   const [limit, setLimit] = useState(25)
   const [shown, show] = useState()
+  const [invitation, open] = useState()
+  useEffect(() => {
+    show(null)
+    open(null)
+  }, [data])
   const file = useRef()
   const change = (value) => {
     setCsv(value)
@@ -135,7 +179,7 @@ function People({ a, data, run, notify, report, select, eventOptions }) {
   const guests = data.stays.filter(
     (p) =>
       (event === '*' || event === p.code) &&
-      (p.name + ' ' + p.email + ' ' + p.code + ' ' + (p.tags || []).join(' '))
+      ((p.name || '') + ' ' + p.email + ' ' + p.code + ' ' + (p.tags || []).join(' '))
         .toLowerCase()
         .includes(query.trim().toLowerCase()),
   )
@@ -204,8 +248,8 @@ function People({ a, data, run, notify, report, select, eventOptions }) {
         </p>
         <p>
           {a(
-            'Valinnainen tags-sarake lisää vierailun sisäiset tunnisteet, esim. vip|business.',
-            'Use the optional tags column for internal stay tags, e.g. vip|business.',
+            'Älä lisää nimiä tai muistiinpanoja. Valinnaiset tunnisteet ovat vip, business, staff, group-a ja group-b. Erota ne pystyviivalla |.',
+            'Omit names and notes. Optional tags are vip, business, staff, group-a and group-b. Separate tags with |.',
           )}
         </p>
         <input
@@ -235,7 +279,7 @@ function People({ a, data, run, notify, report, select, eventOptions }) {
             <Icon name={preview ? 'Upload' : 'Eye'} size={18} />
             {preview ? a('Tuo vieraat', 'Import guests') : a('Tarkista lista', 'Check list')}
           </button>
-          {!!data.stays.length && (
+          {!data.role && !!data.stays.length && (
             <button onClick={() => select('courses')}>
               {a('Muokkaa ohjelmia', 'Manage programmes')}
               <Icon name="ArrowRight" size={18} />
@@ -247,10 +291,12 @@ function People({ a, data, run, notify, report, select, eventOptions }) {
         <h2>
           {a('Vierailut', 'Stays')} · {guests.length}
         </h2>
-        <div className="paired">
-          <Field label={a('Hae vierasta', 'Find a guest')} type="search" value={query} onChange={search} />
-          <Field label={a('Tapahtuma', 'Event')} options={eventOptions} value={event} onChange={filter} />
-        </div>
+        {!data.role && (
+          <div className="paired">
+            <Field label={a('Hae vierasta', 'Find a guest')} type="search" value={query} onChange={search} />
+            <Field label={a('Tapahtuma', 'Event')} options={eventOptions} value={event} onChange={filter} />
+          </div>
+        )}
         <p>
           {a(
             'Anna henkilökohtainen koodi vain kyseiselle vieraalle. Ohjelma näkyy tulo- ja lähtöpäivä mukaan lukien.',
@@ -262,7 +308,13 @@ function People({ a, data, run, notify, report, select, eventOptions }) {
             i < limit && (
               <div key={p.id} className="survey-row">
                 <div>
-                  <strong>{p.name}</strong> · {p.email}
+                  {p.name ? (
+                    <>
+                      <strong>{p.name}</strong> · {p.email}
+                    </>
+                  ) : (
+                    <strong>{p.email}</strong>
+                  )}
                   <p>
                     {p.checkIn} – {p.checkOut} {p.code && ' · ' + p.code}
                   </p>
@@ -279,11 +331,30 @@ function People({ a, data, run, notify, report, select, eventOptions }) {
                       <button
                         className="secondary"
                         onClick={async () => {
-                          const result = await run('/access/' + p.id)
+                          const result = await run(
+                            '/access/' + p.id,
+                            data.role ? { email: p.email } : undefined,
+                          )
                           if (result) show({ id: p.id, ...result })
                         }}
                       >
                         {a('Näytä koodi', 'Show code')}
+                      </button>
+                    ))}
+                  {data.role &&
+                    (invitation?.id === p.id ? (
+                      <a className="secondary" target="_blank" rel="noreferrer" href={invitation.path}>
+                        {a('Avaa kutsu', 'Open invitation')}
+                      </a>
+                    ) : (
+                      <button
+                        className="secondary"
+                        onClick={async () => {
+                          const mail = await run('/invitation/' + p.id, { email: p.email })
+                          if (mail) open({ id: p.id, ...mail })
+                        }}
+                      >
+                        {a('Hae testikutsu', 'Find test invitation')}
                       </button>
                     ))}
                   <button
@@ -307,15 +378,18 @@ function People({ a, data, run, notify, report, select, eventOptions }) {
 const blank = { code: '', title: '', body: { fi: '', en: '', sv: '' }, url: '', visible: true }
 function Programmes({ a, data, scope, run, notify, select }) {
   const [selected, choose] = useState('')
-  const [form, set] = useState(blank)
+  const initial = { ...blank, visible: !data.role }
+  const [form, set] = useState(initial)
   const unused = [
     ...new Set(
-      data.stays.map((p) => p.code).filter((code) => code && !data.programmes.some((p) => p.code === code)),
+      (data.codes || data.stays.map((p) => p.code)).filter(
+        (code) => code && !data.programmes.some((p) => p.code === code),
+      ),
     ),
   ]
   function edit(p) {
     choose(p?.code || '')
-    set(p || blank)
+    set(p || initial)
   }
   async function save(e) {
     e.preventDefault()
@@ -379,7 +453,7 @@ function Programmes({ a, data, scope, run, notify, select }) {
                 key={code}
                 onClick={() => {
                   choose('')
-                  set({ ...blank, code })
+                  set({ ...initial, code })
                 }}
               >
                 + {code}
@@ -436,15 +510,29 @@ function Programmes({ a, data, scope, run, notify, select }) {
           placeholder="https://"
           onChange={(url) => set({ ...form, url })}
         />
-        <label>
-          <input
-            type="checkbox"
-            className="contact-check"
-            checked={form.visible}
-            onChange={(e) => set({ ...form, visible: e.target.checked })}
-          />
-          {a('Näytä osallistujille vierailun aikana', 'Show to participants during their stay')}
-        </label>
+        {data.role ? (
+          <p>
+            {form.visible
+              ? a(
+                  'Julkaisijan on piilotettava ohjelma ennen muokkausta.',
+                  'Ask the publisher to unpublish before editing.',
+                )
+              : a(
+                  'Julkaisija tarkistaa luonnoksen ennen julkaisua.',
+                  'The publisher reviews the draft before release.',
+                )}
+          </p>
+        ) : (
+          <label>
+            <input
+              type="checkbox"
+              className="contact-check"
+              checked={form.visible}
+              onChange={(e) => set({ ...form, visible: e.target.checked })}
+            />
+            {a('Näytä osallistujille vierailun aikana', 'Show to participants during their stay')}
+          </label>
+        )}
         <PlannerEditor
           key={selected}
           {...{ a, scope }}
@@ -454,7 +542,11 @@ function Programmes({ a, data, scope, run, notify, select }) {
         <div className="between">
           <button
             className="primary"
-            disabled={invalidPlanner(form.planner) || (!form.body.fi.trim() && !form.body.en.trim())}
+            disabled={
+              !!(data.role && form.visible) ||
+              invalidPlanner(form.planner) ||
+              (!form.body.fi.trim() && !form.body.en.trim())
+            }
           >
             {a('Tallenna ohjelma', 'Save programme')}
           </button>

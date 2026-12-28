@@ -6,6 +6,18 @@ import pg from 'pg'
 import { migrateGuide } from '../postgres/migrate.js'
 import { postgresConfig, postgresStore } from '../postgres/store.js'
 
+// Each permission is exercised with a separate real named account and session.
+export async function staffCookie(server, owner, role) {
+  const account = await provisionStaff(owner, 'add', 'test.' + randomBytes(8).toString('hex'), role)
+  const login = await fetch('http://127.0.0.1:' + server.address().port + '/api/login', {
+    method: 'POST',
+    headers: { 'X-Guide': 'staff', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...account, password: randomBytes(20).toString('hex') }),
+  })
+  if (!login.ok) throw Error('Fixture login failed for ' + role)
+  return login.headers.get('set-cookie').split(';')[0]
+}
+
 // Only create and drop our own randomly named resources on a loopback test server.
 export async function freshPostgres(source, includeGuests = false, restore, environment = 'test') {
   const admin = new URL(process.env.GUIDE_TEST_POSTGRES)
@@ -75,9 +87,8 @@ export async function guideFixture({ demo = false, blobToken, mfaKey } = {}) {
       ? await provisionStaff(
           owner,
           'add',
-          'test.publisher',
-          'publisher',
-          true,
+          'test.editor',
+          'editor',
           mfaKey ? (await import('../postgres/mfa.js')).staffFactor(process.env) : null,
         )
       : { code: readFileSync(join(process.env.DATA_DIR, 'admin-setup.txt'), 'utf8').trim() }

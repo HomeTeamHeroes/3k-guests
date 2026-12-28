@@ -34,7 +34,7 @@ export function installCoupons({ app, db, staff, currentVisit, campusOnly, cooki
       ({ id, rule }) => ({ ...JSON.parse(rule), id }),
     )
   const readMembers = async (sql) =>
-    (await sql.all('SELECT id,name,email,tags FROM klubi_members ORDER BY name')).map((row) => ({
+    (await sql.all('SELECT id,email,tags FROM klubi_members ORDER BY email')).map((row) => ({
       ...row,
       tags: JSON.parse(row.tags),
     }))
@@ -51,7 +51,7 @@ export function installCoupons({ app, db, staff, currentVisit, campusOnly, cooki
       const member =
         pattern.test(req.headers.cookie || '') &&
         (await sql.get(
-          'SELECT m.name,m.tags FROM klubi_members m JOIN klubi_sessions s ON m.id=s.member WHERE s.key=? AND s.expires>?',
+          "SELECT 'Klubi' AS name,m.tags FROM klubi_members m JOIN klubi_sessions s ON m.id=s.member WHERE s.key=? AND s.expires>?",
           session(req),
           Date.now(),
         ))
@@ -112,8 +112,8 @@ export function installCoupons({ app, db, staff, currentVisit, campusOnly, cooki
   // Registered after the common staff-only guard in installSurveys.
   app.post(
     staff + '/tags/:id',
-    update(async (sql, req) => {
-      const values = tags.parse(req.body.tags)
+    update('reception', async (sql, req) => {
+      const { tags: values } = z.strictObject({ tags }).parse(req.body)
       if (!(await sql.get('SELECT 1 FROM stays WHERE id=? AND campus=?', req.params.id, req.params.campus)))
         return rejected(404, 'missing')
       await sql.run(
@@ -126,28 +126,20 @@ export function installCoupons({ app, db, staff, currentVisit, campusOnly, cooki
   )
   app.post(
     staff + '/member',
-    update(async (sql, req) => {
-      const { id, name, email, tags } = memberInput.parse(req.body)
+    update('reception', async (sql, req) => {
+      const { id, email, tags } = memberInput.parse(req.body)
       const existing = await sql.get('SELECT id FROM klubi_members WHERE email=?', email)
       if (existing && existing.id !== id) return rejected(409, 'duplicate')
       const values = JSON.stringify(tags)
       if (id) {
-        if (
-          !(await sql.run(
-            'UPDATE klubi_members SET name=?,tags=? WHERE id=? AND email=?',
-            name,
-            values,
-            id,
-            email,
-          ))
-        )
+        if (!(await sql.run('UPDATE klubi_members SET tags=? WHERE id=? AND email=?', values, id, email)))
           return rejected(409, 'changed')
         return { id }
       }
       const access = randomBytes(8).toString('hex')
       const created = await sql.get(
         'INSERT INTO klubi_members(name,email,tags,"accessHash") VALUES(?,?,?,?) RETURNING id',
-        name,
+        '',
         email,
         values,
         digest(access),
@@ -157,7 +149,7 @@ export function installCoupons({ app, db, staff, currentVisit, campusOnly, cooki
   )
   app.post(
     staff + '/rotate/:id',
-    update(async (sql, req) => {
+    update('reception', async (sql, req) => {
       const access = randomBytes(8).toString('hex')
       // Lock the member before invalidating sessions so a concurrent login cannot survive rotation.
       const changed = await sql.run(
@@ -172,15 +164,17 @@ export function installCoupons({ app, db, staff, currentVisit, campusOnly, cooki
   )
   app.post(
     staff + '/remove-member/:id',
-    update(async (sql, req) => {
+    update('reception', async (sql, req) => {
       await sql.run('DELETE FROM klubi_members WHERE id=?', req.params.id)
       return { ok: true }
     }),
   )
   app.post(
     staff + '/coupon',
-    update(async (sql, req) => {
+    update('campaigns', async (sql, req) => {
       const { id, ...coupon } = couponInput.parse(req.body)
+      if (!db && (coupon.enabled || (await active(sql, req.params.campus, id))))
+        return rejected(403, 'forbidden')
       const values = JSON.stringify(coupon)
       if (!id)
         return sql.get('INSERT INTO coupons(campus,rule) VALUES(?,?) RETURNING id', req.params.campus, values)
@@ -193,10 +187,22 @@ export function installCoupons({ app, db, staff, currentVisit, campusOnly, cooki
   )
   app.post(
     staff + '/remove-coupon/:id',
-    update(async (sql, req) => {
+    update('campaigns', async (sql, req) => {
+      if (!db && (await active(sql, req.params.campus, req.params.id))) return rejected(403, 'forbidden')
       await sql.run('DELETE FROM coupons WHERE campus=? AND id=?', req.params.campus, req.params.id)
       return { ok: true }
     }),
   )
-  return async (sql, campus) => ({ coupons: await readCoupons(sql, campus), members: await readMembers(sql) })
+  async function active(sql, campus, id) {
+    if (!id) return false
+    const row = await sql.get('SELECT rule FROM coupons WHERE campus=? AND id=?', campus, id)
+    return row && JSON.parse(row.rule).enabled
+  }
+  return {
+    readCoupons,
+    couponData: async (sql, campus) => ({
+      coupons: await readCoupons(sql, campus),
+      members: await readMembers(sql),
+    }),
+  }
 }

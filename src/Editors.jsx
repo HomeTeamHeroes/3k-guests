@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useRef, useEffect } from 'react'
 import { Icon, Photo, icons, request } from './common'
-import { MapBoard } from './Map'
+const pilot = import.meta.env.MODE === 'pilot'
+const MapBoard = !pilot && React.lazy(() => import('./Map').then((m) => ({ default: m.MapBoard })))
 import QRCode from 'qrcode'
 import { guestDate, onDate } from './guestDay'
 import { storyPhotos } from './storyPhotos'
@@ -65,7 +66,10 @@ function ChooseIcon({ value, onChange }) {
       <Icon name={value} />
       <Field
         label={a('Kuvake', 'Icon')}
-        options={['', ...Object.keys(icons)].map((n) => [n, n || a('Oletus', 'Default')])}
+        options={['', ...Object.keys(icons).filter((icon) => !pilot || icon !== 'Map')].map((n) => [
+          n,
+          n || a('Oletus', 'Default'),
+        ])}
         value={value}
         onChange={onChange}
       />
@@ -115,8 +119,12 @@ function Destination({ value, onChange }) {
           ['', '—'],
           ['page', a('Sivu', 'Page')],
           ['topic', a('Etusivun osio', 'Home section')],
-          ['place', a('Karttakohde', 'Map point')],
-          ['category', a('Karttaryhmä', 'Map category')],
+          ...(!pilot
+            ? [
+                ['place', a('Karttakohde', 'Map point')],
+                ['category', a('Karttaryhmä', 'Map category')],
+              ]
+            : []),
           ['desk', a('Vastaanotto', 'Reception')],
           ['url', 'URL'],
           ['mailto', a('Sähköposti', 'Email')],
@@ -494,7 +502,7 @@ function Sections({ row, update }) {
               ['directory', a('Haku ja kortit', 'Search and cards')],
               ['today', a('Tänään', 'Today')],
               ['schedule', a('Etusivun aikataulu', 'Home schedule')],
-              ['map', a('Kampuskartta', 'Campus map')],
+              ...(!pilot ? [['map', a('Kampuskartta', 'Campus map')]] : []),
             ]}
           />
           {s.layout === 'stay' && (
@@ -941,16 +949,21 @@ export function Codes() {
   if (!live) return <p>…</p>
   const options = [
     ...live.pages.map((p) => [p.id === 'home' ? '' : '/' + p.id, t(p.title)]),
-    ...live.places.map((p) => ['/map/' + p.id, t(p.title)]),
+    ...(!pilot ? live.places.map((p) => ['/map/' + p.id, t(p.title)]) : []),
   ]
   return (
     <>
       <h2>{a('QR-koodit', 'QR codes')}</h2>
       <p>
-        {a(
-          'Valitse julkaistu sivu tai karttakohde. Tarkista julkinen osoite ennen tulostusta.',
-          'Choose a published page or map point. Check the public address before printing.',
-        )}
+        {pilot
+          ? a(
+              'Valitse julkaistu sivu. Tarkista julkinen osoite ennen tulostusta.',
+              'Choose a published page. Check the public address before printing.',
+            )
+          : a(
+              'Valitse julkaistu sivu tai karttakohde. Tarkista julkinen osoite ennen tulostusta.',
+              'Choose a published page or map point. Check the public address before printing.',
+            )}
       </p>
       <Field label={a('Julkinen osoite', 'Public origin')} type="url" value={origin} onChange={base} />
       <Field label={a('Kohde', 'Destination')} options={options} value={path} onChange={choose} />

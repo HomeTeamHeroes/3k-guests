@@ -5,15 +5,15 @@ import { Icon } from './common'
 const copy = {
   fi: {
     subject: 'Miten vierailusi sujui? · {event}',
-    body: 'Hei {name},\n\nKiitos vierailustasi {checkIn}–{checkOut}! Kerro, missä onnistuimme ja miten voimme parantaa vierailuasi seuraavalla kerralla.',
+    body: 'Hei,\n\nKiitos vierailustasi {checkIn}–{checkOut}! Kerro, missä onnistuimme ja miten voimme parantaa vierailuasi seuraavalla kerralla.',
   },
   en: {
     subject: 'How was your visit? · {event}',
-    body: 'Hello {name},\n\nThank you for staying with us from {checkIn} to {checkOut}. What went well and what could we improve next time?',
+    body: 'Hello,\n\nThank you for staying with us from {checkIn} to {checkOut}. What went well and what could we improve next time?',
   },
   sv: {
     subject: 'Hur var din vistelse? · {event}',
-    body: 'Hej {name},\n\nTack för ditt besök {checkIn}–{checkOut}! Vad var bra och vad kan vi göra bättre nästa gång?',
+    body: 'Hej,\n\nTack för ditt besök {checkIn}–{checkOut}! Vad var bra och vad kan vi göra bättre nästa gång?',
   },
 }
 
@@ -130,7 +130,7 @@ export function Invitations({ a, lang, campus, run, data, eventOptions, select }
             'Kyselylinkki lisätään automaattisesti. Käytettävät kentät',
             'A survey link is added automatically. Available fields',
           )}{' '}
-          · <code>{'{name} {event} {campus} {checkIn} {checkOut}'}</code>
+          · <code>{'{event} {campus} {checkIn} {checkOut}'}</code>
         </p>
       </div>
       <div className="editor-body">
@@ -190,10 +190,12 @@ export function Invitations({ a, lang, campus, run, data, eventOptions, select }
             </h3>
             {!!preview.count && (
               <>
-                <p>
-                  {preview.first.replace('T', ' ')}
-                  {preview.first !== preview.last && ' – ' + preview.last.replace('T', ' ')} · Helsinki
-                </p>
+                {preview.first && (
+                  <p>
+                    {preview.first.replace('T', ' ')}
+                    {preview.first !== preview.last && ' – ' + preview.last.replace('T', ' ')} · Helsinki
+                  </p>
+                )}
                 {!!preview.immediate && (
                   <p className="warn">
                     {preview.immediate}{' '}
@@ -202,7 +204,7 @@ export function Invitations({ a, lang, campus, run, data, eventOptions, select }
                       : a('kutsua käsitellään heti.', 'invitations will be processed immediately.')}
                   </p>
                 )}
-                <Letter a={a} message={preview.sample} />
+                {preview.sample && <Letter a={a} message={preview.sample} />}
               </>
             )}
           </div>
