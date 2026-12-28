@@ -2,7 +2,7 @@
 
 Launch the standalone guest guide at **`opas.kolmekampusta.fi`** using **Vercel Pro and Neon Launch**. Start with Pajulahti. Keep the existing Drupal website at `www.kolmekampusta.fi`. An ordinary link from Drupal is enough for launch. [Sharing selected public content with Drupal](#drupal-integration-in-milestone-2) follows in the second [roadmap milestone](FUTURE_PLANS.md#2-reduce-operational-workload).
 
-**Status.** The [first hosted rehearsal](ops/STAGING.md#first-hosted-rehearsal) verified the private Vercel guide and worker with Neon, private Blob and a manual encrypted EU R2 restore. Both public demos remain on sample data. The week of measurements, operational checks, owner approval, production release and DNS changes are pending.
+**Status.** The [first hosted rehearsal](ops/STAGING.md#first-hosted-rehearsal) verified the private Vercel guide and worker with Neon, private Blob and an encrypted EU R2 restore. The [temporary backup scheduler](ops/RECOVERY.md#protected-scheduler-and-s3-checks) runs separately in Frankfurt. Its first unattended copy passed signed receipt and manifest verification. Both public demos remain on sample data. The week of measurements, operational checks, owner approval, production release and DNS changes are pending.
 
 ## Monthly cost
 
