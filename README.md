@@ -2,6 +2,12 @@
 
 A Finnish, English and Swedish guest guide for Pajulahti and Kisakallio. The public guide and staff CMS run together as a Node.js application. React provides the screens, Express serves the site and API, and SQLite stores staff access, content and revisions. Use Node.js 24 or newer.
 
+## Test a feature on Vercel
+
+Open the [protected full preview](https://pajulahti-guide-stg-1228.vercel.app/) for the shared fictional guide, or [its staff area](https://pajulahti-guide-stg-1228.vercel.app/admin) with an approved test account. Sign in to Vercel first. This environment has its own Neon database, private images and test outbox. The customer environment is closed.
+
+Developers can [check or update the preview](ops/STAGING.md#publish-a-reviewed-app-change) without deploying to production. The browser-only sample below resets independently.
+
 ## Try Joulu Pajulahdessa with guests and staff
 
 On your phone, open the Vercel review in [Finnish](https://3k-guests-git-review-jussi-saarinens-projects.vercel.app/demo/?lang=fi) or [English](https://3k-guests-git-review-jussi-saarinens-projects.vercel.app/demo/?lang=en). Sign in to Vercel if prompted. The interactive preview pairs the sample guide with the **Guests and surveys** workspace for Pajulahti. It uses fictional records in this browser only. Test invitations become available in the outbox when you open or refresh the demo after their scheduled time. No email is sent. Reset the samples to start over or bring expired stays up to date.

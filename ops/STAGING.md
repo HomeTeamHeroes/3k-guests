@@ -2,6 +2,17 @@
 
 **The production domain is out of scope.** The app package accepts only a separate staging database and a pinned project alias ending in `.vercel.app`. No project, database, DNS entry, storage allocation or deployment is created by the build. Use fictional records and a separate private image store. Keep the existing public demo and Neon proof isolated.
 
+## Publish a reviewed app change
+
+Use the [full preview](https://pajulahti-guide-stg-1228.vercel.app/) for shared fictional records. [Staff](https://pajulahti-guide-stg-1228.vercel.app/admin) also need a named test account and MFA. Do not reuse the retired rehearsal accounts. The [browser demo](https://3k-guests-git-review-jussi-saarinens-projects.vercel.app/demo/?lang=en) follows the review branch automatically and keeps its records on that device.
+
+1. Use Node 24, a clean `review` checkout with `npm ci`, and the authenticated GitHub and Vercel CLIs. Run `npm run preview:check` to verify the dedicated preview project, environment scopes, Frankfurt region, stable URL and sign-in challenge. It prints the deployed commit. It never prints environment values.
+2. Push the change to `review`, open the PR to `main` and wait for every check. Review the diff for changes to data contracts, permissions and job processing. Use the coordinated procedure below for schema or worker changes. The command blocks changes to known migration and worker files.
+3. Run `npm run preview:publish -- <PR-number>` with the number of the trusted PR. The checkout must match the latest remote review commit. A checked open PR and its exact, tree-identical merge are supported. The command builds the allowlisted package, stages it on the **preview project only**, verifies the checked SHA, project, protection and region, then switches the stable preview address. Vercel calls that project's stable slot `production`. Customer projects have different IDs and no Git connection.
+4. Open the stable address, check guest content and repeat the affected staff workflow with fictional data. Confirm the previous app and new app are compatible with the same database before any app rollback. On failure check the current deployment and receipt before retrying. Never run a second scheduler against the same database.
+
+Public sample pushes, preview changes and merging a PR cannot release the customer app. See [production isolation](../PRODUCTION_HOSTING.md#separate-vercel-environments) for the remaining gates.
+
 ## Prepare a candidate
 
 1. Confirm the tested main commit. Run `npm ci`, `npm run build:staging` and record the printed directory under `tmp`. The [builder](../scripts/build-staging.js) copies the Express runtime, built React assets, selected public SVGs, package metadata and Frankfurt project configuration. Never upload the checkout or the parent of this directory.
