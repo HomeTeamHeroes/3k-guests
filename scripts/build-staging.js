@@ -4,10 +4,10 @@ import { dirname, join } from 'node:path'
 // Use an explicit allowlist. No local data, operator scripts, migrations,
 // tests, proof credentials or unapproved photos enter the staging project.
 await mkdir('tmp', { recursive: true })
-const root = await mkdtemp('tmp/guide-staging-')
+const production = process.argv[2] === '--closed-production'
+const root = await mkdtemp(production ? 'tmp/guide-closed-' : 'tmp/guide-staging-')
+const assets = production ? 'private-assets' : 'public'
 const files = [
-  'server.js',
-  'staging.js',
   'lifecycle.js',
   'storage.js',
   'activityPlan.js',
@@ -50,13 +50,21 @@ async function copy(from, to = from) {
   await copyFile(from, destination)
 }
 for (const file of files) await copy(file)
+if (production) {
+  await copy('postgres/productionStore.js')
+  await copy('server.js', 'guide-app.js')
+  await copy('scripts/production-entry.js', 'server.js')
+  await copy('scripts/production-profile.js', 'deployment.js')
+} else {
+  for (const file of ['server.js', 'staging.js', 'deployment.js']) await copy(file)
+}
 await copy('dist/pilot/index.html', 'dist/index.html')
 for (const name of ['mark.svg', 'images/logo.svg', 'images/logo-color.svg'])
-  await copy('dist/' + name, 'public/' + name)
+  await copy('dist/' + name, assets + '/' + name)
 for (const name of await readdir('dist/pilot/assets')) {
   if (!/^[a-zA-Z0-9._-]+-[a-zA-Z0-9_-]{8}\.(?:js|css|woff2?)$/.test(name))
     throw new Error('Unexpected asset in staging build')
-  await copy('dist/pilot/assets/' + name, 'public/assets/' + name)
+  await copy('dist/pilot/assets/' + name, assets + '/assets/' + name)
 }
 const pkg = JSON.parse(await readFile('package.json', 'utf8'))
 const lock = JSON.parse(await readFile('package-lock.json', 'utf8'))
@@ -67,7 +75,7 @@ const dependencies = Object.fromEntries(
   ]),
 )
 const manifest = {
-  name: 'guide-staging',
+  name: production ? 'guide-production-closed' : 'guide-staging',
   type: 'module',
   private: true,
   engines: { node: '24.x' },
@@ -91,6 +99,10 @@ const config = {
       headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
     },
   ],
+}
+if (production) {
+  config.headers.length = 1
+  config.headers[0].headers.push({ key: 'Cache-Control', value: 'private, no-store' })
 }
 for (const [file, data] of Object.entries({
   'package.json': manifest,

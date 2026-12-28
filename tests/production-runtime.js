@@ -1,0 +1,158 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { randomBytes, randomUUID } from 'node:crypto'
+import { once } from 'node:events'
+import { createServer } from 'node:http'
+import { readFileSync, readdirSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { postgresStore } from '../postgres/store.js'
+import { productionRole } from '../postgres/productionStore.js'
+import { recoveryConfig } from '../postgres/productionRecovery.js'
+
+const id = randomUUID()
+const token = () => randomBytes(32).toString('base64url')
+const connection = (user, pooled = false) =>
+  'postgresql://' +
+  user +
+  ':example@ep-test' +
+  (pooled ? '-pooler' : '') +
+  '.c-1.eu-central-1.aws.neon.tech/neondb?sslmode=verify-full'
+
+test('Closed production package has no static shortcut, preview, admin, worker or launch setting', async (t) => {
+  const dir = execFileSync(process.execPath, ['scripts/build-staging.js', '--closed-production'], {
+    encoding: 'utf8',
+  }).trim()
+  const config = JSON.parse(readFileSync(resolve(dir, 'vercel.json')))
+  assert.deepEqual(config.regions, ['fra1'])
+  assert.equal(config.git.deploymentEnabled, false)
+  assert.ok(!config.crons)
+  const files = readdirSync(dir, { recursive: true }).map((s) => s.replaceAll('\\', '/'))
+  assert.ok(files.includes('guide-app.js') && files.includes('dist/index.html'))
+  assert.ok(files.some((s) => s.startsWith('private-assets/assets/') && s.endsWith('.js')))
+  assert.ok(
+    files.every(
+      (s) =>
+        !/(^public|^api\/|\.env|\.sqlite|\.sql$|migrate|staging\.js|recovery|^ops|^tmp|\.webp$)/i.test(
+          s,
+        ),
+    ),
+  )
+  const profile = await import(pathToFileURL(resolve(dir, 'deployment.js')))
+  const host = 'pajulahti-guide-production.vercel.app'
+  const env = {
+    VERCEL: '1',
+    VERCEL_REGION: 'fra1',
+    VERCEL_ENV: 'production',
+    VERCEL_PROJECT_ID: 'prj_example',
+    VERCEL_PROJECT_PRODUCTION_URL: host,
+    GUIDE_PRODUCTION_PROJECT_ID: 'prj_example',
+    GUIDE_PG_ID: id,
+    GUIDE_PG_ENV: 'production',
+    GUIDE_PG_URL: connection(productionRole(id, 'app'), true),
+    GUIDE_STAFF_MFA_KEY: token(),
+    GUIDE_BLOB_READ_WRITE_TOKEN: token(),
+    SURVEY_QUEUE_PAUSED: '1',
+  }
+  assert.equal(profile.platformOrigin(env), 'https://' + host)
+  assert.equal(profile.sessionPrefix, '__Host-guide-production-')
+  assert.throws(() => postgresStore({ url: env.GUIDE_PG_URL, id, environment: 'production' }))
+  for (const change of [
+    { VERCEL_PROJECT_ID: 'prj_wrong' },
+    { VERCEL_ENV: 'preview' },
+    { VERCEL_REGION: 'iad1' },
+    { VERCEL_PROJECT_PRODUCTION_URL: 'opas.kolmekampusta.fi' },
+    { GUIDE_PG_ENV: 'staging' },
+    { GUIDE_PG_ID: randomUUID() },
+    { GUIDE_PG_URL: connection('neondb_owner', true) },
+    { GUIDE_PG_URL: connection(productionRole(id, 'backup'), true) },
+    { GUIDE_PG_URL: connection(productionRole(id, 'app')) },
+    { GUIDE_STAFF_MFA_KEY: '' },
+    { GUIDE_OPERATOR_URL: 'no' },
+    { GUIDE_BACKUP_URL: 'no' },
+    { GUIDE_RECOVERY_KEY_FILE: 'no' },
+    { SURVEY_QUEUE_PAUSED: '0' },
+    { SURVEY_SMTP_HOST: 'mail.example.invalid' },
+    { GUIDE_LAUNCH: '1' },
+  ])
+    assert.throws(() => profile.platformOrigin({ ...env, ...change }))
+  const entry = await import(pathToFileURL(resolve(dir, 'server.js')))
+  const server = createServer(entry.default).listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => server.close())
+  for (const path of [
+    '/healthz',
+    '/readyz',
+    '/',
+    '/admin',
+    '/api/public/guide',
+    '/api/cron',
+    '/private-assets/mark.svg',
+    '/pajulahti/',
+    '/survey',
+    '/dist/index.html',
+  ]) {
+    const r = await fetch('http://127.0.0.1:' + server.address().port + path)
+    assert.equal(r.status, path === '/healthz' ? 200 : 503)
+    assert.equal(r.headers.get('cache-control'), 'private, no-store')
+    assert.deepEqual(await r.json(), { status: 'closed' })
+  }
+})
+
+test('Production recovery separates the writer, monitor and fresh restore target', () => {
+  const base = {
+    GUIDE_PG_ENV: 'production',
+    GUIDE_PG_ID: id,
+    GUIDE_SOURCE_PROJECT: 'fictional-project',
+    GUIDE_SOURCE_BRANCH: 'br-fictional',
+    GUIDE_RELEASE: 'a'.repeat(40),
+    GUIDE_BACKUP_START: '2026-12-28T01:00:00Z',
+    GUIDE_BACKUP_STOP: 'continuous',
+    GUIDE_BACKUP_SIGNING_KEY: token(),
+    GUIDE_R2_ACCOUNT: 'a'.repeat(32),
+    GUIDE_R2_BUCKET: 'pajulahti-recovery-production',
+    GUIDE_R2_KEY: token(),
+    GUIDE_R2_SECRET: token(),
+    SURVEY_QUEUE_PAUSED: '1',
+  }
+  const writer = {
+    ...base,
+    GUIDE_BACKUP_URL: connection(productionRole(id, 'backup')),
+    GUIDE_BACKUP_RECIPIENT: 'test',
+    GUIDE_BLOB_READ_WRITE_TOKEN: token(),
+  }
+  const verify = { ...base, GUIDE_RECEIPTS: 'private' }
+  const restore = {
+    ...verify,
+    GUIDE_RESTORE_URL: connection('neondb_owner'),
+    GUIDE_RESTORE_PROJECT: 'new-project',
+    GUIDE_RESTORE_BRANCH: 'br-target',
+    GUIDE_RESTORE_BLOB_TOKEN: token(),
+    GUIDE_RECOVERY_KEY_FILE: 'offline',
+  }
+  for (const [purpose, env] of Object.entries({ writer, verify, restore })) {
+    assert.equal(recoveryConfig(env, purpose).source, id)
+    for (const change of [
+      { GUIDE_PG_ENV: 'staging' },
+      { GUIDE_R2_BUCKET: 'preview' },
+      { SURVEY_QUEUE_PAUSED: '0' },
+      { GUIDE_PG_URL: 'runtime' },
+      { GUIDE_OPERATOR_URL: 'admin' },
+      { SURVEY_SMTP_HOST: 'test' },
+      { VERCEL: '1' },
+    ])
+      assert.throws(() => recoveryConfig({ ...env, ...change }, purpose))
+  }
+  assert.throws(() =>
+    recoveryConfig({ ...writer, GUIDE_BACKUP_URL: connection('neondb_owner') }, 'writer'),
+  )
+  assert.throws(() => recoveryConfig({ ...writer, GUIDE_RECOVERY_KEY_FILE: 'offline' }, 'writer'))
+  assert.throws(() => recoveryConfig({ ...verify, GUIDE_BACKUP_URL: writer.GUIDE_BACKUP_URL }, 'verify'))
+  assert.throws(() =>
+    recoveryConfig({ ...restore, GUIDE_RESTORE_PROJECT: base.GUIDE_SOURCE_PROJECT }, 'restore'),
+  )
+  assert.throws(() =>
+    recoveryConfig({ ...restore, GUIDE_RESTORE_URL: connection('neondb_owner', true) }, 'restore'),
+  )
+})
