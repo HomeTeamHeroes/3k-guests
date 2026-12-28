@@ -67,3 +67,19 @@ On 28 December 2026 the app, outbox worker and encrypted backup scheduler switch
 | Private operations | Without a staff session the app rejected a guide document read, an email lookup and an export. The survey endpoint rejected unexpected fields and an invalid score. The worker refused requests without its own credential and accepted an authenticated local-outbox run. |
 
 These were automated tests with fictional records. The browser viewport does not establish real-device behaviour. Continue the owner review, device and staff rehearsal, provider log checks and recovery exercises before considering production.
+
+## Protected staff checks
+
+The 28 December 2026 exercise used five fictional, named MFA accounts on the protected Pajulahti deployment. Staff sign-in required the second factor and issued secure, HTTP-only cookies with strict same-site handling. A cross-origin sign-out failed. Direct requests checked each role independently of the visible menus. The browser test received no database operator credential.
+
+| Exercise | Observed result |
+| --- | --- |
+| Staff permissions | Only the editor and marketing could edit guide content. Only the publisher had publication rights. A publisher could not replace the reviewed draft during publication. The other campus was unavailable. |
+| Reception | Imports with a name, date of birth, notes or unsupported tag failed before adding a stay. A minimal stay succeeded. Only the correct email and stay ID returned its code. Membership and stay lookups returned separate results. |
+| Programme release | Marketing could save a hidden programme. Publishing it from marketing failed. A stale publisher approval returned 409. The test guest gained access after the current revision was published. Marketing could not overwrite a visible programme. The publisher hid it again. |
+| Local outbox | Marketing saw an audience count of one. Two overlapping authenticated worker requests and a repeat produced one stable invitation. No external invitation was created. |
+| Survey | The mobile form showed five structured rating fields in Finnish, English and Swedish. The API rejected comments, extra keys, invalid types, fractions and out-of-range values. Two simultaneous submissions returned 200 and 409. The database contained one response with exactly the two submitted ratings. |
+| Reports and exports | Marketing saw aggregate results. Only the export lead could request a single campaign's CSV. It contained five numeric rating columns with blank optional values. Requests for contact details, multiple campaigns or another campus failed. |
+| Interface and revocation | Separate browser sessions showed the expected controls for each role. After all five accounts were disabled, the old lead session received 401 on export. All five sessions lost access. The database had no remaining test-account credentials or sessions. The app and worker again required platform sign-in with retired automation credentials. |
+
+Database checks confirmed that the fictional stay and membership had empty legacy name fields. The [request log review](SECURITY.md#decisions-for-the-pajulahti-pilot) covers only the observed samples. Repeat the staff exercise on actual devices and campus networks before launch.

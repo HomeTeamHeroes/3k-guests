@@ -52,7 +52,7 @@ The isolated backup build combined the tested scheduler with the matching stagin
 
 ## Backup continuity across the staff role upgrade
 
-On 28 December 2026 the Frankfurt rehearsal moved from schema 6 to 8. The 12:16 UTC manual baseline preceded the scheduled snapshots at 12:30, 13:00, 13:30, 14:00 and 14:30 UTC. A separate EU bucket reader verified each signed receipt and encrypted manifest. The last snapshot before the migration was at 14:00:19 UTC and the first on the new scheduler was at 14:30:19 UTC. Both ran unattended. No scheduled slot was missed over the change.
+On 28 December 2026 the Frankfurt rehearsal moved from schema 6 to 8. The 12:16 UTC manual baseline preceded the scheduled snapshots at 12:30, 13:00, 13:30, 14:00, 14:30 and 15:00 UTC. A separate EU bucket reader verified each signed receipt and encrypted manifest. The last snapshot before the migration was at 14:00:19 UTC and the first on the new scheduler was at 14:30:19 UTC. The second unattended snapshot on the new scheduler followed at 15:00:23 UTC. No scheduled slot was missed over the change.
 
 The 14:00 backup restored into disposable PostgreSQL 18 with the schema 6 recovery code. Upgrading that copy retained the original coupon timestamp. The 14:30 backup restored with the schema 8 code in 20.17 seconds including retrieval. Both exercises recovered 18 application tables, two guide documents, six history records, one coupon receipt and one image. The image was verified in memory. Neither restored copy had enabled staff, active sessions or outstanding worker claims. A full service restart on a separate host, a midnight receipt and independent alert delivery still need verification.
 
