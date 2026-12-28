@@ -48,6 +48,8 @@ function verify(value) {
 async function capture(store) {
   return store.read(async (sql) => {
     const source = await sql.get('SELECT id,environment,schema_version FROM identity')
+    if (source.environment === 'production')
+      Object.assign(source, await sql.get('SELECT neon_project,neon_branch FROM identity'))
     const { snapshot } = await sql.get('SELECT transaction_timestamp() AS snapshot')
     const schema = await sql.all("SELECT tablename FROM pg_catalog.pg_tables WHERE schemaname='guide'")
     verify(
@@ -64,14 +66,16 @@ async function capture(store) {
         const rows = await sql.all('FETCH FORWARD 64 FROM backup_rows')
         if (!rows.length) break
         count += rows.length
-        for (const row of rows) for (const field of references[table] ?? []) collectMedia(names, row[field])
+        for (const row of rows)
+          for (const field of references[table] ?? []) collectMedia(names, row[field])
         const compressed = gzipSync(utf8(rows))
         chunks.push(compressed)
       }
       await sql.run('CLOSE backup_rows')
       const column = sequences[table]
       const sequence =
-        column && (await sql.get('SELECT last_value,is_called FROM guide.' + table + '_' + column + '_seq'))
+        column &&
+        (await sql.get('SELECT last_value,is_called FROM guide.' + table + '_' + column + '_seq'))
       files[table] = { chunks, count, sequence }
     }
     return { snapshot, source, files, names: [...names].sort() }
@@ -154,7 +158,7 @@ export async function backup({ store, images, archive, recipient, release }) {
   return { set, snapshot, release, images: names.length, tables: tables.length }
 }
 
-export async function recovery({ set, archive, identity, release, imagesFor }) {
+export async function recovery({ set, archive, identity, release, imagesFor, expected }) {
   verify(/^(daily|frequent)\/[a-f0-9-]{36}\/[a-f0-9]{64}$/.test(set))
   const root = set.slice(0, set.lastIndexOf('/'))
   const decrypt = async (path, checksum, sha256) => {
@@ -167,6 +171,19 @@ export async function recovery({ set, archive, identity, release, imagesFor }) {
   }
   const manifest = parse(await decrypt(set + '.age', set.split('/').at(-1)))
   verify(manifest.format === 1 && manifest.release === release && manifest.source.schema_version === 8)
+  if (expected || manifest.source.environment === 'production') {
+    verify(
+      expected &&
+        manifest.source.environment === 'production' &&
+        manifest.source.id === expected.source &&
+        manifest.source.neon_project === expected.project &&
+        manifest.source.neon_branch === expected.branch &&
+        manifest.snapshot === expected.snapshot &&
+        manifest.media.length === expected.images &&
+        Object.keys(manifest.tables).length === expected.tables &&
+        expected.tables === tables.length,
+    )
+  }
   // Verify every database part before asking the migrator to create a fresh schema.
   const chunks = {}
   for (const table of tables) {
@@ -192,7 +209,9 @@ export async function recovery({ set, archive, identity, release, imagesFor }) {
         const rows = parse(gunzipSync(chunk))
         const parameters = rows.map(() => '(' + columns.map(() => '?').join(',') + ')')
         const values = rows.flatMap((row) => {
-          verify(Object.keys(row).length === columns.length && columns.every((c) => Object.hasOwn(row, c)))
+          verify(
+            Object.keys(row).length === columns.length && columns.every((c) => Object.hasOwn(row, c)),
+          )
           return columns.map((c) => row[c])
         })
         await sql.run(
@@ -224,6 +243,8 @@ export async function recovery({ set, archive, identity, release, imagesFor }) {
     )
     await sql.run('UPDATE guide.content_keys SET revoked=? WHERE revoked IS NULL', Date.now())
     await sql.run('UPDATE guide.invitations SET claim_id=NULL,claim_until=NULL')
+    // Never re-enable a link that might have been used after this snapshot.
+    if (environment === 'production') await sql.run('UPDATE guide.invitations SET token=NULL')
     const names = await mediaNames(sql)
     verify(names.length === manifest.media.length)
     const images = imagesFor(id)

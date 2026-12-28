@@ -1,0 +1,47 @@
+# Closed Pajulahti production environment
+
+The service owner controls incident response, recovery keys and restart approval. Keep the approved contact details and provider inventory in a private record. Never put secrets, recovery identities, customer exports, connection strings or access codes in Git, CI output, tickets or chat.
+
+## What is safe to prepare
+
+1. Verify the review PR, the merged tree, the project IDs and the empty Frankfurt Neon project. Keep the production projects unlinked and require Vercel sign-in on **all** URLs. The [full preview](STAGING.md) continues to use separate projects and data.
+2. With Node 24, run `npm ci`, `npm run verify`, the [disposable PostgreSQL tests](../postgres/README.md#run-the-contracts) and `npm run build:production`. Inspect the generated `tmp/guide-closed-*` directory. Only that directory may be staged in the dedicated guide production project. Leave automatic domain assignment off. No Git deployment, customer domain, staff setup, mail credentials, connection to the public sample or cron belongs in this package.
+3. Use the reviewed [production plan](../postgres/production.js) once on the verified empty target. Generate a fresh UUID and supply the expected Neon project ID and branch ID from the private inventory. Execute the entire returned SQL statement as the database owner in a transaction. The target must have no application objects. Verify the identity, schema version 8, 18 empty application tables, eight sequences and the roles below before commit. Roll back on mismatch. The same plan runs inside the recovery installer. Do not initialize a recovery destination first.
+4. Record the UUID, deployment and resulting role names privately. Check `pg_roles` for no login, no elevated privileges and no inherited roles. Confirm no service can create objects, change the identity or grant access. Verify column permissions with `has_column_privilege`, including negative checks on invitations and staff roles. Do not create a service password during preparation.
+
+| Database role | Required access | Must remain denied |
+| --- | --- | --- |
+| App | Read the guide and service records, edit drafts and live documents through the staff routes, append history, handle guest actions and update sign-in state | Change staff permissions or MFA enrollment, issue Content API keys, rewrite history, change guest email or store guest names |
+| Worker | Read scheduling fields, claim and release local invitations, run the fixed expiration routine | Read emails, survey answers, bearer tokens or session keys, delete live sessions, publish content |
+| Backup reader | Read all 19 guide tables including identity and inspect sequence positions | Write rows, advance sequences, run expiration, obtain a recovery key |
+
+Each role name includes the new UUID without dashes. Every checkout verifies the database identity, actual Neon project and branch, exact login and permission flags. An inherited branch copy fails those checks. Preserve that boundary during recovery.
+
+## Verify the closed application
+
+The package has a dedicated [entry](../scripts/production-entry.js). There is no launch variable. The process health path returns HTTP 200 with a closed status. Without credentials, readiness returns 503. All app pages, images and APIs return 503. Anonymous requests must first encounter Vercel sign-in. Test the generated package on loopback and verify deployment protection again on any unassigned candidate.
+
+For a separately authorized private integration drill, use only a dedicated production project with the matching `GUIDE_PRODUCTION_PROJECT_ID`, `GUIDE_PG_ENV=production`, `GUIDE_PG_ID`, the pooled Frankfurt app login in `GUIDE_PG_URL`, a fresh 32-byte base64url `GUIDE_STAFF_MFA_KEY`, a dedicated private `GUIDE_BLOB_READ_WRITE_TOKEN` and `SURVEY_QUEUE_PAUSED=1`. Scope settings only to that project's production environment. Keep privileged database and storage credentials outside the web runtime. Readiness can check two approved publications when available. The outer gate still closes customer routes. Do not populate production with preview fixtures or switch on worker schedules.
+
+## Prepare independent recovery
+
+Plan for at most one hour of lost changes and restoration within four hours. Those targets require an end-to-end timed rehearsal. Keep the preview scheduler independent. No production timer or retention policy is activated by these instructions.
+
+Use the reviewed commit and matching Node dependencies on isolated operator hosts. Pin the source UUID, Neon project and branch, backup release, trusted UTC slot, private Blob store and EU bucket in the recovery inventory. Agree on operator access, key handover, retention and incident exceptions with the owner. Establish an offline age identity and test recovery of that key before the first production backup.
+
+All three commands use `GUIDE_PG_ENV=production`, `SURVEY_QUEUE_PAUSED=1`, `GUIDE_PG_ID`, `GUIDE_SOURCE_PROJECT`, `GUIDE_SOURCE_BRANCH`, `GUIDE_RELEASE`, the [backup window and release boundary](RECOVERY.md#continuous-preview-backups), `GUIDE_BACKUP_SIGNING_KEY`, `GUIDE_R2_ACCOUNT`, `GUIDE_R2_BUCKET=pajulahti-recovery-production`, `GUIDE_R2_KEY` and `GUIDE_R2_SECRET`. Use different bucket credentials for each purpose. Never use the preview bucket, keys, receipt directory or owner connection. Keep the monitor's receipt copy and integrity material independently protected.
+
+| Command | Additional private settings and operation |
+| --- | --- |
+| `npm run recovery:production -- writer` | On a dedicated writer only, supply `GUIDE_BACKUP_URL` for the direct restricted reader, `GUIDE_BACKUP_RECIPIENT` for the public age recipient and `GUIDE_BLOB_READ_WRITE_TOKEN` for the source images. Use bucket-scoped object read/write. After approval, run one scheduler at minutes 00 and 30 UTC. |
+| `npm run recovery:production -- verify` | On a different monitor, supply a private `GUIDE_RECEIPTS` directory and read-only object access. Check every five minutes after activation. Alert on a failure, a missing heartbeat, a missing daily copy or an age of one hour. Retain the verified slot receipts outside the writer and archive accounts. |
+| `npm run recovery:production -- restore <UTC-slot>` | Use a separate recovery host, read-only object access and an independent copy of the receipt directory. Select an exact half-hour ISO UTC slot ending in Z. Supply the recovery-only fields below. |
+
+## Restore into an isolated project
+
+1. Record the incident time and stop writes and delivery on the affected service. Preserve the source and backups. If the problem is a bad release, first determine whether the prior build can use the current schema. A code rollback cannot reverse a data change.
+2. Select a verified point before the incident. Measure the actual lost interval and start the recovery clock. If the point is missing or suspect, escalate to the owner. Do not silently substitute another slot. A separate Neon point-in-time recovery exercise must also account for the original branch identity and inherited credentials.
+3. Provision a different, empty Frankfurt Neon project and branch plus a fresh private destination Blob store. Keep both isolated from customer traffic. Set `GUIDE_RESTORE_PROJECT`, `GUIDE_RESTORE_BRANCH`, the direct owner `GUIDE_RESTORE_URL` for the new target, `GUIDE_RESTORE_BLOB_TOKEN` and the offline `GUIDE_RECOVERY_KEY_FILE`. Verify destination store ownership before the restore. No source database login or source Blob token belongs on the recovery host.
+4. Run the restore command above. It compares the independently held receipt with the exact signed remote slot, verifies the encrypted manifest and parts, and checks the source, image count and release. A new identity and disabled service roles are created transactionally. Images are written under the new UUID and read back for verification. A database rollback cannot undo uploaded objects. Quarantine any incomplete destination and account for orphaned objects under the approved retention policy.
+5. Verify both documents, publication history, exact draft and undo records, image bytes, coupon receipts and sequence positions against the selected point. Confirm disabled staff, revoked API keys, empty sessions, cleared survey tokens and no pending worker claims. Keep jobs paused. Reconcile erasure requests, guest access codes, Klubi credentials, pending invitations and already sent mail since the snapshot with the owner. Review whether codes must be reissued before access can resume.
+6. Measure elapsed time through private application verification. Report any missed target, missing changes, cost and exceptions. Require owner approval before fresh role logins, MFA enrollment, job activation or a service restart. Establish and verify a new backup chain for the new identity. Customer launch, DNS, customer imports and live email remain separately controlled.

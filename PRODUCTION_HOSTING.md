@@ -10,11 +10,11 @@ Launch the full standalone guest app without the campus map at **`opas.kolmekamp
 | --- | --- | --- |
 | Public sample and branch demo | Root Vercel project on `main` and `review` | Browser-local sample data. No Neon connection or shared staff sessions. |
 | [Full preview](https://pajulahti-guide-stg-1228.vercel.app/) | [Checked app releases](ops/STAGING.md#publish-a-reviewed-app-change) to the dedicated `-stg-1228` projects | Vercel sign-in on every address. Fictional records in Neon, private Blob, local test outbox and half-hourly encrypted EU backups. |
-| Closed production | Separate, unlinked `-production` guide, outbox and backup projects | All URLs require Vercel sign-in. No release, runtime credentials, job schedules or customer domain. Empty, separate Neon Launch and private Blob in Frankfurt. Separate private EU R2 bucket. |
+| Closed production | Separate, unlinked `-production` guide, outbox and backup projects | All URLs require Vercel sign-in. No promoted release, runtime credentials, job schedules or customer domain. Separate Neon Launch and private Blob in Frankfurt with no customer data. Separate private EU R2 bucket. |
 
 On 28 December 2026 the Frankfurt production compute was limited to 0.25 CU with a five-minute idle timeout and observed idle. The production database and Blob store had no Vercel project connections. Both stores were private and the production R2 bucket had no public endpoint or custom domains. No preview token grants access to the production bucket.
 
-Keep the closed environment empty until the release checks and approvals. Production still requires a production-specific application entry point and database identity, restricted runtime, worker and reader roles, customer recovery key custody, a restore drill and explicit release approval. Do not relax the preview guards, clone customer records to preview or attach a production integration to the root sample. Keep DNS, real imports and email separately gated.
+Keep production free of customer records. The [closed runtime and recovery runbook](ops/PRODUCTION.md) cover the separate production entry point, database identity and three restricted roles. They start without login. Production still needs recovery key custody, an isolated hosted restore drill and explicit release approval. Do not relax the preview guards, clone customer records to preview or attach a production integration to the root sample. Keep DNS, real imports and email separately gated.
 
 After 4 January, review additional usage for preview and closed production at USD 5 against a monthly USD 10 monitoring target. The target does not stop provider billing. Use [the backup procedure](ops/RECOVERY.md#continuous-preview-backups) for credential renewal and continuity.
 

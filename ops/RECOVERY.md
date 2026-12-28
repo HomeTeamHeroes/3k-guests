@@ -1,5 +1,7 @@
 # Pajulahti recovery rehearsal
 
+Use the [closed production recovery procedure](PRODUCTION.md#prepare-independent-recovery) for production. The staging commands below accept only rehearsal data and credentials.
+
 Use fictional staging data only. This procedure restores to an isolated, empty PostgreSQL database and a new private Blob namespace. No command changes DNS, sends mail or switches the app to the restored data. The [launch plan](../PRODUCTION_HOSTING.md#3-rehearse-recovery) sets a one-hour data loss target and a four-hour recovery target.
 
 ## Prepare the independent copy
