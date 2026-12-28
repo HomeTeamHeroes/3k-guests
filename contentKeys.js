@@ -1,7 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 
 // Each pilot key belongs to one campus. Only reading published content is implicit.
-const campus = 'pajulahti'
 const hash = (token) => createHash('sha256').update(token).digest('hex')
 function grants({ scope, draftRead, draftWrite }) {
   const permissions = ['content:read']
@@ -40,7 +39,7 @@ export async function authenticateContentKey(store, authorization) {
     sql.get(
       'SELECT id,label,scope,"draftRead","draftWrite" FROM content_keys WHERE "tokenHash"=? AND scope=? AND revoked IS NULL AND expires>?',
       hash(token),
-      campus,
+      store.campus ?? 'pajulahti',
       Date.now(),
     ),
   )
@@ -78,7 +77,7 @@ export async function createContentKey(store, label, { draft = false, draftWrite
        RETURNING id,label,scope,"draftRead","draftWrite",created,expires,revoked`,
       label.trim(),
       hash(token),
-      campus,
+      store.campus ?? 'pajulahti',
       Number(draft || draftWrite),
       Number(draftWrite),
       created,

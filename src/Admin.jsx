@@ -177,7 +177,7 @@ function Studio({
   surveys = true,
   directUploads = false,
 }) {
-  const [scope, setScope] = useState('pajulahti'),
+  const [scope, setScope] = useState(campus || 'pajulahti'),
     [section, setSection] = useState(
       !guide || (surveys && location.pathname.startsWith('/admin/surveys'))
         ? 'surveys'
@@ -192,9 +192,9 @@ function Studio({
     [error, report] = useState(''),
     [preview, showPreview] = useState(false)
   const doc = state?.draft
-  const canReview = guide && scope === 'pajulahti' && state?.reviewEnabled
+  const canReview = guide && scope === (campus || 'pajulahti') && state?.reviewEnabled
   const reviewing = section === 'assistant'
-  const feed = useSnapshots(canReview && section !== 'surveys' && state.version, reviewing)
+  const feed = useSnapshots(canReview && section !== 'surveys' && state.version, reviewing, scope)
   const stale = canReview && feed.index?.version > state.version
   const pending = canReview ? feed.pending.length : 0
   const messages = {
@@ -294,8 +294,8 @@ function Studio({
     notify('')
     try {
       const next = snapshot
-        ? await request('docs/pajulahti/snapshots/' + snapshot.id + '/undo', { version: state.version })
-        : await request('docs/pajulahti')
+        ? await request('docs/' + scope + '/snapshots/' + snapshot.id + '/undo', { version: state.version })
+        : await request('docs/' + scope)
       setState(next)
       mark(false)
       notify(snapshot ? 'undo' : 'reload')
@@ -379,8 +379,10 @@ function Studio({
   const current = tabs.find((i) => i[0] === section) || tabs[0],
     Panel = current[3]
   const scopeList = [
-    ['pajulahti', 'Pajulahti'],
-    ...(!campus ? [['kisakallio', 'Kisakallio']] : []),
+    ...[
+      ['pajulahti', 'Pajulahti'],
+      ['kisakallio', 'Kisakallio'],
+    ].filter(([id]) => !campus || campus === id),
     ['shared', a('Yhteinen sisältö', 'Shared content')],
   ]
   return (

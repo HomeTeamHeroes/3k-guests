@@ -41,7 +41,7 @@ export function Lookup({ a, run, clear }) {
   )
 }
 
-export function Campaigns({ a, data, run, tab }) {
+export function Campaigns({ a, data, run, tab, scope }) {
   const [id, choose] = useState('')
   const current = data.campaigns.find((c) => String(c.id) === id) || data.campaigns[0]
   if (!current)
@@ -66,7 +66,7 @@ export function Campaigns({ a, data, run, tab }) {
     const url = URL.createObjectURL(new Blob([result.csv], { type: 'text/csv;charset=utf-8' }))
     const link = document.createElement('a')
     link.href = url
-    link.download = 'pajulahti-' + current.id + '-ratings.csv'
+    link.download = scope + '-' + current.id + '-ratings.csv'
     link.click()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
   }

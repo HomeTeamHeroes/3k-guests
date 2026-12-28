@@ -4,7 +4,12 @@ A Finnish, English and Swedish guest guide for Pajulahti and Kisakallio. The pub
 
 ## Test a feature on Vercel
 
-Open the [protected full preview](https://pajulahti-guide-stg-1228.vercel.app/) for the shared fictional guide, or [its staff area](https://pajulahti-guide-stg-1228.vercel.app/admin) with an approved test account. Sign in to Vercel first. This environment has its own Neon database, private images and test outbox. The customer environment is closed.
+Sign in to Vercel to open either full preview. Each campus has a separate Neon database, private images, test outbox and encrypted backups. Use fictional data only. Staff also need a test account and MFA for that campus. The customer environment is closed.
+
+| Campus | Guest preview | Staff preview |
+| --- | --- | --- |
+| Pajulahti | [Guide](https://pajulahti-guide-stg-1228.vercel.app/) | [Admin](https://pajulahti-guide-stg-1228.vercel.app/admin) |
+| Kisakallio | [Guide](https://kisakallio-guide-stg-1228.vercel.app/) | [Admin](https://kisakallio-guide-stg-1228.vercel.app/admin) |
 
 Developers can [check or update the preview](ops/STAGING.md#publish-a-reviewed-app-change) without deploying to production. The browser-only sample below resets independently.
 

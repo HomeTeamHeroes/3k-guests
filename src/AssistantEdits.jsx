@@ -2,10 +2,9 @@ import React, { useEffect, useState } from 'react'
 import { Icon, request } from './common'
 import './assistantEdits.css'
 
-const path = 'docs/pajulahti/snapshots'
-
 // Check for a newer saved version without replacing anything the editor is typing.
-export function useSnapshots(version, viewing) {
+export function useSnapshots(version, viewing, scope) {
+  const path = 'docs/' + scope + '/snapshots'
   const [index, setIndex] = useState(null)
   const [revision, update] = useState(0)
   useEffect(() => {
@@ -33,9 +32,9 @@ export function useSnapshots(version, viewing) {
       clearInterval(timer)
       window.removeEventListener('focus', check)
     }
-  }, [version, viewing, revision])
+  }, [path, version, viewing, revision])
   const pending = index?.snapshots?.filter((item) => item.status === 'pending') || []
-  return { index, pending, revision, refresh: () => update((n) => n + 1) }
+  return { path, index, pending, revision, refresh: () => update((n) => n + 1) }
 }
 
 function time(value, lang) {
@@ -111,7 +110,7 @@ function Change({ change, lang, a }) {
   )
 }
 
-function Comparison({ id, version, dirty, undo, lang, a, labels }) {
+function Comparison({ path, id, version, dirty, undo, lang, a, labels }) {
   const [data, setData] = useState(null)
   useEffect(() => {
     let current = true
@@ -125,7 +124,7 @@ function Comparison({ id, version, dirty, undo, lang, a, labels }) {
     return () => {
       current = false
     }
-  }, [id])
+  }, [id, path])
   if (!data) return <p role="status">{a('Ladataan vertailua…', 'Loading comparison…')}</p>
   if (data.failed) return <p role="alert">{a('Vertailua ei voitu ladata.', 'Unable to load comparison.')}</p>
   const { snapshot, changes, blocked } = data
@@ -231,6 +230,7 @@ export default function AssistantEdits({ feed, version, dirty, undo, lang, a }) 
             </label>
           )}
           <Comparison
+            path={feed.path}
             key={[current.id, version, index.version, revision].join('-')}
             id={current.id}
             {...{ version, dirty, undo, lang, a, labels }}

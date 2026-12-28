@@ -8,7 +8,28 @@ On 28 December 2026, [PR #32](https://github.com/HomeTeamHeroes/3k-guests/pull/3
 
 A separate read after commit confirmed one database identity record, 18 empty application tables, eight unused sequences and four data constraints. The app, worker and backup reader have no login, elevated privileges or permission to create objects. Only the worker can run the session expiry routine. The backup reader has read-only access. The private installation inventory is stored outside Git.
 
-The production projects remain closed with no deployed runtime, service credentials or schedules. The half-hourly backups cover the separate preview. Before enabling production access, verify the closed app privately and time an [isolated hosted restore](#restore-into-an-isolated-project) with owner-controlled keys.
+The production projects remain closed. The half-hourly backups cover the separate preview. The [isolated exercise](#isolated-frankfurt-rehearsal) used disposable credentials. Before enabling production access, repeat recovery with the owner's offline key, independent monitoring and a representative dataset.
+
+## Isolated Frankfurt rehearsal
+
+On 28 December 2026 the team tested unpromoted Frankfurt deployments with Vercel sign-in on every address. Two disposable Neon PostgreSQL 18 projects and two private Blob stores kept the fictional records separate from the installed customer database and the full preview. The EU archive started empty. The writer used one temporary bucket credential. The monitor and restore process each used their own read-only credential.
+
+The original writer at `c71cc02` returned HTTP 503 before writing any objects. It opened the restricted reader for export but omitted it from the scheduler's lock request. [PR #35](https://github.com/HomeTeamHeroes/3k-guests/pull/35) passes the same store to both operations. The [regression test](../tests/production-postgres.js) checks that a competing lock stops the writer, then verifies a successful write and a retry. The [review build](https://github.com/HomeTeamHeroes/3k-guests/actions/runs/52364001873) at `55056f8` passed 242 tests with one optional screenshot skipped.
+
+| UTC checkpoint | Observed result |
+| --- | --- |
+| 19:03:50 | The corrected writer captured 18 tables and one private WebP. The monitor verified the signature and manifest, then retained a separate receipt. A retry returned the same snapshot. |
+| 19:04:03 | The simulated incident began with a 13-second-old point. Provisioning a fresh database and private store counted toward elapsed time. |
+| 19:07:45 | The closed package passed private checks against the restored resources after 3 minutes 42 seconds. The restore transaction and object transfer took 12 seconds within that interval. |
+| 19:09:07 | A separate unpromoted Vercel deployment passed health and storage readiness after 5 minutes 3 seconds. Anonymous callers still encountered Vercel sign-in. Authenticated requests to guest, staff and public API routes returned 503. |
+
+Both documents, publication history, undo data, eight sequence positions, receipt and image bytes matched. Direct anonymous image access returned 403. The restore created a fresh identity and three disabled logins. Staff credentials, content access, survey tokens, worker claims and sessions were cleared or revoked. A temporary restricted app login allowed verification. Both old Klubi sessions failed. A fresh fictional sign-in returned the original redemption time, and another attempt created no duplicate.
+
+The hosted outbox rejected missing job authorization and remained paused. A separate local invocation of the packaged worker against the disposable source released one invitation into the local outbox and released none on retry. External delivery stayed disconnected.
+
+The timings met the one-hour loss and four-hour recovery targets for this small exercise. The writer ran on demand. The monitor and recovery operator used separate processes on the same workstation with a disposable Windows-protected key. An unattended production backup chain, independent alert delivery, owner key handover, pilot-scale recovery and an approved service restart still need verification. No customer traffic was switched.
+
+After verification, the operator disabled the temporary logins, removed both disposable databases and private stores, revoked the test credentials and removed the unpromoted deployments. All 22 rehearsal objects were matched to the signed backup and removed from the EU bucket. No recovery point from this exercise remains available. The separate preview scheduler continued running.
 
 ## What is safe to prepare
 
