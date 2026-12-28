@@ -80,14 +80,15 @@ export function recoveryConfig(env, action) {
   return { ...backupWindow(env), source, project, branch, key: env.GUIDE_BACKUP_SIGNING_KEY }
 }
 
-export async function writePoint(env, opts) {
+export async function writePoint(env, opts, lookup) {
   const store = productionStore({ url: env.GUIDE_BACKUP_URL, id: opts.source, purpose: 'backup' })
   try {
     const source = await store.read((sql) => sql.get('SELECT neon_project,neon_branch FROM identity'))
     requireScope(source.neon_project === opts.project && source.neon_branch === opts.branch)
-    await verifyProductionImages(env)
+    await verifyProductionImages(env, lookup)
     return await scheduledBackup({
       ...opts,
+      store,
       capture: () =>
         backup({
           store,

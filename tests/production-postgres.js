@@ -11,6 +11,7 @@ import { seed } from '../seed.js'
 import { generateIdentity, identityToRecipient } from 'age-encryption'
 import { backup } from '../postgres/recovery.js'
 import { scheduledBackup } from '../postgres/backupSchedule.js'
+import { writePoint } from '../postgres/productionBackup.js'
 import { recordPoint, restorePoint } from '../postgres/productionRecovery.js'
 import { mkdtemp, writeFile, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -69,6 +70,7 @@ async function disposable(t) {
       url.password = hex()
       await root.query(`ALTER ROLE ${login} LOGIN PASSWORD '${url.password}'`)
       const store = productionStore({ url: url.href, id, purpose })
+      if (purpose === 'backup') result.backupUrl = url.href
       stores.push(store)
       result[purpose] = store
     }
@@ -244,6 +246,49 @@ async function klubi(t, store) {
     redeem: (cookie, { id, version }) => call('/use', cookie, { id, version, cashier: true }),
   }
 }
+
+test('The production writer takes the reader lock, writes a signed point and verifies a retry', async (t) => {
+  const src = await disposable(t)
+  const source = await installProduction(src.config)
+  const { backup: reader, backupUrl } = await src.connect(source)
+  await populate(src.owner)
+  const env = {
+    GUIDE_PG_ID: source,
+    GUIDE_BACKUP_URL: backupUrl,
+    GUIDE_BACKUP_RECIPIENT: await identityToRecipient(await generateIdentity()),
+    GUIDE_BLOB_ORIGIN: 'https://fictional.private.blob.vercel-storage.com',
+    GUIDE_BLOB_READ_WRITE_TOKEN: hex(),
+  }
+  const lookup = async (pathname) => ({ pathname, url: env.GUIDE_BLOB_ORIGIN + '/' + pathname })
+  const data = new Map()
+  const opts = {
+    source,
+    project: src.config.project,
+    branch: src.config.branch,
+    release: randomBytes(20).toString('hex'),
+    key: randomBytes(32).toString('base64url'),
+    start: Date.now() - 60000,
+    end: Date.now() + 3600000,
+    clock: Date.now,
+    archive: {
+      get: async (key) => data.get(key) ?? null,
+      put: async (key, value) => {
+        assert.ok(!data.has(key))
+        data.set(key, Buffer.from(value))
+      },
+    },
+  }
+  await reader.read(async (sql) => {
+    await sql.get('SELECT pg_advisory_xact_lock(301,2)')
+    await assert.rejects(writePoint(env, opts, lookup), /unavailable recovery point/)
+    assert.equal(data.size, 0)
+  })
+  const { status, point } = await writePoint(env, opts, lookup)
+  assert.equal(status, 'written')
+  assert.equal(point.tables, 18)
+  const retry = { ...opts, clock: () => Date.parse(point.snapshot) }
+  assert.deepEqual(await writePoint(env, retry, lookup), { status: 'verified', point })
+})
 
 test('A signed production point restores content, media and Klubi receipts without reviving sessions', async (t) => {
   const src = await disposable(t)
