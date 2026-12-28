@@ -9,9 +9,11 @@ import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { postgresStore } from '../postgres/store.js'
 import { productionRole } from '../postgres/productionStore.js'
-import { recoveryConfig } from '../postgres/productionRecovery.js'
+import { recoveryConfig } from '../postgres/productionBackup.js'
+import { verifyProductionImages } from '../postgres/productionImages.js'
 
 const id = randomUUID()
+const imageOrigin = 'https://fictional.private.blob.vercel-storage.com'
 const token = () => randomBytes(32).toString('base64url')
 const connection = (user, pooled = false) =>
   'postgresql://' +
@@ -34,9 +36,7 @@ test('Closed production package has no static shortcut, preview, admin, worker o
   assert.ok(
     files.every(
       (s) =>
-        !/(^public|^api\/|\.env|\.sqlite|\.sql$|migrate|staging\.js|recovery|^ops|^tmp|\.webp$)/i.test(
-          s,
-        ),
+        !/(^public|^api\/|\.env|\.sqlite|\.sql$|migrate|staging\.js|recovery|^ops|^tmp|\.webp$)/i.test(s),
     ),
   )
   const profile = await import(pathToFileURL(resolve(dir, 'deployment.js')))
@@ -52,6 +52,7 @@ test('Closed production package has no static shortcut, preview, admin, worker o
     GUIDE_PG_ENV: 'production',
     GUIDE_PG_URL: connection(productionRole(id, 'app'), true),
     GUIDE_STAFF_MFA_KEY: token(),
+    GUIDE_BLOB_ORIGIN: imageOrigin,
     GUIDE_BLOB_READ_WRITE_TOKEN: token(),
     SURVEY_QUEUE_PAUSED: '1',
   }
@@ -69,6 +70,7 @@ test('Closed production package has no static shortcut, preview, admin, worker o
     { GUIDE_PG_URL: connection(productionRole(id, 'backup'), true) },
     { GUIDE_PG_URL: connection(productionRole(id, 'app')) },
     { GUIDE_STAFF_MFA_KEY: '' },
+    { GUIDE_BLOB_ORIGIN: '' },
     { GUIDE_OPERATOR_URL: 'no' },
     { GUIDE_BACKUP_URL: 'no' },
     { GUIDE_RECOVERY_KEY_FILE: 'no' },
@@ -100,7 +102,30 @@ test('Closed production package has no static shortcut, preview, admin, worker o
   }
 })
 
-test('Production recovery separates the writer, monitor and fresh restore target', () => {
+test('Readiness checks the private Blob origin and the marker for this specific database', async () => {
+  const env = { GUIDE_PG_ID: id, GUIDE_BLOB_ORIGIN: imageOrigin, GUIDE_BLOB_READ_WRITE_TOKEN: token() }
+  const pathname = 'guide/' + id + '/identity'
+  const url = imageOrigin + '/' + pathname
+  await verifyProductionImages(env, async (path, opts) => {
+    assert.equal(path, pathname)
+    assert.equal(opts.token, env.GUIDE_BLOB_READ_WRITE_TOKEN)
+    return { pathname, url }
+  })
+  for (const result of [
+    { pathname, url: url.replace('fictional', 'another') },
+    { pathname, url: url.replace('.private.', '.public.') },
+    { pathname: 'guide/other/identity', url },
+  ])
+    await assert.rejects(verifyProductionImages(env, async () => result))
+  await assert.rejects(
+    verifyProductionImages(
+      { ...env, GUIDE_BLOB_ORIGIN: imageOrigin.replace('.private.', '.public.') },
+      async () => ({ pathname, url }),
+    ),
+  )
+})
+
+function recoverySettings() {
   const base = {
     GUIDE_PG_ENV: 'production',
     GUIDE_PG_ID: id,
@@ -120,6 +145,7 @@ test('Production recovery separates the writer, monitor and fresh restore target
     ...base,
     GUIDE_BACKUP_URL: connection(productionRole(id, 'backup')),
     GUIDE_BACKUP_RECIPIENT: 'test',
+    GUIDE_BLOB_ORIGIN: imageOrigin,
     GUIDE_BLOB_READ_WRITE_TOKEN: token(),
   }
   const verify = { ...base, GUIDE_RECEIPTS: 'private' }
@@ -131,6 +157,11 @@ test('Production recovery separates the writer, monitor and fresh restore target
     GUIDE_RESTORE_BLOB_TOKEN: token(),
     GUIDE_RECOVERY_KEY_FILE: 'offline',
   }
+  return { writer, verify, restore }
+}
+
+test('Production recovery separates the writer, monitor and fresh restore target', () => {
+  const { writer, verify, restore } = recoverySettings()
   for (const [purpose, env] of Object.entries({ writer, verify, restore })) {
     assert.equal(recoveryConfig(env, purpose).source, id)
     for (const change of [
@@ -144,15 +175,113 @@ test('Production recovery separates the writer, monitor and fresh restore target
     ])
       assert.throws(() => recoveryConfig({ ...env, ...change }, purpose))
   }
-  assert.throws(() =>
-    recoveryConfig({ ...writer, GUIDE_BACKUP_URL: connection('neondb_owner') }, 'writer'),
-  )
+  assert.throws(() => recoveryConfig({ ...writer, GUIDE_BACKUP_URL: connection('neondb_owner') }, 'writer'))
   assert.throws(() => recoveryConfig({ ...writer, GUIDE_RECOVERY_KEY_FILE: 'offline' }, 'writer'))
   assert.throws(() => recoveryConfig({ ...verify, GUIDE_BACKUP_URL: writer.GUIDE_BACKUP_URL }, 'verify'))
   assert.throws(() =>
-    recoveryConfig({ ...restore, GUIDE_RESTORE_PROJECT: base.GUIDE_SOURCE_PROJECT }, 'restore'),
+    recoveryConfig({ ...restore, GUIDE_RESTORE_PROJECT: writer.GUIDE_SOURCE_PROJECT }, 'restore'),
   )
   assert.throws(() =>
     recoveryConfig({ ...restore, GUIDE_RESTORE_URL: connection('neondb_owner', true) }, 'restore'),
   )
+})
+
+test('Production jobs build independently, default to no schedules and reject mixed projects and secrets', async (t) => {
+  const roots = execFileSync(process.execPath, ['scripts/build-production-jobs.js'], { encoding: 'utf8' })
+    .trim()
+    .split(/\r?\n/)
+  assert.equal(roots.length, 2)
+  const original = process.env
+  t.after(() => {
+    process.env = original
+  })
+  for (const [index, service] of ['outbox', 'backup'].entries()) {
+    const root = roots[index]
+    const files = readdirSync(root, { recursive: true }).map((f) => f.replaceAll('\\', '/'))
+    const entry = service === 'backup' ? 'api/backup.js' : 'api/cron.js'
+    assert.deepEqual(
+      files.filter((f) => f.startsWith('api/')),
+      [entry],
+    )
+    assert.ok(
+      files.every(
+        (f) =>
+          !/(\.env|\.sql$|^public|^dist|^tmp|^scripts|productionRecovery|\/production\.js|staging|migration)/i.test(
+            f,
+          ),
+      ),
+    )
+    assert.equal(files.includes('postgres/productionWorker.js'), service === 'outbox')
+    assert.equal(files.includes('postgres/productionBackup.js'), service === 'backup')
+    const config = JSON.parse(readFileSync(resolve(root, 'vercel.json')))
+    assert.deepEqual(config.regions, ['fra1'])
+    assert.equal(config.git.deploymentEnabled, false)
+    assert.equal(config.crons, undefined)
+    const pkg = JSON.parse(readFileSync(resolve(root, 'package.json')))
+    assert.ok(!pkg.dependencies.nodemailer)
+    if (service === 'outbox') assert.deepEqual(Object.keys(pkg.dependencies), ['pg'])
+    const handler = await import(pathToFileURL(resolve(root, entry)))
+    const server = createServer(handler.default).listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    t.after(() => server.close())
+    const secret = token()
+    const env = {
+      VERCEL: '1',
+      VERCEL_REGION: 'fra1',
+      VERCEL_ENV: 'production',
+      VERCEL_PROJECT_ID: 'prj_example',
+      VERCEL_PROJECT_PRODUCTION_URL: 'pajulahti-' + service + '-production.vercel.app',
+      GUIDE_PRODUCTION_PROJECT_ID: 'prj_example',
+      CRON_SECRET: secret,
+      ...(service === 'outbox'
+        ? { GUIDE_PG_ENV: 'production', SURVEY_QUEUE_PAUSED: '1' }
+        : {
+            ...recoverySettings().writer,
+            GUIDE_BACKUP_START: new Date(Date.now() + 86400000).toISOString(),
+          }),
+    }
+    const call = async (change, status, auth = secret, method = 'GET') => {
+      process.env = { ...env, ...change }
+      const response = await fetch('http://127.0.0.1:' + server.address().port + '/' + entry, {
+        method,
+        headers: { authorization: 'Bearer ' + auth },
+      })
+      assert.equal(response.status, status)
+      assert.equal(response.headers.get('cache-control'), 'private, no-store')
+      if (status !== 200) assert.equal(await response.text(), '')
+      else
+        assert.deepEqual(
+          await response.json(),
+          service === 'outbox' ? { paused: true } : { status: 'stopped' },
+        )
+    }
+    await call({}, 200)
+    await call({}, 401, token())
+    await call({ CRON_SECRET: 'short' }, 401, 'short')
+    await call({}, 405, secret, 'POST')
+    for (const bad of [
+      { VERCEL_ENV: 'preview' },
+      { VERCEL_REGION: 'iad1' },
+      { VERCEL_PROJECT_ID: 'prj_other' },
+      { VERCEL_PROJECT_PRODUCTION_URL: 'pajulahti-guide-production.vercel.app' },
+      { GUIDE_PG_ENV: 'staging' },
+      { GUIDE_RECOVERY_KEY_FILE: 'forbidden' },
+      { GUIDE_STAFF_MFA_KEY: token() },
+      { SURVEY_SMTP_HOST: 'mail.example.invalid' },
+    ])
+      await call(bad, 503)
+    if (service === 'outbox') {
+      await call({ GUIDE_BACKUP_URL: 'forbidden' }, 503)
+      await call({ GUIDE_PG_ID: id, GUIDE_PG_URL: connection(productionRole(id, 'worker'), true) }, 200)
+      await call({ GUIDE_PG_ID: id, GUIDE_PG_URL: connection(productionRole(id, 'app'), true) }, 503)
+      await call(
+        {
+          SURVEY_QUEUE_PAUSED: '0',
+          GUIDE_PG_ID: id,
+          GUIDE_PG_URL: connection(productionRole(id, 'app'), true),
+        },
+        503,
+      )
+    } else await call({ GUIDE_PG_URL: 'forbidden' }, 503)
+  }
 })
