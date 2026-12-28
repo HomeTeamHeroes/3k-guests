@@ -52,9 +52,11 @@ After installing dependencies, run `npm run demo:surveys` and open [the interact
 
 The local demo listens only on 127.0.0.1. It uses in-memory SQLite, separate session cookies and a temporary upload directory. Your regular database and SMTP settings are ignored. Anyone on this computer can use the demo shortcuts while it is running. Stop a terminal session with Ctrl+C. Set `SURVEY_DEMO_PORT` to choose another port.
 
-## Read-only phone demo
+## Public test sample
 
-[Choose a campus](https://hometeamheroes.github.io/3k-guests/) or open a guestbook in your language.
+Use [3k-guests.vercel.app](https://3k-guests.vercel.app/) for public testing. [GitHub Pages](https://hometeamheroes.github.io/3k-guests/) publishes the same sample from `main`. Both use fictional Klubi data. Coupon receipts stay in the browser on each site. Test account-based history across devices on protected Pajulahti staging.
+
+Open either guestbook on GitHub Pages in your language.
 
 | Campus | Finnish | English | Swedish |
 | --- | --- | --- | --- |
@@ -77,7 +79,9 @@ Bookmark [Pajulahti](https://3k-guests-git-review-jussi-saarinens-projects.verce
 
 1. Push changes to [review](https://github.com/HomeTeamHeroes/3k-guests/tree/review). Vercel builds the same read-only demo at the site root and updates both bookmarks after a successful deployment.
 2. Open a pull request from `review` to `main`. The [Guestbook tests](.github/workflows/review.yml) run on opening and on each update. They cover the app, the Pages demo under `/3k-guests/` and the Vercel demo under `/`. To reproduce locally, run `npm run verify`, then run `npm run test:demo` with `DEMO_BASE_PATH=/`.
-3. Check both campuses on a phone. After the tests and review pass, merge the pull request to update GitHub Pages. Keep the `review` branch for the next round and sync it with `main` before starting new work.
+3. Check both campuses on a phone. After the tests and review pass, merge the pull request to publish the same revision to Vercel production and GitHub Pages. Verify both public links. Keep the `review` branch for the next round and sync it with `main` before starting new work.
+
+Develop the public sample in this repository. Keep the Vercel build filter aligned with `vercel.json` so only `review` and `main` build. Only the production domain should be public. The protected preview includes a browser-only survey sandbox. The static production build excludes it. The customer domain, reviewed live content and production account database are separate launch decisions.
 
 ### Oma Klubi in the phone demo
 

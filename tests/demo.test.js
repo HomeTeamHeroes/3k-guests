@@ -30,6 +30,8 @@ test('The demo artifact contains only read-only guest screens and public assets'
     )
     if (file.endsWith('.js'))
       assert.doesNotMatch(readFileSync('dist-demo/' + file, 'utf8'), /\/api\/|\/admin|\/preview/)
+    if (file.endsWith('.html'))
+      assert.match(readFileSync('dist-demo/' + file, 'utf8'), /name="robots" content="noindex, nofollow"/)
   }
   for (const id of campuses) {
     const campus = guide[id]
@@ -209,6 +211,8 @@ test(`Phone demos support direct links, switching, events, navigation and refres
       await page.goto(home)
       await page.locator('.home-page[data-style="glass"] .welcome').waitFor()
       const styles = page.getByRole('group', { name: { fi: 'Ulkoasu', en: 'Style', sv: 'Utseende' }[lang] })
+      assert.equal(await styles.locator('.sample-badge').textContent(), 'Demo')
+      assert.match(await page.title(), /^Demo · /)
       assert.equal(await styles.getByRole('button', { pressed: true }).innerText(), 'Glass')
       const palette = await page.locator('.guide').evaluate((el) => {
         const style = getComputedStyle(el)
@@ -508,6 +512,7 @@ test('The style bar ignores old dismissals and keeps the selected style across v
   await page.goto(site + 'kisakallio/services/?lang=en')
   await page.locator('[data-style="classic"] .directory').waitFor()
   assert.equal(await banner.count(), 0)
+  assert.ok(await page.locator('.page-banner .sample-badge').isVisible())
   await page.locator('.tabs a').first().tap()
   await checkBar('classic')
   await choice('Glass').tap()

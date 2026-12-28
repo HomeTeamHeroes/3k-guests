@@ -32,7 +32,8 @@ import './visitor.css'
 import './hybrid.css'
 import './glass.css'
 const phone = import.meta.env.MODE === 'phone'
-const demo = import.meta.env.MODE === 'demo' || phone
+const publicSample = import.meta.env.MODE === 'demo'
+const demo = publicSample || phone
 const hybrid = guestDesign === 'hybrid'
 const OmaKlubi = demo && lazy(() => import('./OmaKlubi'))
 const Admin = phone ? lazy(() => import('./PhoneAdmin')) : !demo && lazy(() => import('./Admin'))
@@ -121,6 +122,7 @@ function StyleBanner() {
   if (data.shared.showStyleBar === false) return null
   return (
     <div className="style-banner" role="group" aria-labelledby="style-label">
+      {publicSample && <strong className="sample-badge">Demo</strong>}
       <span id="style-label">{t({ fi: 'Ulkoasu', en: 'Style', sv: 'Utseende' })}</span>
       {Object.entries(styles).map(([value, name]) => (
         <button key={value} type="button" aria-pressed={style === value} onClick={() => changeStyle(value)}>
@@ -243,6 +245,7 @@ function PageHeading({ item }) {
         <button className="circle" aria-label={u('back')} onClick={back}>
           <Icon name="ArrowLeft" />
         </button>
+        {publicSample && <span className="sample-badge">Demo</span>}
         <h1>{t(item?.title) || u('missing')}</h1>
         {openSelector && (
           <button
@@ -566,9 +569,13 @@ function Guest() {
   const item = c?.pages.find((i) => i.id === page)
   useEffect(() => {
     if (data)
-      document.title = [c && !switching ? t(item?.title) || u('missing') : u('choose'), u('label')].join(
-        ' · ',
-      )
+      document.title = [
+        publicSample && 'Demo',
+        c && !switching ? t(item?.title) || u('missing') : u('choose'),
+        u('label'),
+      ]
+        .filter(Boolean)
+        .join(' · ')
   }, [item, lang, data, switching])
   if (error)
     return (
