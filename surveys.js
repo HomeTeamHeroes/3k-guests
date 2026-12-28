@@ -1,4 +1,5 @@
 import { guestRoutes, rejected } from './guestRoutes.js'
+import { loginLimiter } from './loginLimits.js'
 import { randomBytes } from 'node:crypto'
 import { z } from 'zod'
 import { guestDate } from './src/guestDay.js'
@@ -121,19 +122,15 @@ export function installSurveys({
       return guestPlanner(current.config, current, entries, digest)
     }),
   )
-  const attempts = new Map()
+  const attempt = loginLimiter('visit')
   app.post(
     visit,
     campusOnly,
     write(async (sql, req) => {
       const now = Date.now()
-      const ip = req.socket.remoteAddress
-      for (const [key, record] of attempts) if (record.until <= now) attempts.delete(key)
-      const record = attempts.get(ip) || { count: 0, until: now + 300000 }
-      if (record.count >= 12) return rejected(429, 'rate')
-      attempts.set(ip, record)
-      record.count++
       const input = z.object({ email: address, access }).safeParse(req.body)
+      const success = await attempt(sql, req, input.data?.email || 'invalid', now)
+      if (!success) return rejected(429, 'rate')
       const stay =
         input.success &&
         (await sql.get(
@@ -147,7 +144,7 @@ export function installSurveys({
           guestDate(),
         ))
       if (!stay) return rejected(403, 'unavailable')
-      record.count--
+      await success(sql)
       const key = secret()
       const duration = 24 * 3600000
       await sql.run('DELETE FROM visit_sessions WHERE key=?', sessionKey(req))

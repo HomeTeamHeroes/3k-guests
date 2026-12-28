@@ -165,7 +165,7 @@ export async function recovery({ set, archive, identity, release, imagesFor }) {
     return data
   }
   const manifest = parse(await decrypt(set + '.age', set.split('/').at(-1)))
-  verify(manifest.format === 1 && manifest.release === release && manifest.source.schema_version === 4)
+  verify(manifest.format === 1 && manifest.release === release && manifest.source.schema_version === 5)
   // Verify every database part before asking the migrator to create a fresh schema.
   const chunks = {}
   for (const table of tables) {
@@ -218,7 +218,9 @@ export async function recovery({ set, archive, identity, release, imagesFor }) {
     // Never revive login sessions, staff credentials, key access or worker leases.
     for (const table of ['sessions', 'visit_sessions', 'klubi_sessions', 'login_limits'])
       await sql.run('DELETE FROM guide.' + table)
-    await sql.run('UPDATE guide.auth SET disabled=true,hash=NULL,salt=NULL,setup=NULL,setup_expires=NULL')
+    await sql.run(
+      'UPDATE guide.auth SET disabled=true,hash=NULL,salt=NULL,setup=NULL,setup_expires=NULL,mfa_secret=NULL,mfa_step=NULL',
+    )
     await sql.run('UPDATE guide.content_keys SET revoked=? WHERE revoked IS NULL', Date.now())
     await sql.run('UPDATE guide.invitations SET claim_id=NULL,claim_until=NULL')
     const names = await mediaNames(sql)

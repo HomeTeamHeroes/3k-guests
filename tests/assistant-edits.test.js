@@ -1,7 +1,8 @@
 import { guideFixture } from './guide-fixture.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { randomUUID } from 'node:crypto'
+import { randomUUID, randomBytes } from 'node:crypto'
+import { URI } from 'otpauth'
 import { once } from 'node:events'
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -17,7 +18,9 @@ test('Staff can review a private assistant edit, preview, cancel and undo it on 
   process.env.PORT = '0'
   process.env.SECURE_COOKIE = '0'
   delete process.env.SURVEY_SMTP_HOST
-  const { server, owner, close, pg, credentials } = await guideFixture()
+  const { server, owner, close, pg, credentials } = await guideFixture({
+    mfaKey: process.env.GUIDE_TEST_POSTGRES ? randomBytes(32).toString('base64url') : undefined,
+  })
   if (!server.listening) await once(server, 'listening')
   const baseURL = 'http://127.0.0.1:' + server.address().port
   let browser
@@ -70,6 +73,8 @@ test('Staff can review a private assistant edit, preview, cancel and undo it on 
     .getByLabel(pg ? 'Setup code for first sign-in' : 'Setup code', { exact: true })
     .fill(credentials.code)
   await page.getByLabel('Password', { exact: true }).fill(randomUUID())
+  if (pg)
+    await page.getByLabel('Authenticator code', { exact: true }).fill(URI.parse(credentials.uri).generate())
   await button(pg ? 'Sign in' : 'Create account').click()
   await button('Assistant edits').click()
   await text('No assistant edits yet for this guide.').waitFor()

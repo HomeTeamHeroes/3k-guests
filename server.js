@@ -13,6 +13,7 @@ import { createGuideDocuments, staffBodyLimit } from './guideDocuments.js'
 import { authenticateContentKey, installContentKeys } from './contentKeys.js'
 import { sqliteStore } from './guideStore.js'
 import { staffAccounts } from './postgres/staff.js'
+import { staffFactor } from './postgres/mfa.js'
 import { postgresStore } from './postgres/store.js'
 import { installDraftSnapshots } from './draftSnapshots.js'
 import { contentApi } from './contentApi.js'
@@ -221,7 +222,8 @@ const cookies = {
 const staffCookie = cookies.prefix + 'guide'
 const staffPattern = new RegExp('(?:^|; *)' + staffCookie + '=([a-f0-9]{64})')
 const keyOf = (req) => digest(req.headers.cookie?.match(staffPattern)?.[1] || '')
-const accounts = pgMode ? staffAccounts(guideStore, staffCookie, cookies.options, fail) : null
+const factor = pgMode ? staffFactor(process.env) : null
+const accounts = pgMode ? staffAccounts(guideStore, staffCookie, cookies.options, fail, factor) : null
 const logged = (req) =>
   pgMode ? !!req.staff : !!get('SELECT 1 FROM sessions WHERE key=? AND expires>?', keyOf(req), Date.now())
 if (!demo) {
@@ -253,7 +255,10 @@ app.use('/api', (req, res, next) => {
   if (req.method !== 'GET') {
     if (
       req.headers['x-guide'] !== 'staff' ||
-      (req.headers.origin && new URL(req.headers.origin).host !== req.headers.host)
+      (req.headers.origin &&
+        (pgMode
+          ? req.headers.origin !== req.protocol + '://' + req.headers.host
+          : new URL(req.headers.origin).host !== req.headers.host))
     )
       return fail(res, 403, 'origin')
   }
@@ -287,6 +292,7 @@ app.get('/api/guide', async (req, res) => {
 app.get('/api/session', (req, res) =>
   res.json({
     logged: logged(req),
+    ...(factor && { mfa: true }),
     ...(images && logged(req) && { directUploads: true }),
     setup: !pgMode && !!get('SELECT setup FROM auth').setup,
     ...(pgMode && { named: true, publish: !!req.staff?.publish, surveys: !!req.staff?.surveys }),

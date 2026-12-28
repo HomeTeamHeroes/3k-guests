@@ -85,6 +85,8 @@ Aim to lose **at most one hour of changes** and **restore service within four ho
 
 ### 4. Approve access and data handling
 
+The [technical review and data-owner checklist](ops/SECURITY.md) records implemented controls, the staging erasure procedure and outstanding decisions. Customer data remains out of scope until approval.
+
 - Replace the shared staff password with named accounts and multifactor authentication. Set shared rate limits for staff, guest and Klubi sign-in. Test attempts from a shared campus Wi-Fi address and verify proxy handling.
 - Separate hosting, database and backup administration. Scope secrets to the correct environment, rehearse rotation and exclude guest details, tokens, cookies and request bodies from logs. Keep any future production Content API key limited to the approved campus and draft workflow.
 - Review provider agreements, data locations, transfers and retention with the data owner. Include [Vercel](https://vercel.com/legal/dpa), [Neon](https://neon.com/platform-terms) and [Cloudflare](https://www.cloudflare.com/cloudflare-customer-dpa/). Check event names, survey free text, photo rights and deletion rules for stays, answers, logs, exports and backups.

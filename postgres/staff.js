@@ -1,4 +1,5 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
+import { loginLimiter } from '../loginLimits.js'
 import { promisify } from 'node:util'
 
 const derive = promisify(scrypt)
@@ -11,7 +12,7 @@ const normalize = (name) =>
     : null
 
 // Operator-only. Changing access clears every session and retires the previous credential.
-export async function provisionStaff(store, action, name, role, surveys = false) {
+export async function provisionStaff(store, action, name, role, surveys = false, factor = null) {
   const username = normalize(name)
   if (
     !username ||
@@ -22,7 +23,7 @@ export async function provisionStaff(store, action, name, role, surveys = false)
   return store.write(async (sql) => {
     if (action === 'disable') {
       const changed = await sql.run(
-        `UPDATE auth SET disabled=true,hash=NULL,salt=NULL,setup=NULL,setup_expires=NULL WHERE username=?`,
+        `UPDATE auth SET disabled=true,mfa_secret=NULL,mfa_step=NULL,hash=NULL,salt=NULL,setup=NULL,setup_expires=NULL WHERE username=?`,
         username,
       )
       if (!changed) throw new Error('Unknown staff account')
@@ -31,25 +32,39 @@ export async function provisionStaff(store, action, name, role, surveys = false)
     }
     const code = secret()
     const expires = Date.now() + 3600000
-    const values = [role === 'publisher', surveys, digest(code), expires, username]
+    const enrollment = factor?.enroll(username)
+    const values = [
+      role === 'publisher',
+      surveys,
+      digest(code),
+      expires,
+      enrollment?.encrypted ?? null,
+      username,
+    ]
     if (action === 'add')
       await sql.run(
-        `INSERT INTO auth(campus,publish,surveys,setup,setup_expires,username) VALUES('pajulahti',?,?,?,?,?)`,
+        `INSERT INTO auth(campus,publish,surveys,setup,setup_expires,mfa_secret,username) VALUES('pajulahti',?,?,?,?,?,?)`,
         ...values,
       )
     else {
       const changed = await sql.run(
-        `UPDATE auth SET publish=?,surveys=?,setup=?,setup_expires=?,hash=NULL,salt=NULL,disabled=false WHERE username=?`,
+        `UPDATE auth SET publish=?,surveys=?,setup=?,setup_expires=?,mfa_secret=?,mfa_step=NULL,hash=NULL,salt=NULL,disabled=false WHERE username=?`,
         ...values,
       )
       if (!changed) throw new Error('Unknown staff account')
       await sql.run('DELETE FROM sessions WHERE username=?', username)
     }
-    return { username, code, expires: new Date(expires).toISOString() }
+    return {
+      username,
+      code,
+      ...(enrollment && { uri: enrollment.uri }),
+      expires: new Date(expires).toISOString(),
+    }
   })
 }
 
-export function staffAccounts(store, staffCookie, options, fail) {
+export function staffAccounts(store, staffCookie, options, fail, factor = null) {
+  const attempt = loginLimiter('staff', 8)
   const pattern = new RegExp('(?:^|; *)' + staffCookie + '=([a-f0-9]{64})(?:;|$)')
   const keyOf = (req) => digest(req.headers.cookie?.match(pattern)?.[1] || '')
   function lookup(sql, req, lock = false) {
@@ -81,37 +96,24 @@ export function staffAccounts(store, staffCookie, options, fail) {
     if (!username || typeof password !== 'string' || password.length < 12 || password.length > 256)
       return fail(res, 400, 'password')
     const now = Date.now()
-    const account = digest('staff:' + username)
-    // Only the socket peer is trusted in loopback rehearsal. Coordinate attempts across processes.
-    const peer = digest('peer:' + req.socket.remoteAddress)
-    const windowEnd = await store.write(async (sql) => {
-      await sql.run('DELETE FROM login_limits WHERE expires<=?', now)
-      let end
-      for (const [bucket, limit] of [
-        [peer, 80],
-        [account, 8],
-      ]) {
-        const { attempts, expires } = await sql.get(
-          `INSERT INTO login_limits(bucket,attempts,expires) VALUES(?,1,?)
-          ON CONFLICT(bucket) DO UPDATE SET attempts=login_limits.attempts+1 RETURNING attempts,expires`,
-          bucket,
-          now + 300000,
-        )
-        if (bucket === peer) end = expires
-        if (attempts > limit) return false
-      }
-      return end
-    })
-    if (!windowEnd) return fail(res, 429, 'rate')
+    const accepted = await store.write((sql) => attempt(sql, req, username, now))
+    if (!accepted) return fail(res, 429, 'rate')
     const session = secret()
     const success = await store.write(async (sql) => {
       const user = await sql.get(
-        'SELECT setup,setup_expires,hash,salt FROM auth WHERE username=? AND NOT disabled FOR UPDATE',
+        'SELECT setup,setup_expires,hash,salt,mfa_secret,mfa_step FROM auth WHERE username=? AND NOT disabled FOR UPDATE',
         username,
       )
       const salt = user?.salt || secret()
-      const hash = await derive(password, salt, 64)
-      if (!user) return false
+      const hash = await derive(
+        password,
+        salt,
+        64,
+        factor ? { N: 32768, r: 8, p: 3, maxmem: 64 * 1024 * 1024 } : {},
+      )
+      if (!user || (!factor && user.mfa_secret)) return false
+      const step = factor?.verify(username, user.mfa_secret, user.mfa_step, req.body.otp)
+      if (factor && step === null) return false
       if (user.setup) {
         if (
           user.setup_expires <= Date.now() ||
@@ -126,6 +128,7 @@ export function staffAccounts(store, staffCookie, options, fail) {
           username,
         )
       } else if (code || !timingSafeEqual(hash, Buffer.from(user.hash, 'hex'))) return false
+      if (factor) await sql.run('UPDATE auth SET mfa_step=? WHERE username=?', step, username)
       await sql.run('DELETE FROM sessions WHERE expires<=? OR key=?', now, keyOf(req))
       await sql.run(
         'INSERT INTO sessions(key,username,expires) VALUES(?,?,?)',
@@ -133,12 +136,7 @@ export function staffAccounts(store, staffCookie, options, fail) {
         username,
         now + duration,
       )
-      await sql.run(
-        'UPDATE login_limits SET attempts=attempts-1 WHERE bucket=? AND expires=?',
-        peer,
-        windowEnd,
-      )
-      await sql.run('DELETE FROM login_limits WHERE bucket=?', account)
+      await accepted(sql)
       return true
     })
     if (!success) return fail(res, 401, 'incorrect')
