@@ -12,7 +12,7 @@
     "demo:surveys": "npm run build && node server.js --survey-demo",
     "test:demo": "npm run build:demo && node --test tests/demo.test.js",
     "test:phone": "npm run build:vercel && node --test tests/phone-demo.js",
-    "test:postgres": "node --test --test-concurrency=1 tests/postgres.js tests/staff-postgres.js tests/content.test.js tests/assistant-edits.test.js tests/mcp.test.js tests/surveys.test.js tests/coupons.test.js tests/blob-postgres.js tests/outbox-postgres.js",
+    "test:postgres": "node --test --test-concurrency=1 tests/postgres.js tests/staff-postgres.js tests/content.test.js tests/assistant-edits.test.js tests/mcp.test.js tests/surveys.test.js tests/coupons.test.js tests/blob-postgres.js tests/outbox-postgres.js tests/public.test.js",
     "build:worker": "node scripts/build-worker.js",
     "outbox": "node scripts/outbox.js",
     "guide:images": "node postgres/media.js",

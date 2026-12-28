@@ -21,6 +21,14 @@ Use a separate empty staging database. For Neon use a private Frankfurt staging 
 
 Every guide transaction checks the environment, schema version, database identity, login and scope count on the checked-out connection. The app runtime can publish through the staff routes. The Content API exposes only scoped reads and targeted draft writes. Uploads default to a separate local directory. Do not expose this rehearsal as a hosted server. A protected Vercel deployment against pooled Neon, production migration and recovery are separate checks.
 
+## Public guide and usage
+
+The guest app requests `GET /api/public/guide` without cookies. It accepts no query options or authorization. Only this JSON response is eligible for public caching. The local starter-photo variant stays private. Browsers must revalidate before reuse. An unchanged ETag returns 304 with no body. Hashed build assets can be reused for a year. Previews, the compatibility API, session requests, personal offers, survey data and uploads stay outside shared caches.
+
+Each PostgreSQL process keeps the published copy for each campus and shared content, separated by photo policy. All languages travel together for instant switching. A single query checks the database identity and latest publication per document and fetches only changed bodies. Concurrent readers waiting before a query starts share the result. A failed check never falls back to stale data. Publish through the staff workflow so the publication record and live data commit together. Restart processes after an offline database replacement.
+
+In the [cache contract](../tests/public.test.js), two batches of 100 simultaneous calls to one process used two PostgreSQL statements and transferred two document bodies in total. A draft edit transferred none. Publishing Pajulahti transferred one. This measures application behavior in one process. Real HTTP arrival timing, cold starts and the number of instances affect results.
+
 ## Private images
 
 Use a dedicated **private** Frankfurt Blob store for fictional staging. In the PostgreSQL app shell set `GUIDE_BLOB_READ_WRITE_TOKEN` to that store's secret instead of using `DATA_DIR`. The app ignores automatic Blob variables. Keep the token out of public demos, browser build variables and logs. Verify private access on the provider before testing. Do not mix stores between environments.

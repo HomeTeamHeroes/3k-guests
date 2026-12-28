@@ -60,6 +60,7 @@ export function installSurveys({
   const sessionKey = (req) => digest(req.headers.cookie?.match(visitPattern)?.[1] || '')
   const visit = '/api/visit/:campus'
   async function currentVisit(sql, req) {
+    if (!visitPattern.test(req.headers.cookie || '')) return
     const info = await sql.get(
       `SELECT s.id,p.title,p.body,p.url,p.planner,s."checkIn",s."checkOut",a.entries FROM visit_sessions v
       JOIN stays s ON s.id=v.stay JOIN programmes p ON p.campus=s.campus AND p.code=s.code

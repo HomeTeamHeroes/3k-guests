@@ -17,6 +17,7 @@ export function useWallet(revision = 0) {
   useEffect(() => {
     let current = true,
       timer,
+      failures = 0,
       seq = 0
     async function read() {
       clearTimeout(timer)
@@ -25,17 +26,19 @@ export function useWallet(revision = 0) {
       const result = await request(path).catch(() => null)
       if (!current || seq !== n) return
       setData(result)
-      const delay = result ? 60000 - (result.now % 60000) + 80 : 15000
+      failures = result ? 0 : Math.min(failures + 1, 5)
+      const delay = result ? 60000 - (result.now % 60000) + 80 : 15000 * 2 ** (failures - 1)
       timer = setTimeout(read, delay)
     }
     read()
     document.addEventListener('visibilitychange', read)
-    window.addEventListener('pageshow', read)
+    const restored = (event) => event.persisted && read()
+    window.addEventListener('pageshow', restored)
     return () => {
       current = false
       clearTimeout(timer)
       document.removeEventListener('visibilitychange', read)
-      window.removeEventListener('pageshow', read)
+      window.removeEventListener('pageshow', restored)
     }
   }, [path, change, revision])
   async function session(credentials) {

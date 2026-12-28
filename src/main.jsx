@@ -473,7 +473,12 @@ function Guest() {
           if (!response.ok) throw new Error('Unable to load demo content')
           return response.json()
         })
-      : request('guide' + (preview ? '?preview=1' : ''))
+      : preview
+        ? request('guide?preview=1')
+        : fetch('/api/public/guide', { credentials: 'omit' }).then((response) => {
+            if (!response.ok) throw new Error('Unable to load public guide')
+            return response.json()
+          })
     guide
       .then((result) => {
         setData(result)

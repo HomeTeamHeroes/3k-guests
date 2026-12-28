@@ -188,6 +188,7 @@ const allowPhotos = (req) =>
 app.disable('x-powered-by')
 app.use((req, res, next) => {
   res.set('X-Content-Type-Options', 'nosniff')
+  if (/^\/(?:api|uploads|admin|preview|survey)(?:\/|$)/i.test(req.path)) res.set('Cache-Control', 'no-store')
   res.set('Referrer-Policy', 'same-origin')
   res.set('X-Frame-Options', 'SAMEORIGIN')
   if (!dev)
@@ -259,6 +260,19 @@ app.use('/api', (req, res, next) => {
   next()
 })
 app.use('/api', express.json({ limit: staffBodyLimit }))
+app.get('/api/public/guide', async (req, res) => {
+  if (req.originalUrl !== '/api/public/guide' || req.headers.authorization) return fail(res, 400, 'request')
+  const photos = allowPhotos(req)
+  const { body, etag } = await documents.publicGuide(photos)
+  res.set('ETag', etag).type('json')
+  if (!demo) {
+    res.vary('X-Forwarded-Host')
+    const shared = !photos || process.env.PHOTO_REUSE_CONFIRMED === '1'
+    res.set('Cache-Control', (shared ? 'public' : 'private') + ', no-cache, must-revalidate')
+  }
+  if (req.headers['if-none-match'] === etag) return res.status(304).end()
+  res.send(body)
+})
 if (accounts) {
   app.use('/api', accounts.identify)
   app.use('/api/surveys', (req, res, next) =>
@@ -382,7 +396,7 @@ if (dev) {
     '/images/pajulahti.svg',
     ...seed('pajulahti').media.map((item) => item.src),
   ])
-  app.use('/assets', express.static(join(dist, 'assets'), { index: false }))
+  app.use('/assets', express.static(join(dist, 'assets'), { index: false, immutable: true, maxAge: '1y' }))
   app.get('/images/:name', (req, res) =>
     images.has(req.path) ? res.sendFile(join(dist, req.path)) : res.sendStatus(404),
   )

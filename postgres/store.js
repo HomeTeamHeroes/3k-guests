@@ -52,6 +52,25 @@ export function postgresStore({ url, id, environment, operator = false }) {
   if (!id || !['test', 'staging'].includes(environment)) throw new Error('Missing private database identity')
   const pool = new pg.Pool({ ...postgresConfig(url), max: 5 })
   pool.on('error', () => console.error('Idle PostgreSQL connection failed'))
+  // A publication updates live and appends history in one transaction. Read the
+  // revision and optional body in the same statement, even through a pooled connection.
+  async function publications(known) {
+    const { rows } = await pool.query(
+      `SELECT d.id,h.rev,CASE WHEN h.rev IS DISTINCT FROM
+         (CASE d.id WHEN 'shared' THEN $3::bigint ELSE $4::bigint END)
+         THEN d.live END AS doc
+       FROM guide.identity i CROSS JOIN guide.docs d
+       CROSS JOIN LATERAL (
+         SELECT rev FROM guide.history WHERE doc=d.id ORDER BY rev DESC LIMIT 1
+       ) h
+       WHERE i.id=$1 AND i.environment=$2 AND i.schema_version=4 AND i.runtime_role=current_user
+       ORDER BY d.id`,
+      [id, environment, known.shared, known.pajulahti],
+    )
+    if (operator || rows.length !== 2 || rows[0].id !== 'pajulahti' || rows[1].id !== 'shared')
+      throw new Error('Unexpected public database identity or guide data')
+    return rows
+  }
   async function transaction(write, work) {
     const client = await pool.connect()
     let discard = false
@@ -82,6 +101,7 @@ export function postgresStore({ url, id, environment, operator = false }) {
     }
   }
   return {
+    publications,
     read: (work) => transaction(false, work),
     write: (work) => transaction(true, work),
     close: () => pool.end(),
