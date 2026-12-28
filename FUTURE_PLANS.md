@@ -6,7 +6,7 @@ Launch the full standalone app, excluding the campus map, at **`opas.kolmekampus
 
 **8 of 10 steps have a rehearsal implementation.** The [tracker on `main`](https://github.com/HomeTeamHeroes/3k-guests/blob/main/FUTURE_PLANS.md#pajulahti-launch-progress) counts only merged implementations. A change visible only on `review` still needs its PR checks and merge. **Step 9 is in progress. The [protected release](ops/STAGING.md#protected-schema-8-checks) now runs schema 8. [Staff role, export and survey checks passed](ops/STAGING.md#protected-staff-checks). Next, verify the midnight backup and independent alerts, complete the owner reviews and rehearse with staff on campus.** The [staff exercise](ops/PILOT.md) is ready to rehearse with reception and marketing.
 
-**Customer launch is pending.** The private staging guide and worker run separately from both public demos. Tests use fictional stays and a local test outbox. Production deployment, DNS changes, customer imports and live email each require separate approval.
+**Customer launch is pending.** The private staging guide and worker run separately from the public sample and the protected preview. Tests use fictional stays and a local test outbox. Production deployment, DNS changes, customer imports and live email each require separate approval.
 
 | Step | Deliverable | Work status | Merge into `main` and checks | Remaining work |
 | --- | --- | --- | --- | --- |
@@ -56,7 +56,7 @@ The [launch tracker](#pajulahti-launch-progress) shows the delivery order for th
 | --- | --- | --- | --- |
 | 1 | Content API | Let authorised tools read guide content and save version-checked drafts. Staff can update many entries without overwriting a colleague’s edits. | Moderate |
 | 1 | Model Context Protocol (MCP) for Codex | The [local Pajulahti pilot](mcp/README.md) connects Codex to the Content API. Staff can describe changes in plain language and review the result in one place. | Challenging |
-| 2 | Vercel Pro production app | Serve the React guide, staff panel and API together. Release tested changes from `main` in a separate project so the public review demo stays on fictional data. | Moderate |
+| 2 | Vercel Pro production app | Serve the React guide, staff panel and API together. Release tested changes from `main` in a separate project so the public sample stays on fictional data. | Moderate |
 | 2 | Neon Launch migration | Move guide history, staff access, stays, activities, surveys, Klubi and coupons to PostgreSQL. Verify concurrent edits, permissions and exact undo before moving real data. | Challenging |
 | 2 | Private image uploads | Move uploads to private Vercel Blob. Keep draft photos private and preserve images needed to restore earlier versions. | Moderate |
 | 2 | Scheduled survey processing | Use the scheduled PostgreSQL worker to catch up on missed runs and prevent duplicate test invitations. Verify the hosted schedule before connecting Brevo. | Challenging |
@@ -136,7 +136,7 @@ Guests can show a coupon to the cashier and reopen a dated receipt. The checkbox
 
 ## Already built
 
-These features are implemented in the app. The [interactive demo](https://3k-demo.vercel.app/) uses fictional data stored in each tester’s browser. The [public guide](https://hometeamheroes.github.io/3k-guests/) is read-only. See the [staff workflow](README.md#staff-workflow) for the full app.
+These features are implemented in the app. The [public guide](https://3k-guests.vercel.app/) uses sample content. The [interactive preview](https://3k-demo.vercel.app/) requires Vercel sign-in and stores fictional data in each tester’s browser. See the [staff workflow](README.md#staff-workflow) for the full app.
 
 | Feature | Benefit | Difficulty |
 | --- | --- | --- |
