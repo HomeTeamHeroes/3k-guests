@@ -22,4 +22,8 @@ The writer captures all application tables in a repeatable-read transaction, pre
 
 ## Evidence and limits
 
-The [automated drill](../tests/recovery-postgres.js) uses real disposable PostgreSQL 18 and age encryption with simulated Blob and R2. It destroys its own fictional source database before recovery. The initial local restore and verification took about 1.8 seconds for 17 tables, two small images and a small set of records. Real storage, Linux scheduling, alerts, retention locks, key custody, transfer costs and recovery times still need a hosted drill.
+The [automated drill](../tests/recovery-postgres.js) uses real disposable PostgreSQL 18 and age encryption with simulated Blob and R2. It destroys its own fictional source database before recovery. The initial local restore and verification took about 1.8 seconds for 17 tables, two small images and a small set of records.
+
+On 28 December 2026 a manual drill read fictional data from Neon through a restricted backup login. The encrypted files were copied to a private EU R2 bucket and retrieved through the Cloudflare object API. Readback matched each uploaded file. The first restore into disposable PostgreSQL took 4.25 seconds with no media. The second took 46.37 seconds for 17 application tables, four publication records and a historical WebP in a fresh private Blob namespace. Staff accounts were disabled and sessions cleared. Both timings start after retrieval. Neither measures end-to-end service recovery.
+
+The manual transfer did not exercise the scheduled S3 client. Verify scoped writer and reader credentials, independent key custody, retention policy, Linux scheduling, freshness alerts, transfer costs and a timed recovery on a separate host before relying on the service targets.

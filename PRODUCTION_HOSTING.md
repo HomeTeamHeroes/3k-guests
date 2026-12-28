@@ -2,7 +2,7 @@
 
 Launch the standalone guest guide at **`opas.kolmekampusta.fi`** using **Vercel Pro and Neon Launch**. Start with Pajulahti. Keep the existing Drupal website at `www.kolmekampusta.fi`. An ordinary link from Drupal is enough for launch. [Sharing selected public content with Drupal](#drupal-integration-in-milestone-2) follows in the second [roadmap milestone](FUTURE_PLANS.md#2-reduce-operational-workload).
 
-**Status.** The [private rehearsal](postgres/README.md) supports all 16 application tables on disposable PostgreSQL. Staff can use private Blob uploads or local files. The Blob tests simulate the storage service. The [scheduled worker](postgres/README.md#scheduled-test-outbox) processes local test invitations. Hosted scheduling, protected staging, production migration, deployment and DNS changes are pending.
+**Status.** The [first hosted rehearsal](ops/STAGING.md#first-hosted-rehearsal) verified the private Vercel guide and worker with Neon, private Blob and a manual encrypted EU R2 restore. Both public demos remain on sample data. The week of measurements, operational checks, owner approval, production release and DNS changes are pending.
 
 ## Monthly cost
 
@@ -56,7 +56,7 @@ Before launch, measure a representative week and a busy arrival in protected sta
 
 - Run the same guide, staff and Content API tests on disposable SQLite and PostgreSQL databases. Move drafts, published content, history, undo snapshots and key revocations first. Preserve exact document text, authors and version numbers.
 - Use one checked-out connection per transaction. Race two editors, force a failed publication and verify that undo preserves unrelated later edits. Keep publishing staff-only. Codex remains local with draft permissions. Claude and Copilot remain deferred.
-- Migrate the remaining staff, stay, activity, survey, Klubi, tag and coupon tables. Verify all 16 application tables, relationships, uniqueness rules and campus boundaries. Use a private setup process. Refuse requests against an unexpected database, environment or schema version. Run migrations separately from web requests.
+- Rehearse the migration of staff, stay, activity, survey, Klubi, tag and coupon tables. Verify all 17 application tables and the separate database identity, relationships, uniqueness rules and campus boundaries. Use a private setup process. Refuse requests against an unexpected database, environment or schema version. Run migrations separately from web requests.
 - Extend [review CI](.github/workflows/review.yml) with the PostgreSQL tests and a production build check. Keep `npm run verify` and both demos working. Exclude local databases, attachments, setup files and secrets from builds.
 
 **Ready when** staff can sign in, preview, publish and restore a revision on private staging, while guests see only approved Pajulahti and shared content. Test direct URLs, API responses, search and images as well as the campus picker.
@@ -71,7 +71,7 @@ Before launch, measure a representative week and a busy arrival in protected sta
 
 ### 3. Rehearse recovery
 
-The [recovery runbook](ops/RECOVERY.md) includes an encrypted logical backup, a twice-hourly worker configuration and a restore rehearsal. The hosted policies and operations are still pending.
+The [recovery runbook](ops/RECOVERY.md) includes an encrypted logical backup, a twice-hourly worker configuration and a restore rehearsal. The manual EU copy passed. Recurring off-site backups, retention and monitoring still need verification.
 
 Aim to lose **at most one hour of changes** and **restore service within four hours**. These are targets to verify with the person who will respond to alerts.
 
