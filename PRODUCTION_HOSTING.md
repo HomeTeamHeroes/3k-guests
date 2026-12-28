@@ -71,6 +71,8 @@ Before launch, measure a representative week and a busy arrival in protected sta
 
 ### 3. Rehearse recovery
 
+The [recovery runbook](ops/RECOVERY.md) includes an encrypted logical backup, a twice-hourly worker configuration and a restore rehearsal. The hosted policies and operations are still pending.
+
 Aim to lose **at most one hour of changes** and **restore service within four hours**. These are targets to verify with the person who will respond to alerts.
 
 1. Configure seven days of [Neon point-in-time recovery](https://neon.com/docs/postgres/backup-restore/branch-restore). Test recovery of an accidental edit into an isolated copy.

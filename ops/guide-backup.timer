@@ -1,0 +1,10 @@
+[Unit]
+Description=Capture the private guide twice per hour
+
+[Timer]
+OnCalendar=*-*-* *:00,30:00 UTC
+Persistent=true
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

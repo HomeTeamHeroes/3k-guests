@@ -1,0 +1,19 @@
+[Unit]
+Description=Encrypt and verify a private guide backup
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=guide-backup
+WorkingDirectory=/opt/3k-guests
+EnvironmentFile=/etc/guide/backup.env
+Environment=GUIDE_RECEIPTS=/var/lib/guide-backup
+StateDirectory=guide-backup
+StateDirectoryMode=0700
+ExecStart=/usr/bin/node scripts/recovery.js backup
+TimeoutStartSec=25min
+UMask=0077
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true
