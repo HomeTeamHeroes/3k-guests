@@ -146,7 +146,7 @@ function Preview({ scope, a, close, lang }) {
     </dialog>
   )
 }
-function Studio({ a, lang, expired, campus, publish = true, surveys = true }) {
+function Studio({ a, lang, expired, campus, publish = true, surveys = true, directUploads = false }) {
   const [scope, setScope] = useState('pajulahti'),
     [section, setSection] = useState(
       surveys && location.pathname.startsWith('/admin/surveys') ? 'surveys' : 'pages',
@@ -333,7 +333,7 @@ function Studio({ a, lang, expired, campus, publish = true, surveys = true }) {
     ['shared', a('Yhteinen sisältö', 'Shared content')],
   ]
   return (
-    <EditorContext.Provider value={{ a, t, doc, change, scope, report, campus }}>
+    <EditorContext.Provider value={{ a, t, doc, change, scope, report, campus, directUploads }}>
       <div className="studio">
         <aside>
           <Field
@@ -547,6 +547,7 @@ export default function Admin() {
             {...{ a, lang }}
             campus={session.campus}
             publish={session.publish}
+            directUploads={session.directUploads}
             surveys={session.surveys}
             expired={reload}
           />

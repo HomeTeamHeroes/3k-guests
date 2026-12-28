@@ -1,12 +1,12 @@
 import express from 'express'
 import { DatabaseSync } from 'node:sqlite'
-import { randomBytes, randomUUID, scryptSync, timingSafeEqual, createHash } from 'node:crypto'
+import { randomBytes, scryptSync, timingSafeEqual, createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, writeFileSync, existsSync, unlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'node:http'
-import sharp from 'sharp'
+import { privateImages, installUploads, serveUpload } from './imageStorage.js'
 import { seed } from './seed.js'
 import { published, validate } from './model.js'
 import { createGuideDocuments, staffBodyLimit } from './guideDocuments.js'
@@ -44,15 +44,19 @@ if (
     demo ||
     initialize ||
     reset ||
-    !process.env.DATA_DIR ||
+    (!process.env.DATA_DIR && !process.env.GUIDE_BLOB_READ_WRITE_TOKEN) ||
     (process.env.HOST && process.env.HOST !== '127.0.0.1') ||
     process.env.SURVEY_SMTP_HOST ||
     process.env.GUIDE_MIGRATION_URL ||
     process.env.GUIDE_OPERATOR_URL)
 )
   throw new Error(
-    'Private PostgreSQL rehearsal requires loopback, separate DATA_DIR and no mail or operator credentials',
+    'Private PostgreSQL rehearsal requires loopback, separate DATA_DIR or Blob, and no mail or operator credentials',
   )
+const blobToken = process.env.GUIDE_BLOB_READ_WRITE_TOKEN
+if (blobToken !== undefined && (!pgMode || !blobToken))
+  throw new Error('Private Blob requires a configured PostgreSQL rehearsal')
+const images = blobToken ? privateImages(blobToken, process.env.GUIDE_PG_ID) : null
 const paused = pgMode || initialize || (!demo && process.env.SURVEY_QUEUE_PAUSED === '1')
 if (hosted) {
   if (!initialize && !reset && !existsSync(join(root, 'dist/index.html')))
@@ -64,7 +68,7 @@ const data = demo
 const up = join(data, 'uploads')
 const storage = hosted && openHostedStorage(process.env, initialize)
 const lease = hosted && !initialize ? claimServer(data) : null
-if (!storage) {
+if (!storage && !images) {
   assertLocalStorage(data)
   mkdirSync(up, { recursive: true })
 }
@@ -189,7 +193,8 @@ app.use((req, res, next) => {
   if (!dev)
     res.set(
       'Content-Security-Policy',
-      "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'self'; form-action 'self'; object-src 'none'; base-uri 'none'",
+      "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'self'; form-action 'self'; object-src 'none'; base-uri 'none'" +
+        (images && req.path.startsWith('/admin') ? "; connect-src 'self' https://vercel.com/api/blob/" : ''),
     )
   next()
 })
@@ -268,6 +273,7 @@ app.get('/api/guide', async (req, res) => {
 app.get('/api/session', (req, res) =>
   res.json({
     logged: logged(req),
+    ...(images && logged(req) && { directUploads: true }),
     setup: !pgMode && !!get('SELECT setup FROM auth').setup,
     ...(pgMode && { named: true, publish: !!req.staff?.publish, surveys: !!req.staff?.surveys }),
     ...((hosted || pgMode) && { campus: 'pajulahti' }),
@@ -329,27 +335,7 @@ app.post(
       res.clearCookie(staffCookie, cookies.options).json({ ok: true })
     }),
 )
-app.post(
-  '/api/upload',
-  express.raw({ type: ['image/jpeg', 'image/webp', 'image/png', 'image/avif'], limit: '16mb' }),
-  async (req, res) => {
-    if (!Buffer.isBuffer(req.body)) return fail(res, 415, 'image')
-    try {
-      const name = randomUUID() + '.webp'
-      const img = sharp(req.body, { limitInputPixels: 50000000 })
-      if (!['png', 'jpeg', 'webp', 'heif'].includes((await img.metadata()).format))
-        return fail(res, 415, 'image')
-      await img
-        .rotate()
-        .resize({ width: 4096, height: 4096, fit: 'inside', withoutEnlargement: true })
-        .webp({ quality: 90 })
-        .toFile(join(up, name))
-      res.json({ src: '/uploads/' + name })
-    } catch {
-      return fail(res, 400, 'image')
-    }
-  },
-)
+installUploads(app, { images, dir: up, fail })
 app.use('/api/docs/:id', (req, res, next) =>
   scopes.includes(req.params.id) ? next() : fail(res, 404, 'missing'),
 )
@@ -376,11 +362,7 @@ app.post('/api/docs/:id/:action', async (req, res) => {
   res.json(result.state)
 })
 app.use('/api', (req, res) => fail(res, 404, 'missing'))
-app.get('/uploads/:name', async (req, res) => {
-  if (!/^[a-f0-9-]+\.webp$/.test(req.params.name)) return res.sendStatus(404)
-  if (!logged(req) && !(await documents.publicUpload(req.path))) return res.sendStatus(404)
-  res.set('Cache-Control', 'private, no-store').sendFile(join(up, req.params.name))
-})
+app.get('/uploads/:name', serveUpload({ images, dir: up, logged, documents }))
 if (dev) {
   const vite = await import('vite')
   const v = await vite.createServer({

@@ -623,7 +623,7 @@ export function Categories() {
   )
 }
 function Upload({ label, done }) {
-  const { a, report } = useEditor()
+  const { a, report, directUploads } = useEditor()
   const [busy, setBusy] = useState(false)
   const ref = useRef()
   return (
@@ -645,7 +645,9 @@ function Upload({ label, done }) {
           setBusy(true)
           try {
             if (file.size > 16777216) throw Error('image')
-            const { src } = await request('upload', file)
+            const { src } = directUploads
+              ? await (await import('./directUpload.js')).uploadImage(file, request)
+              : await request('upload', file)
             done(src, file.name)
           } catch {
             report(
