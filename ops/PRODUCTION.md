@@ -2,7 +2,17 @@
 
 The service owner controls incident response, recovery keys and restart approval. Keep the approved contact details and provider inventory in a private record. Never put secrets, recovery identities, customer exports, connection strings or access codes in Git, CI output, tickets or chat.
 
+## Frankfurt installation
+
+On 28 December 2026, [PR #32](https://github.com/HomeTeamHeroes/3k-guests/pull/32) merged as `5d4e11c` with the same files as the [tested revision](https://github.com/HomeTeamHeroes/3k-guests/actions/runs/52339871889) `a0a7961`. The owner transaction installed schema 8 once in the dedicated Frankfurt database. **Do not rerun the installer on this database.**
+
+A separate read after commit confirmed one database identity record, 18 empty application tables, eight unused sequences and four data constraints. The app, worker and backup reader have no login, elevated privileges or permission to create objects. Only the worker can run the session expiry routine. The backup reader has read-only access. The private installation inventory is stored outside Git.
+
+The production projects remain closed with no deployed runtime, service credentials or schedules. The half-hourly backups cover the separate preview. Before enabling production access, verify the closed app privately and time an [isolated hosted restore](#restore-into-an-isolated-project) with owner-controlled keys.
+
 ## What is safe to prepare
+
+Use the installation steps below only for a new, empty production target. For a recovery destination, skip initialization and follow the [restore procedure](#restore-into-an-isolated-project) directly.
 
 1. Verify the review PR, the merged tree, the project IDs and the empty Frankfurt Neon project. Keep the production projects unlinked and require Vercel sign-in on **all** URLs. The [full preview](STAGING.md) continues to use separate projects and data.
 2. With Node 24, run `npm ci`, `npm run verify`, the [disposable PostgreSQL tests](../postgres/README.md#run-the-contracts) and `npm run build:production`. Inspect the generated `tmp/guide-closed-*` directory. Only that directory may be staged in the dedicated guide production project. Leave automatic domain assignment off. No Git deployment, customer domain, staff setup, mail credentials, connection to the public sample or cron belongs in this package.
