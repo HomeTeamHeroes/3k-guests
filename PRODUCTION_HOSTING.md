@@ -44,6 +44,12 @@ The [current Node app](server.js) uses SQLite, local files and an in-process tim
 | Releases | Create a separate production Vercel project with its own build configuration. Deploy reviewed, tested `main` changes there. Staff publish content through the admin panel without waiting for a code release. |
 | Review and staging | Keep [the current Vercel build](vercel.json) on `review` for [the public demo](https://3k-demo.vercel.app/). Keep [GitHub Pages](.github/workflows/pages.yml) read-only. Both use samples only. Protect full staging with sign-in and separate test data, keys and storage. Keep live credentials out of previews, demos and the proof. |
 
+### Measure and control usage
+
+The [public guide](postgres/README.md#public-guide-and-usage) uses mandatory revalidation and revision checks. Do not set a positive shared lifetime or serve stale content after withdrawal. The wallet skips the extra initial page-show fetch and backs off on errors. Anonymous programme and wallet reads skip absent session lookups. Keep personalised responses out of shared caches even when an offer is public.
+
+Before launch, measure a representative week and a busy arrival in protected staging. Record aggregate counts only. Compare function requests, duration, bytes served, Blob reads, database transfer and compute hours with the [monthly assumptions](#monthly-cost). Include up to 96 worker runs and 48 full backups per day. Multiply daily totals by 30 for a first estimate. Configure provider alerts at 50%, 80% and 100% of the approved pilot budget. Investigate traffic and backup transfer before increasing any ceiling. Recheck after the first invoice. The local tests do not measure hosting spend or configure provider alerts.
+
 ## Migration and launch checks
 
 ### 1. Verify staff workflows privately

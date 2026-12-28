@@ -47,11 +47,13 @@ export function installCoupons({ app, db, staff, currentVisit, campusOnly, cooki
     path,
     campusOnly,
     read(async (sql, req) => {
-      const member = await sql.get(
-        'SELECT m.name,m.tags FROM klubi_members m JOIN klubi_sessions s ON m.id=s.member WHERE s.key=? AND s.expires>?',
-        session(req),
-        Date.now(),
-      )
+      const member =
+        pattern.test(req.headers.cookie || '') &&
+        (await sql.get(
+          'SELECT m.name,m.tags FROM klubi_members m JOIN klubi_sessions s ON m.id=s.member WHERE s.key=? AND s.expires>?',
+          session(req),
+          Date.now(),
+        ))
       if (member) member.tags = JSON.parse(member.tags)
       const visit = await currentVisit(sql, req)
       const stay =

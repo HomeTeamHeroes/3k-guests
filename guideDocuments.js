@@ -4,6 +4,7 @@ import { addSwedish } from './scripts/localize.js'
 import { applyDraftChanges, checkDraft, draftCopies } from './draftChanges.js'
 import { draftBatch } from './contentSchema.js'
 import { createDraftSnapshots } from './draftSnapshots.js'
+import { createHash } from 'node:crypto'
 
 export const staffBodyLimit = 3 * 1024 * 1024
 
@@ -18,6 +19,48 @@ function guestDocument(raw, preview, showStarterPhotos) {
 }
 
 export function createGuideDocuments(store, demo = false) {
+  // Only live content enters this cache. All three languages travel together so
+  // switching language remains instant. Keep starter-photo permissions separate.
+  const cache = new Map()
+  const waiting = new Map()
+  async function publishedCopy(photos) {
+    const previous = cache.get(photos)
+    const known = previous?.revisions ?? {}
+    const rows = store.publications
+      ? await store.publications(known)
+      : await store.read((sql) => sql.all('SELECT id,live AS doc FROM docs ORDER BY id'))
+    if (previous && rows.every((row) => row.doc === null)) return previous
+    const revisions = {},
+      parts = {},
+      uploads = new Set()
+    for (const { id, doc, rev } of rows) {
+      revisions[id] = rev
+      const part = doc === null ? previous.parts[id] : guestDocument(doc, false, photos)
+      parts[id] = part
+      if (part.map?.src) uploads.add(part.map.src)
+      for (const image of part.media ?? []) uploads.add(image.src)
+    }
+    const body = JSON.stringify(parts)
+    const etag = '"' + createHash('sha256').update(body).digest('base64url') + '"'
+    const entry = { body, etag, parts, revisions, uploads }
+    if (store.publications) cache.set(photos, entry)
+    return entry
+  }
+  function publicGuide(photos) {
+    // Coalesce only readers already waiting before starting the database query.
+    // A request arriving after a publish must never join an older in-flight read.
+    if (!waiting.has(photos))
+      waiting.set(
+        photos,
+        new Promise((resolve, reject) => {
+          setImmediate(() => {
+            waiting.delete(photos)
+            publishedCopy(photos).then(resolve, reject)
+          })
+        }),
+      )
+    return waiting.get(photos)
+  }
   const snapshots = (sql) => (demo ? null : createDraftSnapshots(sql, staffBodyLimit))
   const storedDraft = (sql, id, lock = false) =>
     sql.get('SELECT draft,version FROM docs WHERE id=?' + (lock ? sql.lock : ''), id)
@@ -124,6 +167,7 @@ export function createGuideDocuments(store, demo = false) {
       }),
   }
   async function publicUpload(path) {
+    if (store.publications) return (await publicGuide(false)).uploads.has(path)
     const rows = await store.read((sql) => sql.all('SELECT live FROM docs'))
     return rows.some(({ live }) => {
       const doc = JSON.parse(live)
@@ -132,6 +176,7 @@ export function createGuideDocuments(store, demo = false) {
   }
   return {
     readGuide,
+    publicGuide,
     readLive,
     readDraft: (id) => store.read((sql) => readDraft(sql, id)),
     editDraft,
