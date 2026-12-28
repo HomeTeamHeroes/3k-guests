@@ -2,7 +2,21 @@
 
 Launch the full standalone guest app without the campus map at **`opas.kolmekampusta.fi`** using **Vercel Pro and Neon Launch**. Start with Pajulahti. Keep the existing Drupal website at `www.kolmekampusta.fi`. An ordinary link from Drupal is enough for launch. [Sharing selected public content with Drupal](#drupal-integration-in-milestone-2) follows in the second [roadmap milestone](FUTURE_PLANS.md#2-reduce-operational-workload).
 
-**Status.** The [first hosted rehearsal](ops/STAGING.md#first-hosted-rehearsal) verified the private Vercel guide and worker with Neon, private Blob and an encrypted EU R2 restore. The [temporary backup scheduler](ops/RECOVERY.md#protected-scheduler-and-s3-checks) runs separately in Frankfurt. Its first unattended copy passed signed receipt and manifest verification. The public guide and protected preview use sample data. The week of measurements, operational checks, owner approval, production release and DNS changes are pending.
+**Status.** The [first hosted rehearsal](ops/STAGING.md#first-hosted-rehearsal) verified the private Vercel guide and worker with Neon, private Blob and an encrypted EU R2 restore. The [continuous preview scheduler](ops/RECOVERY.md#protected-scheduler-and-s3-checks) runs separately in Frankfurt. Its first unattended copy passed signed receipt and manifest verification. The [full preview and closed production projects](#separate-vercel-environments) have separate data stores. The week of measurements, operational checks, owner approval, production release and DNS changes are pending.
+
+## Separate Vercel environments
+
+| Purpose | Release path | Access and data |
+| --- | --- | --- |
+| Public sample and branch demo | Root Vercel project on `main` and `review` | Browser-local sample data. No Neon connection or shared staff sessions. |
+| [Full preview](https://pajulahti-guide-stg-1228.vercel.app/) | [Checked app releases](ops/STAGING.md#publish-a-reviewed-app-change) to the dedicated `-stg-1228` projects | Vercel sign-in on every address. Fictional records in Neon, private Blob, local test outbox and half-hourly encrypted EU backups. |
+| Closed production | Separate, unlinked `-production` guide, outbox and backup projects | All URLs require Vercel sign-in. No release, runtime credentials, job schedules or customer domain. Empty, separate Neon Launch and private Blob in Frankfurt. Separate private EU R2 bucket. |
+
+On 28 December 2026 the Frankfurt production compute was limited to 0.25 CU with a five-minute idle timeout and observed idle. The production database and Blob store had no Vercel project connections. Both stores were private and the production R2 bucket had no public endpoint or custom domains. No preview token grants access to the production bucket.
+
+Keep the closed environment empty until the release checks and approvals. Production still requires a production-specific application entry point and database identity, restricted runtime, worker and reader roles, customer recovery key custody, a restore drill and explicit release approval. Do not relax the preview guards, clone customer records to preview or attach a production integration to the root sample. Keep DNS, real imports and email separately gated.
+
+After 4 January, review additional usage for preview and closed production at USD 5 against a monthly USD 10 monitoring target. The target does not stop provider billing. Use [the backup procedure](ops/RECOVERY.md#continuous-preview-backups) for credential renewal and continuity.
 
 ## Monthly cost
 

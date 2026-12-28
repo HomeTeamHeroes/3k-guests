@@ -10,6 +10,8 @@
     "build:demo": "node scripts/build-demo.js",
     "build:vercel": "node scripts/build-vercel.js",
     "build:staging": "npm run build && node scripts/build-staging.js",
+    "preview:check": "node scripts/preview.js",
+    "preview:publish": "node scripts/preview.js publish",
     "demo:surveys": "npm run build && node server.js --survey-demo",
     "pilot:roster": "node scripts/pilot-roster.js",
     "test:demo": "npm run build:demo && node --test tests/demo.test.js",
