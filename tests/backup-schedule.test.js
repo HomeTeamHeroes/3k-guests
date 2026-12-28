@@ -1,0 +1,151 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { execFileSync } from 'node:child_process'
+import { existsSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { createServer } from 'node:http'
+import { once } from 'node:events'
+import { readPoint, checkSchedule, scheduledBackup, pointKey } from '../postgres/backupSchedule.js'
+
+const slot = Date.parse('2026-12-29T00:00:00Z')
+const minute = 60000
+function fixture() {
+  const values = new Map()
+  const archive = {
+    get: async (k) => values.get(k) ?? null,
+    put: async (k, v) => {
+      assert.ok(!values.has(k))
+      values.set(k, v)
+    },
+  }
+  const opts = {
+    archive,
+    source: randomUUID(),
+    key: randomBytes(32).toString('base64url'),
+    release: 'b'.repeat(40),
+    start: slot - 1000,
+    end: slot + 86400000,
+    clock: () => slot + minute,
+    store: { read: (fn) => fn({ get: async () => ({ locked: true }) }) },
+    capture: async () => {
+      const ms = opts.clock()
+      const bytes = randomBytes(28)
+      const tier = ms < slot + 30 * minute ? 'daily' : 'frequent'
+      const set = [tier, randomUUID(), createHash('sha256').update(bytes).digest('hex')].join('/')
+      await archive.put(set + '.age', bytes)
+      return { set, snapshot: new Date(ms), release: opts.release, tables: 17, images: 1 }
+    },
+  }
+  return { opts, values }
+}
+test('A repeated slot reuses only a verified receipt and the matching encrypted manifest', async () => {
+  const { opts, values } = fixture()
+  const first = await scheduledBackup(opts)
+  assert.equal(first.status, 'written')
+  assert.equal((await scheduledBackup(opts)).status, 'verified')
+  assert.equal(values.size, 2)
+  const point = await readPoint(opts, slot)
+  assert.match(point.set, /^daily\//)
+  await assert.rejects(readPoint({ ...opts, key: randomBytes(32).toString('base64url') }, slot))
+  values.set(point.set + '.age', Buffer.from('damaged'))
+  await assert.rejects(scheduledBackup(opts))
+  assert.equal(values.size, 2)
+})
+test('Concurrent jobs, incomplete uploads, receipt substitution and expiry cannot report success', async () => {
+  const { opts, values } = fixture()
+  const busy = { read: (fn) => fn({ get: async () => ({ locked: false }) }) }
+  await assert.rejects(scheduledBackup({ ...opts, store: busy }))
+  await assert.rejects(
+    scheduledBackup({
+      ...opts,
+      capture: async () => {
+        throw Error('offline')
+      },
+    }),
+  )
+  assert.equal(values.size, 0)
+  assert.equal((await scheduledBackup({ ...opts, clock: () => opts.end })).status, 'stopped')
+  assert.equal(values.size, 0)
+  await scheduledBackup(opts)
+  opts.clock = () => slot + 31 * minute
+  await scheduledBackup(opts)
+  const k = pointKey(opts, slot + 30 * minute)
+  values.set(k, values.get(pointKey(opts, slot)))
+  await assert.rejects(checkSchedule(opts))
+})
+test('Monitoring fails on a missing daily point or a snapshot at least an hour old', async () => {
+  const { opts, values } = fixture()
+  await scheduledBackup(opts)
+  opts.clock = () => slot + 31 * minute
+  await scheduledBackup(opts)
+  opts.clock = () => slot + 90 * minute
+  assert.equal((await checkSchedule(opts)).ageMinutes, 59)
+  opts.clock = () => slot + 91 * minute
+  await assert.rejects(checkSchedule(opts))
+  opts.clock = () => slot + 40 * minute
+  values.delete(pointKey(opts, slot))
+  await assert.rejects(checkSchedule(opts))
+  assert.equal((await checkSchedule({ ...opts, start: slot + 30 * minute })).ageMinutes, 9)
+})
+test('A protected backup build omits the application and refuses the wrong project, secrets or method', async (t) => {
+  const dir = execFileSync(process.execPath, ['scripts/build-backup.js'], { encoding: 'utf8' }).trim()
+  const cfg = JSON.parse(readFileSync(resolve(dir, 'vercel.json')))
+  assert.deepEqual(cfg.regions, ['fra1'])
+  assert.deepEqual(cfg.crons, [{ path: '/api/backup', schedule: '0,30 * * * *' }])
+  for (const name of [
+    'server.js',
+    'src',
+    'scripts',
+    'postgres/migrate.js',
+    'postgres/staff.js',
+    '.env',
+    'tmp',
+  ])
+    assert.ok(!existsSync(resolve(dir, name)))
+  const { default: cron, run } = await import(pathToFileURL(resolve(dir, 'api/backup.js')))
+  const past = {
+    VERCEL_PROJECT_ID: 'prj_example',
+    GUIDE_BACKUP_PROJECT_ID: 'prj_example',
+    VERCEL_ENV: 'production',
+    VERCEL_REGION: 'fra1',
+    GUIDE_PG_ENV: 'staging',
+    GUIDE_PG_ID: randomUUID(),
+    GUIDE_BACKUP_URL: 'unused',
+    GUIDE_BACKUP_RECIPIENT: 'unused',
+    GUIDE_BLOB_READ_WRITE_TOKEN: 'unused',
+    GUIDE_BACKUP_SIGNING_KEY: randomBytes(32).toString('base64url'),
+    GUIDE_RELEASE: 'a'.repeat(40),
+    GUIDE_BACKUP_START: '2025-01-01T00:00:00Z',
+    GUIDE_BACKUP_STOP: '2025-01-08T00:00:00Z',
+  }
+  assert.deepEqual(await run(past), { status: 'stopped' })
+  for (const change of [
+    { VERCEL_PROJECT_ID: 'other' },
+    { VERCEL_ENV: 'preview' },
+    { VERCEL_REGION: 'iad1' },
+    { GUIDE_BACKUP_STOP: '2025-01-09T00:00:00Z' },
+    { GUIDE_BACKUP_STOP: 'invalid' },
+    { GUIDE_RECOVERY_KEY_FILE: 'key' },
+    { GUIDE_PG_URL: 'runtime' },
+    { SURVEY_SMTP_HOST: 'mail.example.invalid' },
+  ])
+    await assert.rejects(run({ ...past, ...change }), /environment/)
+  const server = createServer(cron).listen(0, '127.0.0.1')
+  t.after(() => server.close())
+  await once(server, 'listening')
+  const call = (value, method = 'GET') =>
+    fetch('http://127.0.0.1:' + server.address().port + '/api/backup', {
+      method,
+      headers: { authorization: 'Bearer ' + value },
+    })
+  const secret = randomUUID()
+  process.env.CRON_SECRET = secret
+  assert.equal((await call(randomUUID())).status, 401)
+  assert.equal((await call(secret, 'POST')).status, 405)
+  const rejected = await call(secret)
+  assert.equal(rejected.status, 503)
+  assert.equal(rejected.headers.get('cache-control'), 'private, no-store')
+  assert.equal(await rejected.text(), '')
+})

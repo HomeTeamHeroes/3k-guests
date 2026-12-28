@@ -19,6 +19,8 @@
     "backup:check": "node scripts/recovery.js check",
     "restore": "node scripts/recovery.js restore",
     "build:worker": "node scripts/build-worker.js",
+    "build:backup": "node scripts/build-backup.js",
+    "backup:remote": "node scripts/check-offsite.js",
     "outbox": "node scripts/outbox.js",
     "guide:images": "node postgres/media.js",
     "guide:migrate": "node postgres/migrate.js",
