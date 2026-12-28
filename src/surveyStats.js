@@ -29,7 +29,7 @@ export function summarize(rows) {
 }
 
 export function resultsCsv(responses) {
-  const keys = [...Object.keys(ratings), 'recommend', 'comment']
+  const keys = [...Object.keys(ratings), 'recommend']
   const rows = [
     ['campaign', 'mode', 'eventCode', 'checkOut', 'respondedUTC', ...keys],
     ...responses.map((r) => [

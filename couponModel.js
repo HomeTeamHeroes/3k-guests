@@ -1,23 +1,15 @@
 import { z } from 'zod'
-import { instant } from './couponRules.js'
+import { instant, neutralTags } from './couponRules.js'
 
 export const tags = z
-  .array(
-    z
-      .string()
-      .trim()
-      .min(1)
-      .max(40)
-      .regex(/^[\p{L}\p{N}][\p{L}\p{N} ._&+-]*$/u),
-  )
+  .array(z.string().trim().toLowerCase().pipe(z.enum(neutralTags)))
   .max(30)
-  .transform((values) => [...new Set(values.map((t) => t.normalize('NFC').toLowerCase()))])
+  .transform((values) => [...new Set(values)])
 const id = z.number().int().positive().optional()
-export const memberInput = z.object({
+export const memberInput = z.strictObject({
   id,
-  name: z.string().trim().min(1).max(120),
   email: z.string().trim().toLowerCase().max(254).email(),
-  tags,
+  tags: tags.default([]),
 })
 const date = z.string().regex(/^20\d\d-\d\d-\d\dT\d\d:\d\d$/)
 const translation = (n) =>

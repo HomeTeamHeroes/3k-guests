@@ -90,6 +90,7 @@ test('Packaged Express app serves a private Pajulahti rehearsal with the product
     assert.ok(files.includes('public' + ref[1]))
   for (const file of files.filter((f) => f.startsWith('public/') && f.endsWith('.js'))) {
     const text = read(file)
+    assert.doesNotMatch(text, /map-board|Map points|Map legend|Campus map|Map artwork|\/map\//)
     for (const secret of [config.GUIDE_STAFF_MFA_KEY, config.GUIDE_BLOB_READ_WRITE_TOKEN, target.runtime])
       assert.ok(!text.includes(secret))
   }
@@ -135,6 +136,12 @@ test('Packaged Express app serves a private Pajulahti rehearsal with the product
   }
   for (const path of [
     '/kisakallio',
+    '/pajulahti/map',
+    '/pajulahti/map/hall',
+    '/preview/pajulahti/map',
+    '/pajulahti/%6dap',
+    '/admin/map',
+    '/images/pajulahti.svg',
     '/images/22.webp',
     '/data/guide.sqlite',
     '/scripts/staff.js',
@@ -144,13 +151,16 @@ test('Packaged Express app serves a private Pajulahti rehearsal with the product
   const guide = JSON.parse((await call('/api/public/guide')).text)
   assert.deepEqual(Object.keys(guide).sort(), ['pajulahti', 'shared'])
   assert.equal(guide.pajulahti.media.length, 0)
+  assert.doesNotMatch(
+    JSON.stringify(guide),
+    /page:map|place:|category:|\"map\"|\"places\"|\"categories\"|opaskartta/,
+  )
   assert.equal((await call('/api/guide?preview=1')).status, 401)
   const { username, code, uri } = await provisionStaff(
     target.owner,
     'add',
     'test.publisher',
     'publisher',
-    false,
     staffFactor(process.env),
   )
   const credentials = { username, code, password: randomUUID(), otp: URI.parse(uri).generate() }

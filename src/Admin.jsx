@@ -14,6 +14,7 @@ import {
 } from './Editors'
 import './admin.css'
 import SurveyAdmin from './SurveyAdmin'
+import { Releases } from './PilotStaff'
 import AssistantEdits, { useSnapshots } from './AssistantEdits'
 
 function Login({ setup, onSuccess, a, campus, named, mfa }) {
@@ -164,10 +165,25 @@ function Preview({ scope, a, close, lang }) {
     </dialog>
   )
 }
-function Studio({ a, lang, expired, campus, publish = true, surveys = true, directUploads = false }) {
+function Studio({
+  a,
+  lang,
+  expired,
+  campus,
+  publish = true,
+  edit = true,
+  guide = true,
+  role,
+  surveys = true,
+  directUploads = false,
+}) {
   const [scope, setScope] = useState('pajulahti'),
     [section, setSection] = useState(
-      surveys && location.pathname.startsWith('/admin/surveys') ? 'surveys' : 'pages',
+      !guide || (surveys && location.pathname.startsWith('/admin/surveys'))
+        ? 'surveys'
+        : edit
+          ? 'pages'
+          : 'review',
     )
   const [state, setState] = useState(null),
     [dirty, mark] = useState(false),
@@ -176,7 +192,7 @@ function Studio({ a, lang, expired, campus, publish = true, surveys = true, dire
     [error, report] = useState(''),
     [preview, showPreview] = useState(false)
   const doc = state?.draft
-  const canReview = scope === 'pajulahti' && state?.reviewEnabled
+  const canReview = guide && scope === 'pajulahti' && state?.reviewEnabled
   const reviewing = section === 'assistant'
   const feed = useSnapshots(canReview && section !== 'surveys' && state.version, reviewing)
   const stale = canReview && feed.index?.version > state.version
@@ -213,11 +229,14 @@ function Studio({ a, lang, expired, campus, publish = true, surveys = true, dire
         'Tarkista Kurssit ja tapahtumat. Lisää jokaiseen näkyvään korttiin verkkosivun osoite. PDF-linkki ei käy.',
         'Check Courses and events. Each visible card needs a web page URL. Direct PDF links cannot be published.',
       ),
-      structure: a(
-        'Pidä etusivu, valikko ja kartta näkyvissä.',
-        'Keep the home page, navigation and map visible.',
-      ),
-      validation: a('Tarkista kentät, linkit ja GPS-tiedot.', 'Check required fields, links and GPS values.'),
+      structure:
+        import.meta.env.MODE === 'pilot'
+          ? a('Pidä etusivu ja valikko näkyvissä.', 'Keep the home page and navigation visible.')
+          : a(
+              'Pidä etusivu, valikko ja kartta näkyvissä.',
+              'Keep the home page, navigation and map visible.',
+            ),
+      validation: a('Tarkista kentät ja linkit.', 'Check required fields and links.'),
     }
     report(
       msgs[err.message] || a('Pyyntö epäonnistui. Yritä uudelleen.', 'Request failed. Please try again.'),
@@ -228,6 +247,7 @@ function Studio({ a, lang, expired, campus, publish = true, surveys = true, dire
     report('')
     notify('')
     mark(false)
+    if (!guide) return
     request('docs/' + scope)
       .then((r) => {
         if (current) setState(r)
@@ -236,7 +256,7 @@ function Studio({ a, lang, expired, campus, publish = true, surveys = true, dire
     return () => {
       current = false
     }
-  }, [scope])
+  }, [scope, guide])
   useEffect(() => {
     if (!dirty) return
     const guard = (e) => {
@@ -329,19 +349,32 @@ function Studio({ a, lang, expired, campus, publish = true, surveys = true, dire
   }
   const shared = scope === 'shared'
   const tabs = [
-    ...(shared
-      ? [['shared', 'Languages', a('Yhteiset tekstit', 'Shared labels'), Shared]]
-      : [
-          ['pages', 'Files', a('Sivut ja kortit', 'Pages and cards'), Pages],
-          ['nav', 'Menu', a('Kampus ja valikko', 'Campus and menu'), Navigation],
-          ['places', 'MapPinned', a('Karttakohteet', 'Map points'), Points],
-          ['categories', 'Layers', a('Karttamerkit', 'Map legend'), Categories],
-          ['media', 'Image', a('Kuvat', 'Media'), Media],
-          ['codes', 'Grid2X2', a('QR-koodit', 'QR codes'), Codes],
-          ...(surveys ? [['surveys', 'Mail', a('Osallistujat ja kyselyt', 'Guests and surveys')]] : []),
-        ]),
+    ...(!guide
+      ? [['surveys', 'Mail', a('Osallistujat ja kyselyt', 'Guests and surveys')]]
+      : !edit
+        ? [
+            ['review', 'Eye', a('Julkaisun tarkistus', 'Review publication')],
+            ...(!shared
+              ? [['releases', 'CalendarDays', a('Ohjelmat ja kupongit', 'Programmes and coupons')]]
+              : []),
+          ]
+        : shared
+          ? [['shared', 'Languages', a('Yhteiset tekstit', 'Shared labels'), Shared]]
+          : [
+              ['pages', 'Files', a('Sivut ja kortit', 'Pages and cards'), Pages],
+              ['nav', 'Menu', a('Kampus ja valikko', 'Campus and menu'), Navigation],
+              ...(import.meta.env.MODE !== 'pilot'
+                ? [
+                    ['places', 'MapPinned', a('Karttakohteet', 'Map points'), Points],
+                    ['categories', 'Layers', a('Karttamerkit', 'Map legend'), Categories],
+                  ]
+                : []),
+              ['media', 'Image', a('Kuvat', 'Media'), Media],
+              ['codes', 'Grid2X2', a('QR-koodit', 'QR codes'), Codes],
+              ...(surveys ? [['surveys', 'Mail', a('Osallistujat ja kyselyt', 'Guests and surveys')]] : []),
+            ]),
     ...(canReview ? [['assistant', 'SquarePen', a('Avustajan muutokset', 'Assistant edits')]] : []),
-    ['history', 'History', a('Versiohistoria', 'History')],
+    ...(edit ? [['history', 'History', a('Versiohistoria', 'History')]] : []),
   ]
   const current = tabs.find((i) => i[0] === section) || tabs[0],
     Panel = current[3]
@@ -354,20 +387,22 @@ function Studio({ a, lang, expired, campus, publish = true, surveys = true, dire
     <EditorContext.Provider value={{ a, t, doc, change, scope, report, campus, directUploads }}>
       <div className="studio">
         <aside>
-          <Field
-            label={a('Muokattava sisältö', 'Editing')}
-            value={scope}
-            options={scopeList}
-            disabled={busy}
-            onChange={(id) => {
-              if (id !== scope && allowLoss()) {
-                // Clear the old document before rendering a different editor.
-                setState(null)
-                setScope(id)
-                setSection(id === 'shared' ? 'shared' : 'pages')
-              }
-            }}
-          />
+          {guide && (
+            <Field
+              label={a('Muokattava sisältö', 'Editing')}
+              value={scope}
+              options={scopeList}
+              disabled={busy}
+              onChange={(id) => {
+                if (id !== scope && allowLoss()) {
+                  // Clear the old document before rendering a different editor.
+                  setState(null)
+                  setScope(id)
+                  setSection(!edit ? 'review' : id === 'shared' ? 'shared' : 'pages')
+                }
+              }}
+            />
+          )}
           <nav>
             {tabs.map(([id, icon, label]) => (
               <button
@@ -402,10 +437,12 @@ function Studio({ a, lang, expired, campus, publish = true, surveys = true, dire
           </button>
         </aside>
         <main>
-          {section === 'surveys' ? (
+          {section === 'releases' ? (
+            <Releases {...{ a, scope, expired }} />
+          ) : section === 'surveys' ? (
             <SurveyAdmin
               key={scope}
-              {...{ a, lang, scope, expired }}
+              {...{ a, lang, scope, expired, role }}
               campus={scopeList.find((i) => i[0] === scope)[1]}
             />
           ) : (
@@ -424,14 +461,16 @@ function Studio({ a, lang, expired, campus, publish = true, surveys = true, dire
                       <Icon name="Eye" size={18} />
                       {a('Esikatsele', 'Preview')}
                     </button>
-                    <button
-                      className="secondary"
-                      disabled={!doc || busy || stale}
-                      onClick={() => send('save')}
-                    >
-                      <Icon name="Save" size={18} />
-                      {a('Tallenna luonnos', 'Save draft')}
-                    </button>
+                    {edit && (
+                      <button
+                        className="secondary"
+                        disabled={!doc || busy || stale}
+                        onClick={() => send('save')}
+                      >
+                        <Icon name="Save" size={18} />
+                        {a('Tallenna luonnos', 'Save draft')}
+                      </button>
+                    )}
                     {publish && (
                       <button
                         className="primary"
@@ -496,8 +535,24 @@ function Studio({ a, lang, expired, campus, publish = true, surveys = true, dire
               )}
               {doc && (
                 <div inert={busy} className="editor-body" key={scope + section}>
-                  {reviewing && canReview ? (
-                    <AssistantEdits {...{ feed, lang, a, dirty }} version={state.version} undo={recover} />
+                  {!edit && !reviewing ? (
+                    <>
+                      <h2>
+                        {a('Julkaisun tarkistus', 'Review publication')} · {state.version}
+                      </h2>
+                      <p>
+                        {a(
+                          'Esikatsele tallennettu luonnos ennen julkaisua. Jos sisältö on muuttunut, lataa sivu uudelleen ja tarkista uusin versio.',
+                          'Preview the saved draft before publishing. If content has changed, reload and review the latest version.',
+                        )}
+                      </p>
+                    </>
+                  ) : reviewing && canReview ? (
+                    <AssistantEdits
+                      {...{ feed, lang, a, dirty }}
+                      version={state.version}
+                      undo={edit ? recover : undefined}
+                    />
                   ) : Panel ? (
                     <Panel />
                   ) : (
@@ -564,6 +619,10 @@ export default function Admin() {
           <Studio
             {...{ a, lang }}
             campus={session.campus}
+            key={session.role}
+            guide={session.guide}
+            edit={session.edit}
+            role={session.role}
             publish={session.publish}
             directUploads={session.directUploads}
             surveys={session.surveys}

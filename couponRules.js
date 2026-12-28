@@ -1,3 +1,4 @@
+export const neutralTags = ['vip', 'business', 'staff', 'group-a', 'group-b']
 import { guestDate, helsinkiClock } from './src/guestDay.js'
 
 export const helsinkiMinute = (now) => guestDate(now) + 'T' + helsinkiClock(now)

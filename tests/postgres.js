@@ -172,16 +172,51 @@ test('Runtime fails closed for an owner connection, wrong identity, environment 
   )
 })
 
+test('Version 5 upgrade clears sessions and grants no guest access based on the old survey flag', async (t) => {
+  const { migrateGuide } = await import('../postgres/migrate.js')
+  const target = await freshPostgres()
+  t.after(() => target.close())
+  await target.owner.write(async (sql) => {
+    await sql.run('DROP TABLE guide.coupon_uses')
+    await sql.run(
+      'ALTER TABLE guide.auth DROP COLUMN staff_role, ADD COLUMN publish boolean NOT NULL, ADD COLUMN surveys boolean NOT NULL',
+    )
+    for (const [username, publish] of [
+      ['writer', false],
+      ['approver', true],
+    ]) {
+      await sql.run(
+        "INSERT INTO auth(username,campus,publish,surveys,hash,salt) VALUES(?,'pajulahti',?,true,'fake','fake')",
+        username,
+        publish,
+      )
+      await sql.run(
+        'INSERT INTO sessions(key,username,expires) VALUES(?,?,?)',
+        username,
+        username,
+        Date.now() + 10000,
+      )
+    }
+    await sql.run('UPDATE guide.identity SET schema_version=5')
+  })
+  await migrateGuide({ url: target.url, role: target.name, environment: 'test', upgrade: target.id })
+  assert.deepEqual(
+    await target.owner.read((sql) => sql.all('SELECT staff_role FROM auth ORDER BY username')),
+    [{ staff_role: 'publisher' }, { staff_role: 'editor' }],
+  )
+  assert.deepEqual(await target.owner.read((sql) => sql.all('SELECT * FROM sessions')), [])
+})
+
 test('Offline upgrade checks the original identity and keeps guide versions intact', async (t) => {
   const { migrateGuide } = await import('../postgres/migrate.js')
   const target = await freshPostgres()
   t.after(() => target.close())
   const params = { url: target.url, role: target.name, environment: 'test', upgrade: target.id }
   const before = await target.owner.read((sql) => sql.all('SELECT * FROM docs ORDER BY id'))
-  // Version 5 already has MFA. Adding receipts must leave existing staff sessions intact.
+  // Version 7 already has staff roles. Adding receipts must leave existing staff sessions intact.
   await target.owner.write(async (sql) => {
     await sql.run('DROP TABLE guide.coupon_uses')
-    await sql.run('UPDATE guide.identity SET schema_version=5')
+    await sql.run('UPDATE guide.identity SET schema_version=7')
   })
   assert.equal(await migrateGuide(params), target.id)
   assert.deepEqual(await target.owner.read((sql) => sql.all('SELECT * FROM coupon_uses')), [])

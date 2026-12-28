@@ -10,7 +10,7 @@ const code = z
   .string()
   .trim()
   .toUpperCase()
-  .regex(/^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,63}$/u)
+  .regex(/^[\p{L}\p{N}][\p{L}\p{N}_-]{0,63}$/u)
 const line = (length) =>
   z
     .string()
@@ -48,9 +48,9 @@ const planner = z
       (!p.enabled || p.activities.length) &&
       new Set(p.activities.map((a) => a.id)).size === p.activities.length,
   )
-export const activitySelection = z.object({
+export const activitySelection = z.strictObject({
   version: z.string(),
-  entries: z.array(z.object({ id: activityId, day, time: clockTime })).max(500),
+  entries: z.array(z.strictObject({ id: activityId, day, time: clockTime })).max(500),
 })
 export const programme = z.object({
   code,
@@ -62,7 +62,6 @@ export const programme = z.object({
 })
 const stay = z
   .object({
-    name: line(120),
     email: address,
     checkIn: day,
     checkOut: day,
@@ -72,7 +71,6 @@ const stay = z
   .refine((r) => r.checkIn <= r.checkOut)
 
 const headers = {
-  name: ['name', 'fullname', 'nimi'],
   email: ['email', 'emailaddress', 'sähköposti', 'sähköpostiosoite'],
   checkIn: ['checkin', 'checkindate', 'saapuminen', 'saapumispäivä', 'tulopäivä'],
   checkOut: ['checkout', 'checkoutdate', 'lähtö', 'lähtöpäivä', 'poistuminen'],
@@ -102,8 +100,8 @@ export function readStays(csv) {
       Object.keys(headers).find((key) => headers[key].includes(h.trim().toLowerCase().replace(/[-_ ]/g, ''))),
     )
   if (
-    !['name', 'email', 'checkIn', 'checkOut'].every((key) => keys.includes(key)) ||
-    keys.some((k, i) => k && keys.indexOf(k) !== i)
+    !['email', 'checkIn', 'checkOut'].every((key) => keys.includes(key)) ||
+    keys.some((k, i) => !k || keys.indexOf(k) !== i)
   )
     return { error: 'csv', row: 1 }
   const rows = []
@@ -124,7 +122,7 @@ export function readStays(csv) {
 }
 
 export const campaign = z
-  .object({
+  .strictObject({
     mode: z.enum(['local', 'smtp']),
     lang: z.enum(['fi', 'en', 'sv']),
     subject: line(180),
@@ -150,7 +148,7 @@ export function renderMail(c, person, campus, title) {
   const format = (day) =>
     new Date(day + 'T12:00Z').toLocaleDateString(guestLocale(c.lang), { timeZone: 'UTC' })
   const fields = {
-    name: person.name,
+    name: person.name || '',
     campus,
     event: title || person.code || campus,
     checkIn: format(person.checkIn),
@@ -169,7 +167,6 @@ export const answers = z
     dining: score.optional(),
     facilities: score.optional(),
     recommend: z.number().int().min(0).max(10),
-    comment: z.string().trim().max(2000).default(''),
   })
   .strict()
 

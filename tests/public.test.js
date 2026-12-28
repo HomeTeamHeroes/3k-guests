@@ -5,7 +5,7 @@ import { once } from 'node:events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { guideFixture } from './guide-fixture.js'
+import { guideFixture, staffCookie } from './guide-fixture.js'
 import { createGuideDocuments } from '../guideDocuments.js'
 
 test('Guest caches revalidate publication against the database and never share staff, survey or wallet responses', async (t) => {
@@ -13,7 +13,7 @@ test('Guest caches revalidate publication against the database and never share s
   Object.assign(process.env, { HOST: '127.0.0.1', PORT: '0', DATA_DIR: dir, SECURE_COOKIE: '0' })
   delete process.env.SURVEY_SMTP_HOST
   delete process.env.PHOTO_REUSE_CONFIRMED
-  const { server, credentials, guideStore, pg, close } = await guideFixture()
+  const { server, credentials, guideStore, pg, owner, close } = await guideFixture()
   t.after(async () => {
     await close()
     rmSync(dir, { recursive: true, force: true })
@@ -25,8 +25,13 @@ test('Guest caches revalidate publication against the database and never share s
   const read = (path, headers = {}) => fetch(base + path, { headers })
   const get = (etag) => read(route, { ...proxy, ...(etag && { 'If-None-Match': etag }) })
   const headers = { 'X-Guide': 'staff', 'Content-Type': 'application/json' }
+  const publisher = pg && (await staffCookie(server, owner, 'publisher'))
   const post = (path, data) =>
-    fetch(base + '/api/' + path, { method: 'POST', headers, body: JSON.stringify(data) })
+    fetch(base + '/api/' + path, {
+      method: 'POST',
+      headers: publisher && path.endsWith('/publish') ? { ...headers, cookie: publisher } : headers,
+      body: JSON.stringify(data),
+    })
   const login = await post('login', { ...credentials, password: randomUUID() })
   assert.equal(login.status, 200)
   headers.cookie = login.headers.get('set-cookie').split(';')[0]
@@ -74,6 +79,8 @@ test('Guest caches revalidate publication against the database and never share s
           },
         }
       : guideStore,
+    false,
+    !!pg,
   )
   const burst = () => Promise.all(Array.from({ length: 100 }, () => other.publicGuide(false)))
   for (const item of await burst()) assert.equal(item.etag, etag)

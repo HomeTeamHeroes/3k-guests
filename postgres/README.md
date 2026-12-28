@@ -59,7 +59,7 @@ See the [independent recovery runbook](../ops/RECOVERY.md) for the staging backu
 
 ## Staff access
 
-Fresh installations use schema version 6. For staging on versions 1 to 5, stop the app and worker and back up with the current release. Use the original migration shell with the expected `GUIDE_PG_ID` and run `npm run guide:migrate -- --upgrade` from the new release. Deploy the matching app and worker together. The migration checks the identity, environment, role and original version. Version 6 adds `coupon_uses` for timestamped member and stay receipts. Deleting a member or stay removes their receipts. An upgrade from version 5 preserves staff sign-ins.
+Fresh installations use schema version 8 for this local integration of receipts and staff roles. For staging on versions 1 to 7, stop the app and worker and back up with the current release. Use the original migration shell with the expected `GUIDE_PG_ID` and run `npm run guide:migrate -- --upgrade` from the new release. Deploy the matching app and worker together. The migration checks the identity, environment, role and original version. Version 6 adds `coupon_uses` for timestamped member and stay receipts. Deleting a member or stay removes their receipts. Version 7 has staff roles without receipts. Combining both features requires version 8. Upgrading legacy staff accounts revokes their sessions and discards the old survey flag.
 
 For versions 1 to 4, the upgrade also adds any missing guest tables, assigns delivery keys to existing invitations and clears older staff sessions. It keeps PostgreSQL accounts, guide records and invitation status. Reset every earlier staff account to enrol an authenticator before signing in. Existing staff passwords, setup codes and sessions from SQLite are excluded.
 
@@ -71,11 +71,25 @@ Use the operator shell with `GUIDE_OPERATOR_URL`, `GUIDE_PG_ENV=staging` and `GU
 
 ```sh
 npm run staff -- add test.editor editor
-npm run staff -- add test.publisher publisher --surveys
+npm run staff -- add test.reception reception
+npm run staff -- add test.marketing marketing
+npm run staff -- add test.publisher publisher
+npm run staff -- add test.lead export-lead
 npm run staff -- reset test.publisher publisher
 npm run staff -- disable test.editor
 ```
 
-Editors can preview, upload, update, undo and restore drafts in Pajulahti and shared content. Publishers can also publish. Only `--surveys` grants access to the guest management panel and its APIs, including coupons and Klubi. A reset replaces all permissions, clears the password and expires existing sessions. Disabling an account clears its credentials and sessions. Use reset to reactivate it.
+Assign one role per account. The upgrade clears all staff sessions, maps existing publishers to publisher and other legacy accounts to editor, and discards the old survey flag. The operator must explicitly provision every guest-facing role. The old `--surveys` flag is rejected. Reset replaces the role and credentials and expires all sessions. Disable retires the credentials and sessions. Use reset to reactivate an account.
+
+| Role | Pilot access |
+| --- | --- |
+| editor | Edit, preview, upload, undo and restore guide drafts. |
+| marketing | Editor capabilities plus programme and coupon drafts, campaign counts, scheduling, cancellation and aggregate reporting. |
+| publisher | Review and publish the saved guide revision. Approve or hide a specific version of a programme or coupon. Hide a live item before marketing changes it. |
+| reception | Import stays. Look up one email at a time, show individual codes, manage membership and tags and open a ready local test invitation. |
+| export-lead | Select a campaign and export its numeric ratings. No roster, invitation identifiers, timestamps, contact details or historical text. |
+
+The pilot UI uses the PostgreSQL server. The development SQLite account retains full local administration. Keep it separate from customer data.
+
 
 Add and reset print a private single-use code valid for one hour. Deliver it individually. Never place it in a ticket, log or source file. On first sign-in enter the username, setup code, a new password of at least 12 characters and a six-digit authenticator code. Leave the setup code empty on subsequent visits and use a new authenticator code each time. Sessions expire after eight hours. Login limits are shared through PostgreSQL and use the socket peer on loopback. Before hosted use, verify trusted proxy addressing, MFA, rate limits and account recovery with staff.

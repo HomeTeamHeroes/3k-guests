@@ -166,7 +166,7 @@ export async function recovery({ set, archive, identity, release, imagesFor }) {
     return data
   }
   const manifest = parse(await decrypt(set + '.age', set.split('/').at(-1)))
-  verify(manifest.format === 1 && manifest.release === release && manifest.source.schema_version === 6)
+  verify(manifest.format === 1 && manifest.release === release && manifest.source.schema_version === 8)
   // Verify every database part before asking the migrator to create a fresh schema.
   const chunks = {}
   for (const table of tables) {

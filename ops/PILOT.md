@@ -23,14 +23,14 @@ Varaa harjoitukseen 55 minuuttia ja testikutsun odottamiseen enintään 15 minuu
 ## 2. Vastaanotto auttaa kahta vierasta · 15 min
 
 1. Valitse **Osallistujat ja kyselyt → Vieraat** (Guests and surveys → Guests). Avaa kouluttajan CSV ja valitse **Tarkista lista** (Check list). Tarkista kaksi tämän päivän vierasta, kaksi eri tapahtumakoodia ja osoitteiden pääte `@example.invalid`. Valitse **Tuo vieraat** (Import guests) vain, jos kaikki täsmää.
-2. Avaa **Ohjelmat** (Programmes). Käytä Ainon rivin koko tapahtumakoodia, jonka lopussa on `-A`. Kirjoita tapahtuman nimeksi ”Aulan ryhmä” ja ohjelmaan ”Tapaamme aulassa.” Ota näkyvyys osallistujille käyttöön ja tallenna. Valitse **Uusi ohjelma** (New programme). Tee Eelin `-B`-koodille oma ohjelma ”Rannan ryhmä” ja ohje ”Tapaamme rannassa.”
+2. Markkinointi avaa **Ohjelmat** (Programmes). Käytä Ainon rivin koko tapahtumakoodia, jonka lopussa on `-A`. Kirjoita tapahtuman nimeksi ”Aulan ryhmä” ja ohjelmaan ”Tapaamme aulassa.” Tallenna luonnos. Julkaisija tarkistaa ohjelman kohdassa **Ohjelmat ja kupongit** ja julkaisee sen. Valitse **Uusi ohjelma** (New programme). Tee Eelin `-B`-koodille oma ohjelma ”Rannan ryhmä” ja ohje ”Tapaamme rannassa.”
 3. Tarkista molemmilla puhelimilla julkinen opas ja saapumisohje suomeksi, englanniksi ja ruotsiksi. Tarkista, että pilotin valikossa ei ole kampuskarttaa eikä vanha karttaosoite avaa karttaa. Kummankaan harjoitusryhmän yksityinen ohjelma ei saa näkyä.
-4. Valitse ylläpidossa **Näytä koodi** (Show code). Anna kullekin harjoitusvieraalle vain hänen omat tietonsa. Valitse puhelimella **Oma kurssi tai leiri** (My course or camp). Käytä vieraan sähköpostiosoitetta ja henkilökohtaista koodia. Tapahtumakoodi yhdistää ryhmän ohjelmaan.
+4. Vastaanotto hakee vieraan koko sähköpostiosoitteella ja valitsee **Näytä koodi** (Show code). Anna kullekin harjoitusvieraalle vain hänen omat tietonsa. Valitse puhelimella **Oma kurssi tai leiri** (My course or camp). Käytä vieraan sähköpostiosoitetta ja henkilökohtaista koodia. Tapahtumakoodi yhdistää ryhmän ohjelmaan.
 5. Valitse **Näytä ohjelmani** (Show my programme). Aino näkee vain aulan ja Eeli vain rannan ohjeen. Kirjaudu ulos ja päivitä sivu. Yksityisen ohjelman pitää poistua. Kirjaudu uudelleen seuraavaa tehtävää varten. Jos toisen vieraan tietoja näkyy, keskeytä heti ja ilmoita asiasta vastuuhenkilölle.
 
 ## 3. Vieraat kokeilevat ohjelmaa, etuja ja Klubia · 10 min
 
-1. Lisää Ainon ohjelmaan valittava aktiviteetti. Aino valitsee sen puhelimellaan ja tarkistaa valinnan sivun päivityksen jälkeen. Eelillä ei saa näkyä Ainon valintaa eikä A-ryhmän kuponkia.
+1. Julkaisija piilottaa Ainon ohjelman muokkauksen ajaksi. Markkinointi lisää ohjelmaan valittavan aktiviteetin. Julkaisija tarkistaa ja julkaisee ohjelman uudelleen. Aino valitsee sen puhelimellaan ja tarkistaa valinnan sivun päivityksen jälkeen. Eelillä ei saa näkyä Ainon valintaa eikä A-ryhmän kuponkia.
 2. Vahvistakaa harjoituskupongin käyttö yhdessä kuvitteellisella kassalla. Tarkistakaa käyttöaika ja varmistakaa, ettei samasta käytöstä synny toista kuittia. Kirjautukaa ulos.
 3. Tarkista jäsenetu ennen Klubi-kirjautumista, kirjautumisen jälkeen ja uloskirjautumisen jälkeen. Etu saa näkyä vain jäsenelle. Jos käytössä on yhteinen puhelin, varmista, ettei seuraava vieras näe edellisen vieraan tietoja.
 
@@ -38,9 +38,9 @@ Varaa harjoitukseen 55 minuuttia ja testikutsun odottamiseen enintään 15 minuu
 
 1. Valitse **Uusi kutsu** (New invitation). Rajaa tapahtumaksi Ainon koko koodi. Valitse **Yhteinen päivä** (Fixed date), tämä päivä ja jo ohitettu kellonaika Helsingin ajassa.
 2. Varmista **Paikallinen testi** (Local test). Valitse **Esikatsele kutsua** (Preview invitation). Jatka vain, jos vastaanottajia on täsmälleen yksi ja rajaus vastaa A-ryhmän koodia. Valitse **Ajasta testi** (Schedule test). Jos tarjolla on sähköpostilähetys, keskeytä.
-3. Avaa **Lähtevät** (Outbox). Kun tilana on **Testi valmis** (Test ready), valitse **Avaa kutsu** (Open invitation). Testijono käsitellään 15 minuutin välein. Jos kutsu puuttuu seuraavan käsittelyn jälkeen, päivitä näkymä ja tarkista rajaukset sekä ajastus kouluttajan kanssa. Älä tee toista kutsua.
+3. Avaa **Lähtevät** (Outbox). Kun tilana on **Testi valmis** (Test ready), vastaanotto hakee vieraan koko sähköpostiosoitteella ja valitsee **Hae testikutsu** ja **Avaa kutsu** (Open invitation). Testijono käsitellään 15 minuutin välein. Jos kutsu puuttuu seuraavan käsittelyn jälkeen, päivitä näkymä ja tarkista rajaukset sekä ajastus kouluttajan kanssa. Älä tee toista kutsua.
 4. Avaa testikysely kouluttajan valvomassa vierasnäkymässä. Varmista, ettei kyselyssä ole avointa tekstikenttää. Jos kenttä näkyy, jätä se tyhjäksi ja kirjaa virhe. Anna kokonaisarvioksi 5 ja suositteluarvioksi 9. Valitse **Lähetä vastaus** (Submit feedback). Avaa sama kysely uudelleen ja varmista, ettei uutta vastausta voi lähettää.
-5. Avaa **Tulokset** (Results) ja rajaa näkymä harjoituksen A-tapahtumaan. Tarkista, että yhteen kutsuun on tullut yksi vastaus ja että arviot ovat oikein. Eelille ei kuulu kutsua. Yhden harjoitusvastauksen perusteella ei arvioida asiakastyytyväisyyttä.
+5. Markkinointi avaa **Tulokset** (Results) ja valitsee A-ryhmän kampanjan. Tarkista, että yhteen kutsuun on tullut yksi vastaus ja että arviot ovat oikein. Eelille ei kuulu kutsua. Yhden harjoitusvastauksen perusteella ei arvioida asiakastyytyväisyyttä.
 6. Tarkista erillisillä harjoitustunnuksilla, ettei vastaanotto tai markkinointi voi viedä vierastietoja tiedostoon. Tarkista vienti erikseen valtuutetulla vastuuhenkilön tunnuksella käyttäen vain harjoitustietoja. Kirjaa mahdolliset poikkeamat.
 
 ## 5. Päätös ja palautus · 10 min

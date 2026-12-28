@@ -124,7 +124,7 @@ export async function migrateGuide({
       throw new Error('Use a separate restricted runtime login')
     if (upgrade) {
       const current = await sql.get(
-        'SELECT schema_version FROM guide.identity WHERE environment=? AND id=? AND runtime_role=? AND schema_version IN (1,2,3,4,5) FOR UPDATE',
+        'SELECT schema_version FROM guide.identity WHERE environment=? AND id=? AND runtime_role=? AND schema_version IN (1,2,3,4,5,6,7) FOR UPDATE',
         environment,
         upgrade,
         role,
@@ -135,7 +135,9 @@ export async function migrateGuide({
       if (current.schema_version <= 3)
         await client.query(readFileSync(new URL('./worker.sql', import.meta.url), 'utf8'))
       if (current.schema_version <= 4) await installSecurity(client, role)
-      await installCouponUses(client, role)
+      if (current.schema_version !== 6) await installCouponUses(client, role)
+      if (current.schema_version !== 7) await installRoles(client)
+      else await client.query('UPDATE guide.identity SET schema_version=8 WHERE schema_version=7')
       await client.query('COMMIT')
       return upgrade
     }
@@ -152,6 +154,7 @@ export async function migrateGuide({
     await client.query(readFileSync(new URL('./worker.sql', import.meta.url), 'utf8'))
     await installSecurity(client, role)
     await installCouponUses(client, role)
+    await installRoles(client)
     if (restore) await restore(sql, id, environment)
     else if (source) await copyGuide(sql, source, includeGuests)
     else
@@ -190,6 +193,10 @@ export async function migrateGuide({
   } finally {
     await client.end()
   }
+}
+
+async function installRoles(client) {
+  await client.query(readFileSync(new URL('./roles.sql', import.meta.url), 'utf8'))
 }
 
 async function installSecurity(client, role) {

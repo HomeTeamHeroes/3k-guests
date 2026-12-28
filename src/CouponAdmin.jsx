@@ -1,31 +1,28 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Icon } from './common'
 import { Field } from './Editors'
-import { helsinkiMinute, instant, splitTags, status } from '../couponRules'
+import { helsinkiMinute, instant, splitTags, status, neutralTags } from '../couponRules'
 import './couponAdmin.css'
 
 function TagField({ a, data, value, set, forCoupon = false }) {
-  const options = [
-    ...new Set([
-      'vip',
-      'business',
-      'staff',
-      ...data.members.flatMap((m) => m.tags),
-      ...data.stays.flatMap((p) => p.tags || []),
-      ...data.coupons.flatMap((c) => c.tags),
-    ]),
-  ]
+  const options = neutralTags
   const selected = splitTags(value)
   return (
     <div className="tag-field">
-      <Field
-        label={
-          forCoupon ? a('Kohderyhmän tunnisteet', 'Target tags') : a('Sisäiset tunnisteet', 'Internal tags')
-        }
-        value={value}
-        placeholder="vip, business"
-        onChange={set}
-      />
+      {data.role ? (
+        <b>
+          {forCoupon ? a('Kohderyhmän tunnisteet', 'Target tags') : a('Sisäiset tunnisteet', 'Internal tags')}
+        </b>
+      ) : (
+        <Field
+          label={
+            forCoupon ? a('Kohderyhmän tunnisteet', 'Target tags') : a('Sisäiset tunnisteet', 'Internal tags')
+          }
+          value={value}
+          placeholder="vip, business"
+          onChange={set}
+        />
+      )}
       <div>
         {options.slice(0, 20).map((tag) => (
           <button
@@ -49,10 +46,7 @@ function TagField({ a, data, value, set, forCoupon = false }) {
               'Yksikin valituista tunnisteista riittää kohderyhmän sisällä.',
               'Anyone in the selected audience with at least one of these tags qualifies.',
             )
-          : a(
-              'Vain ylläpidolle. Erota tunnisteet pilkulla.',
-              'Only visible to staff. Separate tags with commas.',
-            )}
+          : a('Valitse vain tarpeelliset tunnisteet.', 'Choose only the tags you need.')}
       </p>
     </div>
   )
@@ -100,7 +94,7 @@ export function GuestTags({ a, data, p, run }) {
   )
 }
 
-const newMember = { name: '', email: '', tags: '' }
+const newMember = { email: '', tags: '' }
 export function Members({ a, data, run, notify }) {
   const [form, set] = useState(newMember)
   const [issued, show] = useState()
@@ -108,10 +102,10 @@ export function Members({ a, data, run, notify }) {
   const [limit, more] = useState(25)
   const editor = useRef()
   const list = data.members.filter((m) =>
-    (m.name + ' ' + m.email + ' ' + m.tags.join(' ')).toLowerCase().includes(query.trim().toLowerCase()),
+    (m.email + ' ' + m.tags.join(' ')).toLowerCase().includes(query.trim().toLowerCase()),
   )
   function edit(m) {
-    set(m ? { ...m, tags: m.tags.join(', ') } : newMember)
+    set(m ? { id: m.id, email: m.email, tags: m.tags.join(', ') } : newMember)
     show(null)
     editor.current.scrollIntoView({ block: 'start' })
   }
@@ -134,13 +128,6 @@ export function Members({ a, data, run, notify }) {
           )}
         </p>
         <div className="paired">
-          <Field
-            label={a('Nimi', 'Name')}
-            value={form.name}
-            required
-            maxLength={120}
-            onChange={(name) => set({ ...form, name })}
-          />
           <Field
             label={a('Sähköposti', 'Email')}
             type="email"
@@ -181,16 +168,24 @@ export function Members({ a, data, run, notify }) {
         <h2>
           {a('Klubi-jäsenet', 'Klubi members')} · {list.length}
         </h2>
-        <Field
-          label={a('Hae jäsentä tai tunnistetta', 'Find member or tag')}
-          type="search"
-          value={query}
-          onChange={search}
-        />
+        {!data.role && (
+          <Field
+            label={a('Hae jäsentä tai tunnistetta', 'Find member or tag')}
+            type="search"
+            value={query}
+            onChange={search}
+          />
+        )}
         {list.slice(0, limit).map((m) => (
           <div className="survey-row" key={m.id}>
             <div>
-              <strong>{m.name}</strong> · {m.email}
+              {m.name ? (
+                <>
+                  <strong>{m.name}</strong> · {m.email}
+                </>
+              ) : (
+                <strong>{m.email}</strong>
+              )}
               <p>{m.tags.join(' · ')}</p>
             </div>
             <div className="item-tools">
@@ -259,7 +254,8 @@ const blank = () => ({
   enabled: true,
 })
 export function Coupons({ a, data, run, notify, eventOptions }) {
-  const [form, set] = useState(blank)
+  const initial = () => ({ ...blank(), enabled: !data.role })
+  const [form, set] = useState(initial)
   const [lang, change] = useState(a('fi', 'en'))
   const [now, tick] = useState(Date.now)
   const editor = useRef()
@@ -280,7 +276,7 @@ export function Coupons({ a, data, run, notify, eventOptions }) {
     active: a('Näkyvissä', 'Live'),
   }
   function edit(rule) {
-    set(rule ? { ...rule, tags: rule.tags.join(', ') } : blank())
+    set(rule ? { ...rule, tags: rule.tags.join(', ') } : initial())
     change(a('fi', 'en'))
     editor.current.scrollIntoView({ block: 'start' })
   }
@@ -295,7 +291,7 @@ export function Coupons({ a, data, run, notify, eventOptions }) {
     if (badDate || missingTags) return
     if (await run('/coupon', { ...form, tags: splitTags(form.tags) }, true)) {
       notify(a('Kuponki tallennettu.', 'Coupon saved.'))
-      set(blank())
+      set(initial())
       tick(Date.now())
       editor.current.closest('.survey-admin').scrollIntoView({ block: 'start' })
     }
@@ -438,23 +434,42 @@ export function Coupons({ a, data, run, notify, eventOptions }) {
             )}
           </p>
         )}
-        <label>
-          <input
-            className="contact-check"
-            type="checkbox"
-            checked={form.enabled}
-            onChange={(e) => set({ ...form, enabled: e.target.checked })}
-          />
-          {a('Näytä ajastuksen mukaisesti', 'Enable scheduled display')}
-        </label>
+        {data.role ? (
+          <p>
+            {form.enabled
+              ? a(
+                  'Julkaisijan on piilotettava kuponki ennen muokkausta.',
+                  'Ask the publisher to unpublish before editing.',
+                )
+              : a(
+                  'Julkaisija tarkistaa kupongin ennen julkaisua.',
+                  'The publisher reviews the coupon before release.',
+                )}
+          </p>
+        ) : (
+          <label>
+            <input
+              className="contact-check"
+              type="checkbox"
+              checked={form.enabled}
+              onChange={(e) => set({ ...form, enabled: e.target.checked })}
+            />
+            {a('Näytä ajastuksen mukaisesti', 'Enable scheduled display')}
+          </label>
+        )}
         <div className="between">
           <button
             className="primary"
-            disabled={!!badDate || missingTags || (!form.title.fi.trim() && !form.title.en.trim())}
+            disabled={
+              !!(data.role && form.enabled) ||
+              !!badDate ||
+              missingTags ||
+              (!form.title.fi.trim() && !form.title.en.trim())
+            }
           >
             {a('Tallenna kuponki', 'Save coupon')}
           </button>
-          {form.id && (
+          {form.id && !(data.role && form.enabled) && (
             <button
               type="button"
               onClick={async () => {

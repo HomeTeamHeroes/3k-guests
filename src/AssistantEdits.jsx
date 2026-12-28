@@ -171,7 +171,7 @@ function Comparison({ id, version, dirty, undo, lang, a, labels }) {
       {changes.map((change, i) => (
         <Change key={i} {...{ change, a, lang }} />
       ))}
-      {snapshot.status === 'pending' && (
+      {undo && snapshot.status === 'pending' && (
         <div className="batch-actions">
           <p className={warning ? 'warn' : ''}>
             {warning ||

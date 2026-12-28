@@ -266,23 +266,25 @@ The sample activity schedule uses the published [Pajulahti pool](https://www.kol
 
 ## Participants and guest surveys
 
+The [PostgreSQL pilot](postgres/README.md#staff-access) uses separate staff accounts, exact-email lookup, publisher approval and aggregate reporting. Only an export lead can download a campaign's numeric ratings. Follow the [Pajulahti exercise](ops/PILOT.md) for the pilot. The local SQLite walkthrough below uses its single development account.
+
 On the Node server, choose a campus at [/admin](http://127.0.0.1:4173/admin) and open **Osallistujat ja kyselyt / Guests and surveys**. This workspace saves separately from guide drafts and publication history. The Vercel demo has no access to the server's data. When a participant opens the guide, the front-page hero shows the programme name and the photo of a matching event, falling back to the campus cover.
 
 1. In **Guests**, download the CSV header or paste a table with headers. Choose **Check list** and review the number of new and duplicate stays before importing. The following fictional row illustrates the format.
 
    ```csv
-   name,email,checkIn,checkOut,eventCode
-   Aino Esimerkki,aino@example.com,2026-12-23,2026-12-26,JOULU26
+   email,checkIn,checkOut,eventCode
+   aino@example.com,2026-12-23,2026-12-26,JOULU26
    ```
 
-   The importer accepts UTF-8 comma, semicolon or tab separated files with up to 5,000 stays per import. Finnish headers such as `nimi,sähköposti,saapuminen,lähtö,tapahtumakoodi` and dates such as `23.12.2026` work too. A blank or omitted event code works for survey-only stays. Invalid rows block the whole import. The same campus, normalized email, dates and event code count as one stay. Importing again skips matching stays. Remove incorrect stays before importing corrections.
+   The importer accepts UTF-8 comma, semicolon or tab separated files with up to 5,000 stays per import. Finnish headers such as `sähköposti,saapuminen,lähtö,tapahtumakoodi` and dates such as `23.12.2026` work too. A blank or omitted event code works for survey-only stays. An optional tags column accepts vip, business, staff, group-a and group-b separated by pipes. Names, unknown columns, arbitrary tags and invalid rows block the whole import. The same campus, normalized email, dates and event code count as one stay. Importing again skips matching stays. Remove incorrect stays before importing corrections.
 2. In **Programmes**, select an imported code or enter one, such as `JOULU26`. Name the event **Joulu Pajulahdessa** and enter the participant instructions in Finnish or English, with optional translations and an HTTPS link. Use a distinct code per event. Saving a visible programme makes it available immediately. Public event cards are edited separately.
 3. Use **Guests → Show code** to give the individual guest their private code at reception. On the campus home page, open **Oma kurssi tai leiri / My course or camp** and enter the listed email and personal code. The event code groups guests and does not grant access. Access requires a visible programme and a current stay, including arrival and departure days in Helsinki. The session lasts up to 24 hours. Guests can sign out on shared devices.
 4. In **New invitation**, select the event, optional check-out range and message language. Review the subject and body. The system fills the guest and event fields and appends a private survey link. Choose a fixed day or 0–90 days after each check-out, and a Helsinki time. **Preview invitation** shows the audience size, skipped stays, overdue count and one personalized sample. Confirm to queue that snapshot. Later imports need a new campaign. A stay can receive one uncancelled invitation per mode.
 5. **Local test** is the default. It sends no email. To try the whole flow with fictional data, choose a past fixed date and **Schedule test**, then **Outbox → Open invitation**. Use **Refresh** to see a queued invitation become ready. Each link accepts one response within 30 days. Cancelling a campaign cancels pending and failed invitations and revokes unanswered local links. It cannot recall sent email.
-6. **Results** separates local tests from email campaigns. Filter by campaign, event or check-out dates. The response rate uses released test links or SMTP-accepted messages. Overall satisfaction counts ratings of 4 or 5. Skipped category ratings are excluded. NPS uses the percentage scoring 9–10 minus the percentage scoring 0–6. Daily counts use Helsinki dates. The CSV export includes filtered answers and free text, without names, email addresses or tokens.
+6. **Results** separates local tests from email campaigns. Filter by campaign, event or check-out dates. The response rate uses released test links or SMTP-accepted messages. Overall satisfaction counts ratings of 4 or 5. Skipped category ratings are excluded. NPS uses the percentage scoring 9–10 minus the percentage scoring 0–6. Daily counts use Helsinki dates. The local CSV contains filtered ratings and reporting metadata. The pilot export contains only the five numeric rating columns.
 
-Responses are linked to invitations. Keep the database, backups, access codes and exports private. Removing a stay deletes its name, email and personal code, ends access and cancels pending invitations. Existing answers, event code and departure date remain for reporting. Review free text for identifying details and set a retention policy before using real lists.
+Responses are linked to invitations. Keep the database, backups, access codes and exports private. Removing a stay deletes its email and personal code, ends access and cancels pending invitations. Existing answers, event code and departure date remain for reporting. The survey accepts structured ratings only. The privacy owner must propose handling of historical comments and retention before using real lists.
 
 ### Optional mail delivery
 

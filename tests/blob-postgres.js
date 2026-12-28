@@ -8,7 +8,7 @@ import { once } from 'node:events'
 import sharp from 'sharp'
 import { chromium } from 'playwright'
 import { getPayloadFromClientToken } from '@vercel/blob/client'
-import { guideFixture } from './guide-fixture.js'
+import { guideFixture, staffCookie } from './guide-fixture.js'
 import { importMedia } from '../postgres/media.js'
 import { privateImages } from '../imageStorage.js'
 
@@ -163,12 +163,24 @@ test('Staff upload directly through the SDK. Publication controls guest reads an
   const state = await (await page.request.get('/api/docs/pajulahti')).json()
   const before = structuredClone(state.draft)
   state.draft.media[0].src = src
-  const live = await (await post('docs/pajulahti/publish', state)).json()
+  const publisher = await staffCookie(server, owner, 'publisher')
+  async function publish(state) {
+    const saved = await post('docs/pajulahti/save', state)
+    assert.equal(saved.status(), 200)
+    const result = await fetch(baseURL + '/api/docs/pajulahti/publish', {
+      method: 'POST',
+      headers: { ...headers, 'Content-Type': 'application/json', cookie: publisher },
+      body: JSON.stringify(await saved.json()),
+    })
+    assert.equal(result.status, 200)
+    return result.json()
+  }
+  const live = await publish(state)
   const publicRead = await guest()
   assert.equal(publicRead.status, 200)
   assert.equal(publicRead.headers.get('cache-control'), 'private, no-store')
   assert.deepEqual(Buffer.from(await publicRead.arrayBuffer()), bytes)
-  assert.equal((await post('docs/pajulahti/publish', { version: live.version, draft: before })).status(), 200)
+  await publish({ version: live.version, draft: before })
   assert.equal((await guest()).status, 404)
   assert.equal((await page.request.get(src)).status(), 200)
   assert.equal(objects.size, 1)

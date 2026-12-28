@@ -6,7 +6,7 @@
     "node": ">=24.0.0"
   },
   "scripts": {
-    "build": "vite build",
+    "build": "vite build && vite build --mode pilot --outDir dist/pilot --emptyOutDir",
     "build:demo": "node scripts/build-demo.js",
     "build:vercel": "node scripts/build-vercel.js",
     "build:staging": "npm run build && node scripts/build-staging.js",

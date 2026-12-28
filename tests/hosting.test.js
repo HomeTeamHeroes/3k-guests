@@ -394,7 +394,7 @@ test(
     await request(surveys + '/import', {
       body: {
         save: true,
-        csv: 'name,email,checkIn,checkOut,eventCode\nA,a@example.org,2025-01-01,2025-01-02,TEST',
+        csv: 'email,checkIn,checkOut,eventCode\na@example.org,2025-01-01,2025-01-02,TEST',
       },
     })
     const settings = {

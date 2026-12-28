@@ -1,4 +1,4 @@
-import { guideFixture } from './guide-fixture.js'
+import { guideFixture, staffCookie } from './guide-fixture.js'
 import { sqliteStore } from '../guideStore.js'
 import sharp from 'sharp'
 import test, { after, before } from 'node:test'
@@ -36,8 +36,13 @@ const campus = 'pajulahti'
 const staff = { 'X-Guide': 'staff', 'Content-Type': 'application/json' }
 const auth = (key) => ({ Authorization: 'Bearer ' + key.token })
 const get = (path, headers) => fetch(host + path, { headers })
+let publisher
 const post = (path, data) =>
-  fetch(host + path, { method: 'POST', headers: staff, body: JSON.stringify(data) })
+  fetch(host + path, {
+    method: 'POST',
+    headers: publisher && path.endsWith('/publish') ? { ...staff, cookie: publisher } : staff,
+    body: JSON.stringify(data),
+  })
 const edit = (body, headers, { validate = false, scope = campus } = {}) =>
   fetch(host + api + scope + (validate ? '/validate' : '/draft'), {
     method: validate ? 'POST' : 'PATCH',
@@ -63,6 +68,7 @@ async function json(response, status = 200) {
 }
 
 before(async () => {
+  if (pg) publisher = await staffCookie(server, owner, 'publisher')
   const login = await post('/api/login', { ...credentials, password: randomUUID() })
   assert.equal(login.status, 200)
   staff.cookie = login.headers.get('set-cookie').split(';')[0]
@@ -512,6 +518,9 @@ test('Only a successful change creates a private snapshot with original content 
   const staffDraft = structuredClone(before)
   homePage(staffDraft).body.en = 'Reception notes, still unpublished'
   const saved = await json(post('/api/docs/pajulahti/save', staffDraft))
+  // Snapshots preserve the stored bytes, including legacy fields omitted from the pilot projection.
+  const stored = await one('SELECT draft FROM docs WHERE id=?', campus)
+  assert.deepEqual((await staffDoc()).draft, saved.draft)
   const changes = [
     pageText('Welcome to the autumn programme'),
     { ...breakfast, field: 'times', day: 'daily', value: { fi: '9.00–10.00' } },
@@ -536,7 +545,7 @@ test('Only a successful change creates a private snapshot with original content 
   assert.equal(latest.status, 'pending')
   assert.ok(!('original' in latest) && !('changes' in latest))
   const row = await one('SELECT * FROM draft_snapshots WHERE id=?', latest.id)
-  assert.deepEqual(JSON.parse(row.original), saved.draft)
+  assert.equal(row.original, stored.draft)
   assert.equal(row.keyId, key.id)
   assert.ok(!JSON.stringify(row).includes(key.token))
   await revokeContentKey(owner, key.id)
@@ -726,9 +735,10 @@ test('Failed publication rolls back the live copy, draft, history and snapshot c
 })
 
 test('Staff publish and restore contend for a single version while guests read committed content', async () => {
-  const before = await staffDoc()
+  const draft = await staffDoc()
   const live = await json(get('/api/guide'))
-  homePage(before).body.en = 'Race winner publication'
+  homePage(draft).body.en = 'Race winner publication'
+  const before = await json(post('/api/docs/pajulahti/save', draft))
   const race = () =>
     Promise.all([
       post('/api/docs/pajulahti/publish', before),
@@ -787,7 +797,8 @@ test('Guest access to a private upload follows publication and withdrawal', asyn
   assert.equal((await get(src)).status, 200)
   published.draft.media[0].src = previous
   homePage(published).body.en = 'Withdrawn upload ' + src
-  await json(post(path + 'publish', published))
+  const withdrawal = await json(post(path + 'save', published))
+  await json(post(path + 'publish', withdrawal))
   assert.equal((await get(src)).status, 404)
   assert.equal((await get(src, staff)).status, 200)
 })
