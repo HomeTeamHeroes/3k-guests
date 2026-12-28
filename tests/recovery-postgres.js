@@ -8,6 +8,7 @@ import { createGuideDocuments } from '../guideDocuments.js'
 import { createContentKey } from '../contentKeys.js'
 import { provisionStaff } from '../postgres/staff.js'
 import { backup, recovery } from '../postgres/recovery.js'
+import { scheduledBackup, checkSchedule } from '../postgres/backupSchedule.js'
 import { postgresStore } from '../postgres/store.js'
 import { euArchive } from '../postgres/archive.js'
 import { S3Client } from '@aws-sdk/client-s3'
@@ -182,6 +183,42 @@ test('An independent encrypted set restores history, exact undo, survey relation
   t.diagnostic(
     'Restore and checks including new database setup: ' + Math.round(performance.now() - start) + ' ms',
   )
+})
+
+test('Scheduled exports serialize on PostgreSQL and release the lock after a failed transfer', async (t) => {
+  const db = await freshPostgres()
+  t.after(() => db.close())
+  const archive = storage()
+  const release = 'e'.repeat(40)
+  const recipient = await identityToRecipient(await generateIdentity())
+  const opts = {
+    source: db.id,
+    release,
+    key: randomBytes(32).toString('base64url'),
+    store: db.owner,
+    archive,
+    start: Date.now() - 10000,
+    end: Date.now() + 600000,
+    clock: Date.now,
+    capture: () => backup({ store: db.owner, images: storage(), archive, recipient, release }),
+  }
+  await assert.rejects(
+    scheduledBackup({
+      ...opts,
+      capture: async () => {
+        await assert.rejects(scheduledBackup(opts), /recovery point/)
+        throw Error('Interrupted')
+      },
+    }),
+    /Interrupted/,
+  )
+  assert.equal(archive.data.size, 0)
+  const first = await scheduledBackup(opts)
+  assert.equal(first.status, 'written')
+  const repeated = await scheduledBackup(opts)
+  assert.equal(repeated.status, 'verified')
+  assert.deepEqual(repeated.point, first.point)
+  assert.equal((await checkSchedule(opts)).latest.set, first.point.set)
 })
 
 test('Archive adapter scopes SDK requests to EU R2, disallows overwrites and propagates outages', async (t) => {
