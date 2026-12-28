@@ -81,6 +81,9 @@ test('An independent encrypted set restores history, exact undo, survey relation
     await sql.run(`INSERT INTO stays(campus,name,email,"checkIn","checkOut",code,access)
       VALUES('pajulahti','Sample','guest@example.org','2027-01-01','2027-01-02','CAMP','abcdef123456')`)
     await sql.run("INSERT INTO visit_sessions VALUES('expired',1,1999999999999)")
+    await sql.run(
+      `INSERT INTO coupon_uses VALUES('pajulahti',8,NULL,1,1799964000000,'{"fi":"Kahvi"}','-10 %')`,
+    )
     await sql.run("INSERT INTO campaigns(campus,settings,created) VALUES('pajulahti','{}',0)")
     await sql.run(`INSERT INTO invitations(campaign,stay,code,"checkOut",mode,due,status,title,claim_id,claim_until)
       VALUES(1,1,'CAMP','2027-01-02','local','2027-01-03T10:00','scheduled','Sample',gen_random_uuid(),1999999999999)`)
@@ -100,7 +103,7 @@ test('An independent encrypted set restores history, exact undo, survey relation
   const expected = new Map(images.data)
   const result = await backup(config)
   assert.equal(result.images, 2)
-  assert.equal(result.tables, 17)
+  assert.equal(result.tables, 18)
   await backup(config)
   assert.equal(completed().length, 2)
   assert.equal([...archive.data.keys()].filter((k) => k.startsWith('media/') && k.endsWith('.age')).length, 2)
@@ -155,6 +158,10 @@ test('An independent encrypted set restores history, exact undo, survey relation
     assert.deepEqual(await sql.all('SELECT * FROM history ORDER BY rev'), history)
     assert.equal((await sql.get('SELECT count(*) AS n FROM sessions')).n, 0)
     assert.equal((await sql.get('SELECT count(*) AS n FROM visit_sessions')).n, 0)
+    assert.equal(
+      (await sql.get('SELECT used_at FROM coupon_uses WHERE stay=1 AND coupon=8')).used_at,
+      1799964000000,
+    )
     assert.equal((await sql.get('SELECT disabled FROM auth')).disabled, true)
     assert.ok((await sql.get('SELECT revoked FROM content_keys')).revoked)
     assert.deepEqual(

@@ -122,6 +122,45 @@ test('Guest and staff can try the same local survey, compare totals and reset', 
   await heading.waitFor()
   assert.equal(await frame.locator('.guest-content').evaluate((el) => el.scrollTop), 0)
   await check('fi-guest')
+  const wallet = frame.locator('.coupon-wallet')
+  const coupon = wallet.getByRole('dialog')
+  const history = wallet.locator('.coupon-history')
+  await wallet.getByText('Kahvi ja korvapuusti').click()
+  await coupon.getByText('KAHVI15').waitFor()
+  const use = coupon.getByRole('button', { name: 'Käytä demokuponki' })
+  assert.ok(await use.isDisabled())
+  await coupon.getByRole('checkbox').check()
+  await use.click()
+  await coupon.getByText('Kuponki käytetty').waitFor()
+  const recorded = await coupon.locator('time').getAttribute('datetime')
+  await coupon.getByRole('button', { name: 'Valmis' }).click()
+  await history.getByText('Kahvi ja korvapuusti').waitFor()
+  await wallet.getByText('Jouluglögi').click()
+  // Another device uses the same stay's offer while this screen is still open.
+  const api = page.context().request
+  const offers = await (await api.get('/api/offers/pajulahti')).json()
+  const { id, version } = offers.offers.find((item) => item.code === 'JOULU50')
+  const earlier = await api.post('/api/offers/pajulahti/use', {
+    headers: { 'X-Guide': 'staff' },
+    data: { id, version, cashier: true },
+  })
+  assert.ok(earlier.ok())
+  await coupon.getByRole('checkbox').check()
+  await use.click()
+  await coupon.getByText('Kuponki on jo käytetty').waitFor()
+  assert.equal(
+    await coupon.locator('time').getAttribute('datetime'),
+    new Date((await earlier.json()).usedAt).toISOString(),
+  )
+  await coupon.getByRole('button', { name: 'Valmis' }).click()
+  assert.equal(await history.locator('li').count(), 2)
+  await visit('home')
+  await visit('public')
+  await history.getByText('Kahvi ja korvapuusti').waitFor()
+  assert.equal(await history.locator('li').count(), 1)
+  assert.equal(await history.locator('time').getAttribute('datetime'), recorded)
+  assert.equal(await wallet.locator('.coupon-ticket').count(), 0)
+  assert.doesNotMatch(await page.evaluate(() => JSON.stringify(localStorage)), /KAHVI15|Jouluglögi|JOULU50/)
   await visit('home')
   await visit('people')
   await frame.getByText('Aino Aalto', { exact: true }).waitFor()

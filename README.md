@@ -12,7 +12,11 @@ Run `npm run test:phone` to build and check this preview locally. The read-only 
 
 In the interactive demo, try **View public coupons**, then **Klubi sign-in → Try as member · Elin**. In the local server demo, use `elin.lind@example.com` and `0842084208420842`. Open the public view again to clear both demo sign-ins. Select Aino Aalto to see a participant coupon, or Leo Kivi for a different offer. The static Vercel sandbox stores all sample rules and tags in the browser so testers can play both roles. Use fictional data only.
 
-On the Node app, open **Guests and surveys → Coupons** for the selected campus. Pick a publication date and time in Helsinki. The coupon appears at the start minute and disappears at the optional end minute. Leaving the end blank keeps it live until paused or removed. Times skipped by the spring clock change are invalid. A repeated autumn time uses its first occurrence. Uncheck **Enable scheduled display** to pause a coupon. Tap an eligible coupon in the guide to see its terms and optional shared code. Displaying an offer does not track redemption or enforce a checkout discount.
+On the Node app, open **Guests and surveys → Coupons** for the selected campus. Pick a publication date and time in Helsinki. The coupon appears at the start minute and disappears at the optional end minute. Leaving the end blank keeps it live until paused or removed. Times skipped by the spring clock change are invalid. A repeated autumn time uses its first occurrence. Uncheck **Enable scheduled display** to pause a coupon.
+
+Open a coupon to read the terms and optional shared code. Show the screen to the cashier. The cashier checks the confirmation box and taps **Use coupon**. Closing or cancelling before that final tap leaves the coupon available. The receipt shows Helsinki date and time. Open **Used coupons** on the same campus to see receipts, newest first. The checkbox is a handoff to the cashier. The app does not verify staff identity or apply a discount at the register.
+
+The server checks eligibility again and timestamps the receipt. Private coupons can be used once per qualifying member or stay. A tagged offer uses the member if both qualify. Sign in again to see the history for that member or active stay. Deleting the member or stay removes the associated receipts. Public receipts stay in that browser's local storage and disappear if site data is cleared. Receipts retain the original title and benefit without the shared code. To issue a new use, create a new coupon.
 
 | Audience | Who sees it |
 | --- | --- |
@@ -80,7 +84,9 @@ Tap **Klubi**, **Club** or **Klubb** in the bottom bar to open Oma Klubi as Elin
 | Pajulahti | [FI](https://hometeamheroes.github.io/3k-guests/pajulahti/oma-klubi/?lang=fi) | [EN](https://hometeamheroes.github.io/3k-guests/pajulahti/oma-klubi/?lang=en) | [SV](https://hometeamheroes.github.io/3k-guests/pajulahti/oma-klubi/?lang=sv) |
 | Kisakallio | [FI](https://hometeamheroes.github.io/3k-guests/kisakallio/oma-klubi/?lang=fi) | [EN](https://hometeamheroes.github.io/3k-guests/kisakallio/oma-klubi/?lang=en) | [SV](https://hometeamheroes.github.io/3k-guests/kisakallio/oma-klubi/?lang=sv) |
 
-Tap the card, purchase total, coupons or booking for details. Each campus has its own sample benefits. After signing out, choose **Kokeile demoa**, **Try the demo** or **Prova demon** to return directly to Elin’s account with your coupon history intact. You can also try the simulated email sign-in. No credentials are collected, no email is sent and the sample coupons have no value. Sign-in and coupon use stay in the current browser tab. **Reset demo** restores the sample benefits for both campuses. The membership link below the demo opens the official Finnish website.
+Tap the card, purchase total, coupons or booking for details. Each campus has its own sample benefits. To try the cashier step, check **Olen myyjä ja vahvistan käytön**, then tap **Käytä demokuponki**. Open **Käytetyt kupongit** to see when each coupon was used.
+
+After signing out, choose **Kokeile demoa**, **Try the demo** or **Prova demon** to return directly to Elin’s account with your coupon history intact. You can also try the simulated email sign-in. No credentials are collected, no email is sent and the sample coupons have no value. Sign-in and coupon use stay in the current browser tab. **Reset demo** restores the sample benefits for both campuses. The membership link below the demo opens the official Finnish website.
 
 ## Start locally
 

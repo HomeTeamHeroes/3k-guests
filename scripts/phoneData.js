@@ -200,6 +200,7 @@ function handle(data, url, body) {
     case 'remove':
       if (!stay) throw new Error('changed')
       data.stays = stays.filter((p) => p !== stay)
+      data.couponUses = data.couponUses?.filter((item) => item.stayId !== id)
       for (const i of invitations.filter((i) => i.stay === id)) {
         i.stay = null
         i.token = null

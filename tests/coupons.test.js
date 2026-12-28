@@ -121,6 +121,23 @@ test('Only staff can see or change tags and scheduling. Guest, member and public
   const visit = (await api('visit/pajulahti', credentials)).cookie
   assert.doesNotMatch(JSON.stringify((await api('visit/pajulahti', null, visit)).data), /vip|tags/i)
   await check(visit, ['KAHVI15', 'JOULU50'])
+  const redeem = (c, cookie, status = 200, changes = {}) =>
+    api(offers + '/use', { id: c.id, version: c.version, cashier: true, ...changes }, cookie, status)
+  const getWallet = async (cookie) => (await api(offers, null, cookie)).data
+  const eventCoupon = (await getWallet(visit)).offers.find((c) => c.code === 'JOULU50')
+  await redeem(eventCoupon, '', 409)
+  await redeem(eventCoupon, visit, 422, { cashier: false })
+  await redeem(eventCoupon, visit, 422, { cashier: undefined })
+  assert.deepEqual((await getWallet(visit)).used, [])
+  const firstTime = Date.now()
+  const uses = await Promise.all([redeem(eventCoupon, visit, 200, { usedAt: 0 }), redeem(eventCoupon, visit)])
+  const receipt = uses.find((result) => !result.data.alreadyUsed).data
+  assert.ok(receipt.usedAt >= firstTime && receipt.usedAt <= Date.now())
+  assert.deepEqual(uses.find((result) => result.data.alreadyUsed).data, { ...receipt, alreadyUsed: true })
+  assert.deepEqual(Object.keys(receipt).sort(), ['benefit', 'id', 'title', 'usedAt'])
+  assert.deepEqual((await getWallet(visit)).used, [receipt])
+  await check(visit, ['KAHVI15'])
+  assert.deepEqual((await getWallet('')).used, [])
   await api('surveys/kisakallio/tags/' + aino.id, { tags: [] }, auth, 404)
   await admin('/tags/' + aino.id, { tags: ['STAFF'] })
   await check(visit, ['KAHVI15', 'LOUNAS10'])
@@ -134,17 +151,36 @@ test('Only staff can see or change tags and scheduling. Guest, member and public
     .data
   await check(klubi, ['KAHVI15', 'KLUBI2', 'LOUNAS10', 'MEMBERONLY'])
   await check('', ['KAHVI15'])
+  const special = (await getWallet(klubi)).offers.find((c) => c.id === added.id)
+  await redeem(special, visit, 409)
+  await admin('/coupon', { ...rule, id: added.id, audience: 'member', benefit: '50 %' })
+  await redeem(special, klubi, 409)
+  const revised = (await getWallet(klubi)).offers.find((c) => c.id === added.id)
+  const saved = (await redeem(revised, klubi)).data
+  assert.equal(saved.benefit, '50 %')
+  assert.deepEqual((await getWallet(klubi)).used, [saved])
+  assert.deepEqual((await getWallet(visit)).used, [receipt])
+  assert.deepEqual((await getWallet(klubi + '; ' + visit)).used, [saved, receipt])
   await admin('/coupon', { ...rule, id: added.id, enabled: false })
+  await redeem(revised, klubi, 409)
   await admin('/remove-coupon/' + added.id, {})
+  assert.deepEqual((await getWallet(klubi)).used, [saved])
   await admin('/member', { ...snapshot.members[0], tags: [] })
   await check(klubi, ['KAHVI15', 'KLUBI2'])
   await api(offers + '/logout', {}, klubi)
   await check(klubi, ['KAHVI15'])
+  assert.deepEqual((await getWallet(klubi)).used, [])
+  assert.deepEqual((await getWallet((await api(offers + '/login', member)).cookie)).used, [saved])
+  const publicCoupon = (await getWallet('')).offers[0]
+  assert.equal(publicCoupon.browserOnly, true)
+  assert.equal((await redeem(publicCoupon, '')).data.id, publicCoupon.id)
+  assert.deepEqual((await getWallet('')).used, [])
   const account = { name: 'Test customer', email: 'account@example.com', tags: ['staff'] }
   const newMember = (await admin('/member', account)).data
   await admin('/member', account, 409)
   const login = async (access) => (await api(offers + '/login', { email: account.email, access })).cookie
   const first = await login(newMember.access)
+  assert.deepEqual((await getWallet(first)).used, [])
   await check(first, ['KAHVI15', 'KLUBI2', 'LOUNAS10'])
   const fresh = (await admin('/rotate/' + newMember.id, {})).data
   await check(first, ['KAHVI15'])
@@ -152,6 +188,8 @@ test('Only staff can see or change tags and scheduling. Guest, member and public
   await admin('/remove-member/' + newMember.id, {})
   await check(renewed, ['KAHVI15'])
   await admin('/remove/' + aino.id, {})
+  await admin('/remove-member/' + snapshot.members[0].id, {})
+  assert.equal((await owner.read((sql) => sql.get('SELECT count(*) AS n FROM coupon_uses'))).n, 0)
   assert.equal(
     (await owner.read((sql) => sql.get('SELECT count(*) AS n FROM stay_tags WHERE stay=?', aino.id))).n,
     0,

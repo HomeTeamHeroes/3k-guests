@@ -3,6 +3,7 @@ import { Action, Icon, Photo, useGuide, guestLink } from './common'
 import { guestLocale } from './guestDay'
 import { clubCopy } from './clubCopy'
 import CouponWallet, { useWallet } from './CouponWallet'
+import { CouponDialog, UsedCoupons } from './CouponUse'
 import './club.css'
 
 // Fictional, tab-local demonstration. No credentials, account lookup or coupon API.
@@ -14,12 +15,22 @@ const purchases = [
 ]
 const total = purchases.reduce((sum, [, amount]) => sum + amount, 0)
 const sessionKey = 'guestbook.oma-klubi.demo.v1'
-const initial = { signedIn: true, used: [] }
+const initial = { signedIn: true, used: {} }
 
 function readDemo() {
   try {
     const saved = JSON.parse(sessionStorage.getItem(sessionKey))
-    if (typeof saved?.signedIn === 'boolean' && Array.isArray(saved.used)) return saved
+    if (typeof saved?.signedIn !== 'boolean' || !saved.used || typeof saved.used !== 'object') return initial
+    // Older tabs only recorded the coupon key. Keep it spent without inventing a time.
+    const used = Array.isArray(saved.used)
+      ? Object.fromEntries(saved.used.map((key) => [key, null]))
+      : Object.fromEntries(
+          Object.entries(saved.used).filter(
+            ([, time]) =>
+              time === null || (Number.isSafeInteger(time) && Number.isFinite(new Date(time).getTime())),
+          ),
+        )
+    return { signedIn: saved.signedIn, used }
   } catch {
     // Private browsing may disable storage.
   }
@@ -134,7 +145,7 @@ function Dashboard({ motif, official, managed = false }) {
   const benefits = [
     {
       id: 'meal',
-      saving: lang === 'en' ? '−15%' : '−15 %',
+      benefit: lang === 'en' ? '−15%' : '−15 %',
       label: copy.meal,
       summary: copy.mealSummary,
       place: copy.restaurant(restaurant),
@@ -144,7 +155,7 @@ function Dashboard({ motif, official, managed = false }) {
     pajulahti
       ? {
           id: 'bike',
-          saving: '−' + copy.euros(5),
+          benefit: '−' + copy.euros(5),
           label: copy.bike,
           place: copy.bikePrice,
           photo: 'bike',
@@ -152,31 +163,35 @@ function Dashboard({ motif, official, managed = false }) {
         }
       : {
           id: 'padel',
-          saving: lang === 'en' ? '−50%' : '−50 %',
+          benefit: lang === 'en' ? '−50%' : '−50 %',
           label: copy.padel,
           place: copy.court,
           subtitle: copy.equipment,
           photo: 'v50',
           details: copy.padelInfo,
         },
-  ]
+  ].map((item) => ({ ...item, usedAt: demo.used[scope + '/' + item.id] }))
+  const active = benefits.filter((b) => b.usedAt === undefined)
+  const history = benefits.filter((b) => b.usedAt !== undefined).sort((a, b) => b.usedAt - a.usedAt)
   const offer = benefits.find((item) => item.id === sheet)
-  const used = (id) => demo.used.includes(scope + '/' + id)
   const tip = pajulahti ? copy.sauna : copy.walk
   const changeSignIn = (signedIn) => (event) => {
     opener.current = event.currentTarget
     scroller.current?.scrollTo(0, 0)
     update({ ...demo, signedIn }, signedIn ? copy.signedIn : copy.signedOut)
   }
-  function update(next, status) {
+  function save(next) {
     setDemo(next)
-    announce(status)
-    close()
     try {
       sessionStorage.setItem(sessionKey, JSON.stringify(next))
     } catch {
       // The demo still works in memory.
     }
+  }
+  function update(next, status) {
+    save(next)
+    announce(status)
+    close()
   }
 
   return (
@@ -226,34 +241,24 @@ function Dashboard({ motif, official, managed = false }) {
                   {t(c.name)}
                 </span>
               </h2>
-              <div className="club-list">
-                {benefits.map((b) => (
-                  <button
-                    key={b.id}
-                    className="club-row"
-                    data-used={used(b.id) || undefined}
-                    onClick={open(b.id)}
-                    aria-haspopup="dialog"
-                  >
-                    <Photo image={photo(b.photo)} alt="" />
-                    <span>
-                      <b>{b.summary || b.label}</b>
-                      <span>{b.subtitle || b.place}</span>
-                    </span>
-                    {used(b.id) ? (
-                      <span className="club-used">
-                        <Icon name="Check" size={13} />
-                        {copy.used}
+              {active.length > 0 && (
+                <div className="club-list">
+                  {active.map((b) => (
+                    <button key={b.id} className="club-row" onClick={open(b.id)} aria-haspopup="dialog">
+                      <Photo image={photo(b.photo)} alt="" />
+                      <span>
+                        <b>{b.summary || b.label}</b>
+                        <span>{b.subtitle || b.place}</span>
                       </span>
-                    ) : (
                       <span className="club-saving">
-                        {b.saving}
+                        {b.benefit}
                         <Icon name="ChevronRight" size={15} />
                       </span>
-                    )}
-                  </button>
-                ))}
-              </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+              <UsedCoupons items={history} open={show} />
             </section>
           )}
           <section>
@@ -363,28 +368,15 @@ function Dashboard({ motif, official, managed = false }) {
         </Sheet>
       )}
       {offer && (
-        <Sheet close={close} title={offer.label}>
-          <Photo image={photo(offer.photo)} alt="" />
-          <h3>{offer.place}</h3>
-          <p>{offer.details}</p>
-          <p className="club-disclaimer">{copy.demoCoupon}</p>
-          {used(offer.id) ? (
-            <b>{copy.usedCoupon}</b>
-          ) : (
-            <button
-              className="club-primary"
-              onClick={() =>
-                update(
-                  { ...demo, used: [...demo.used, scope + '/' + offer.id] },
-                  offer.label + ' · ' + copy.redeemed,
-                )
-              }
-            >
-              <Icon name="Ticket" />
-              {copy.redeem}
-            </button>
-          )}
-        </Sheet>
+        <CouponDialog
+          demo
+          offer={offer}
+          close={close}
+          redeem={() => {
+            opener.current = null
+            save({ ...demo, used: { ...demo.used, [scope + '/' + offer.id]: Date.now() } })
+          }}
+        />
       )}
     </div>
   )

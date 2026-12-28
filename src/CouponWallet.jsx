@@ -1,15 +1,45 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Icon, request, useGuide } from './common'
-import { guestLocale } from './guestDay'
+import { CouponDialog, UsedCoupons, couponTime } from './CouponUse'
 import './couponWallet.css'
 
 const phone = import.meta.env.MODE === 'phone'
+
+// Only public offers go into local storage. Account and stay history is always read from the server.
+function publicHistory(key) {
+  try {
+    const items = JSON.parse(localStorage.getItem(key))
+    if (Array.isArray(items))
+      return items.filter(
+        (item) =>
+          Number.isInteger(item?.id) &&
+          Number.isSafeInteger(item.usedAt) &&
+          item.usedAt > 0 &&
+          item.usedAt < 8640000000000000 &&
+          typeof item.benefit === 'string' &&
+          ['fi', 'en', 'sv'].every((lang) => typeof item.title?.[lang] === 'string'),
+      )
+  } catch {
+    // The guest can still view offers when browser storage is blocked.
+  }
+  return []
+}
+
+function withReceipts(data, receipts) {
+  const ids = new Set(receipts.map((item) => item.id))
+  return {
+    ...data,
+    offers: data.offers.filter((c) => !ids.has(c.id)),
+    used: [...receipts, ...data.used.filter((item) => !ids.has(item.id))].sort((a, b) => b.usedAt - a.usedAt),
+  }
+}
 
 // The server chooses all eligible offers. Check again at the next Helsinki minute
 // and whenever this page returns to the foreground, including browser history.
 export function useWallet(revision = 0) {
   const { scope } = useGuide()
   const path = 'offers/' + scope
+  const historyKey = 'guestbook.public-coupons.' + scope
   const [data, setData] = useState()
   const [change, tick] = useState(0)
   const [busy, lock] = useState(false)
@@ -25,22 +55,41 @@ export function useWallet(revision = 0) {
       if (document.hidden) return
       const result = await request(path).catch(() => null)
       if (!current || seq !== n) return
-      setData(result)
+      setData(result && !phone ? withReceipts(result, publicHistory(historyKey)) : result)
       failures = result ? 0 : Math.min(failures + 1, 5)
       const delay = result ? 60000 - (result.now % 60000) + 80 : 15000 * 2 ** (failures - 1)
       timer = setTimeout(read, delay)
     }
     read()
     document.addEventListener('visibilitychange', read)
+    const sync = (event) => event.key === historyKey && read()
+    window.addEventListener('storage', sync)
     const restored = (event) => event.persisted && read()
     window.addEventListener('pageshow', restored)
     return () => {
       current = false
       clearTimeout(timer)
       document.removeEventListener('visibilitychange', read)
+      window.removeEventListener('storage', sync)
       window.removeEventListener('pageshow', restored)
     }
-  }, [path, change, revision])
+  }, [path, change, revision, historyKey])
+  async function redeem({ id, version, browserOnly }) {
+    try {
+      let receipt = await request(path + '/use', { id, version, cashier: true })
+      if (!phone && browserOnly) {
+        const saved = publicHistory(historyKey)
+        const existing = saved.find((item) => item.id === id)
+        if (existing) receipt = { ...existing, alreadyUsed: true }
+        else localStorage.setItem(historyKey, JSON.stringify([receipt, ...saved]))
+      }
+      setData((current) => current && withReceipts(current, [receipt]))
+      return receipt
+    } finally {
+      // Discard any older in-flight read and refresh eligibility, including after a lost response.
+      tick((n) => n + 1)
+    }
+  }
   async function session(credentials) {
     lock(true)
     report('')
@@ -54,32 +103,27 @@ export function useWallet(revision = 0) {
       lock(false)
     }
   }
-  return { data, session, busy, error }
+  return { data, session, redeem, busy, error }
 }
 
 export default function CouponWallet({ wallet, club = false }) {
-  const { data, session, busy, error } = wallet
-  const { u, lang } = useGuide()
+  const { data, session, redeem, busy, error } = wallet
+  const { lang } = useGuide()
   const l = (fi, en, sv) => ({ fi, en, sv })[lang]
   const [selected, open] = useState(null)
   const [login, toggle] = useState(club)
   const positioned = useRef(false)
   const member = data?.member
-  const offer = data?.offers.find((c) => c.id === selected)
   const heading = l('Kupongit', 'Coupons', 'Kuponger')
   const t = (obj) => obj[lang] || obj.en || obj.fi
-  const limit = (c) =>
-    new Date(c.ends).toLocaleString(guestLocale(lang), {
-      timeZone: 'Europe/Helsinki',
-      day: 'numeric',
-      month: 'numeric',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    })
+  const history = data?.used.map((item) => ({ ...item, label: t(item.title) }))
+  const active = data?.offers.find((c) => c.id === selected)
+  const offer = active
+    ? { ...active, label: t(active.title), details: t(active.terms) }
+    : history?.find((item) => item.id === selected)
   useEffect(() => {
     if (!offer) open(null)
-  }, [offer])
+  }, [offer?.id])
   useEffect(() => {
     if (member) toggle(false)
   }, [!!member])
@@ -91,7 +135,7 @@ export default function CouponWallet({ wallet, club = false }) {
       positioned.current = true
     }
   }, [data])
-  if (!data || (!club && !data.offers.length && !data.clubEnabled)) return null
+  if (!data || (!club && !data.offers.length && !data.clubEnabled && !history.length)) return null
   return (
     <section className="book-slot coupon-wallet" id="topic-coupons" tabIndex="-1" aria-label={heading}>
       <div className="coupon-heading">
@@ -177,7 +221,7 @@ export default function CouponWallet({ wallet, club = false }) {
               <strong>{t(c.title)}</strong>
               <small>
                 {c.until
-                  ? l('Päättyy', 'Ends', 'Slutar') + ' ' + limit(c)
+                  ? l('Päättyy', 'Ends', 'Slutar') + ' ' + couponTime(c.ends, lang)
                   : l('Näytä kuponki', 'Show coupon', 'Visa kupong')}
               </small>
             </span>
@@ -185,54 +229,18 @@ export default function CouponWallet({ wallet, club = false }) {
           </button>
         ))}
       </div>
-      {!data.offers.length && (
+      {!data.offers.length && !history.length && (
         <p>{l('Ei kuponkeja juuri nyt.', 'No coupons available right now.', 'Inga kuponger just nu.')}</p>
       )}
+      <UsedCoupons items={history} open={open} />
       {offer && (
-        <CouponSheet close={() => open(null)} closeLabel={u('close')}>
-          <span className="coupon-benefit">{offer.benefit}</span>
-          <h2 id="coupon-name">{t(offer.title)}</h2>
-          {t(offer.terms) && <p>{t(offer.terms)}</p>}
-          {offer.code && (
-            <div className="coupon-code">
-              <small>{l('Kuponkikoodi', 'Coupon code', 'Kupongkod')}</small>
-              <strong>{offer.code}</strong>
-            </div>
-          )}
-          {offer.until && (
-            <small>
-              {l('Voimassa asti', 'Valid until', 'Giltig till')} · {limit(offer)} · Helsinki
-            </small>
-          )}
-        </CouponSheet>
+        <CouponDialog
+          offer={offer}
+          demo={phone || data.demo}
+          redeem={() => redeem(active)}
+          close={() => open(null)}
+        />
       )}
     </section>
-  )
-}
-
-function CouponSheet({ children, close, closeLabel }) {
-  const modal = useRef()
-  useEffect(() => {
-    const el = modal.current
-    el.showModal()
-    return () => el.close()
-  }, [])
-  return (
-    <dialog
-      ref={modal}
-      className="coupon-sheet"
-      aria-labelledby="coupon-name"
-      onCancel={close}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) close()
-      }}
-    >
-      <div>
-        <button onClick={close} aria-label={closeLabel}>
-          <Icon name="X" />
-        </button>
-        {children}
-      </div>
-    </dialog>
   )
 }

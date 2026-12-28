@@ -191,7 +191,7 @@ export function installSurveys({
 
   const staff = '/api/surveys/:campus'
   app.use(staff, campusOnly, (req, res, next) => (logged(req) ? next() : fail(res, 401, 'login')))
-  const couponData = installCoupons({ app, db, staff, currentVisit, campusOnly, cookies, routes })
+  const couponData = installCoupons({ app, db, staff, currentVisit, campusOnly, cookies, routes, demo })
   app.get(
     staff,
     read(async (sql, req) => {

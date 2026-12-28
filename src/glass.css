@@ -959,10 +959,7 @@
 [data-style='glass'] .club-pass .contours {
   opacity: 0.1;
 }
-[data-style='glass'] .club-used {
-  color: var(--ink);
-}
-[data-style='glass'] :is(.club-saving, .club-used, .link-language) {
+[data-style='glass'] :is(.club-saving, .link-language) {
   border-radius: 6px;
   font-weight: 550;
 }

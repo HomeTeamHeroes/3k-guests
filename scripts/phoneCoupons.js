@@ -1,6 +1,6 @@
 // The static phone sandbox has only fictional records. Live access decisions run in coupons.js.
 import { sampleCoupons, sampleMember, guestTags } from './couponSamples.js'
-import { wallet } from '../couponRules.js'
+import { availableCoupon, wallet } from '../couponRules.js'
 import { tags, couponInput, memberInput } from '../couponModel.js'
 import { guestDate } from '../src/guestDay.js'
 
@@ -32,20 +32,45 @@ export function previewOffers(data, url, body, key) {
     }
     const now = guestDate()
     const member = data.members.find((m) => m.access === sessionStorage.getItem(memberKey))
-    const stay = data.stays.find(
-      (s) =>
-        s.access === sessionStorage.getItem(key) &&
-        s.checkIn <= now &&
-        now <= s.checkOut &&
-        data.programmes.some((p) => p.visible && p.code === s.code),
-    )
+    const stay =
+      scope === 'pajulahti' &&
+      data.stays.find(
+        (s) =>
+          s.access === sessionStorage.getItem(key) &&
+          s.checkIn <= now &&
+          now <= s.checkOut &&
+          data.programmes.some((p) => p.visible && p.code === s.code),
+      )
+    const coupons = scope === 'pajulahti' ? data.coupons : []
+    const uses = (data.couponUses ??= [])
+    const used = uses
+      .filter(
+        (record) =>
+          record.scope === scope &&
+          (record.memberId ? record.memberId === member?.id : !record.stayId || record.stayId === stay?.id),
+      )
+      .map((record) => record.receipt)
+    // The static sandbox only contains sample data and has no server-side fingerprint.
+    const version = (value) => value
+    if (action === 'use') {
+      const rule = coupons.find((item) => item.id === body.id)
+      const usedAt = Date.now()
+      const active = availableCoupon(rule, member, stay, usedAt, version)
+      if (body.cashier !== true || !active || active.offer.version !== body.version)
+        throw new Error('changed')
+      const previous = used.find((item) => item.id === body.id)
+      if (previous) return { ...previous, alreadyUsed: true }
+      const {
+        memberId,
+        stayId,
+        offer: { id, title, benefit },
+      } = active
+      const receipt = { id, title, benefit, usedAt }
+      uses.unshift({ scope, memberId, stayId, receipt })
+      return receipt
+    }
     return {
-      ...wallet(
-        scope === 'pajulahti' ? data.coupons : [],
-        member,
-        scope === 'pajulahti' ? stay : null,
-        !!data.members.length,
-      ),
+      ...wallet(coupons, member, stay, !!data.members.length, Date.now(), used, version),
       sample: member?.id === 1,
       trySample: data.members.some(
         (m) => m.id === 1 && m.access === sampleMember.access && m.email === sampleMember.email,
@@ -83,6 +108,7 @@ export function previewOffers(data, url, body, key) {
     }
     case 'remove-member':
       data.members = data.members.filter((m) => m.id !== id)
+      data.couponUses = data.couponUses?.filter((item) => item.memberId !== id)
       return { ok: true }
     case 'rotate': {
       const code = access()

@@ -39,6 +39,7 @@ const guests = [
   ],
   ['klubi_members', 'id,name,email,tags,"accessHash"', "'pajulahti'", 'id'],
   ['coupons', 'id,campus,rule', 'campus', 'id'],
+  ['coupon_uses', 'campus,coupon,member,stay,used_at,title,benefit', 'campus'],
 ]
 
 async function installGuests(client, role) {
@@ -53,6 +54,11 @@ async function copyGuide(sql, source, includeGuests) {
   source.exec('BEGIN')
   try {
     for (const [table, columns, scope, identity] of includeGuests ? [...tables, ...guests] : tables) {
+      if (
+        table === 'coupon_uses' &&
+        !source.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='coupon_uses'").get()
+      )
+        continue
       const rows = source.prepare(`SELECT ${columns} FROM ${table} WHERE ${scope} IN ('shared','pajulahti')`)
       const placeholders = columns
         .split(',')
@@ -66,6 +72,11 @@ async function copyGuide(sql, source, includeGuests) {
       if (identity)
         await sql.get(`SELECT setval(pg_get_serial_sequence('guide.${table}','${identity}'),
         coalesce(max(${identity}),1),count(*)>0) FROM guide.${table}`)
+      // A receipt can outlive the coupon. Never give its number to a new offer after import.
+      if (table === 'coupon_uses')
+        await sql.get(`SELECT setval(pg_get_serial_sequence('guide.coupons','id'),
+          coalesce(max(id),1),count(*)>0)
+          FROM (SELECT id FROM guide.coupons UNION ALL SELECT coupon FROM guide.coupon_uses) previous`)
     }
   } finally {
     source.exec('ROLLBACK')
@@ -113,7 +124,7 @@ export async function migrateGuide({
       throw new Error('Use a separate restricted runtime login')
     if (upgrade) {
       const current = await sql.get(
-        'SELECT schema_version FROM guide.identity WHERE environment=? AND id=? AND runtime_role=? AND schema_version IN (1,2,3,4) FOR UPDATE',
+        'SELECT schema_version FROM guide.identity WHERE environment=? AND id=? AND runtime_role=? AND schema_version IN (1,2,3,4,5) FOR UPDATE',
         environment,
         upgrade,
         role,
@@ -123,7 +134,8 @@ export async function migrateGuide({
       if (current.schema_version <= 2) await installGuests(client, role)
       if (current.schema_version <= 3)
         await client.query(readFileSync(new URL('./worker.sql', import.meta.url), 'utf8'))
-      await installSecurity(client, role)
+      if (current.schema_version <= 4) await installSecurity(client, role)
+      await installCouponUses(client, role)
       await client.query('COMMIT')
       return upgrade
     }
@@ -139,6 +151,7 @@ export async function migrateGuide({
     await installGuests(client, role)
     await client.query(readFileSync(new URL('./worker.sql', import.meta.url), 'utf8'))
     await installSecurity(client, role)
+    await installCouponUses(client, role)
     if (restore) await restore(sql, id, environment)
     else if (source) await copyGuide(sql, source, includeGuests)
     else
@@ -182,6 +195,11 @@ export async function migrateGuide({
 async function installSecurity(client, role) {
   await client.query(readFileSync(new URL('./security.sql', import.meta.url), 'utf8'))
   await client.query('GRANT UPDATE(mfa_step) ON guide.auth TO ' + pg.escapeIdentifier(role))
+}
+
+async function installCouponUses(client, role) {
+  await client.query(readFileSync(new URL('./coupon-uses.sql', import.meta.url), 'utf8'))
+  await client.query('GRANT SELECT, INSERT ON guide.coupon_uses TO ' + pg.escapeIdentifier(role))
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
