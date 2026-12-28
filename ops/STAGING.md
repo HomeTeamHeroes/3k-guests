@@ -37,3 +37,18 @@ On 28 December 2026 the [tested package](https://github.com/HomeTeamHeroes/3k-gu
 | Recovery | A point-in-time branch recovered version 1 while the source remained at version 3. A separate manual [encrypted restore](RECOVERY.md#evidence-and-limits) included a historical private image. |
 
 These are initial checks. Measure the full rehearsal period, verify the remaining [roadmap checks](../FUTURE_PLANS.md#pajulahti-launch-progress) and repeat on real phones with staff. Keep deployment identifiers, incident notes, credentials and billing records in private operations records.
+
+## Follow-up hosted checks
+
+The second rehearsal on 28 December 2026 used the protected guide and outbox worker on the matching coupon-receipt schema. A schema change during testing stopped the older operator client. The checks were repeated with matching code. Confirm the deployment and database version together before each rehearsal.
+
+| Exercise | Observed result |
+| --- | --- |
+| Staff access | A prefilled account limit returned 429. After expiry the named test account enrolled. Reset invalidated its previous session and setup credential. A code four steps behind failed and a code one step ahead worked. The cross-origin request failed, cookies had the secure flags and disabling the account ended access. |
+| Guest data | An invalid import saved nothing. Two simultaneous imports of the same quoted, two-group list added two stays exactly once. Access required a visible programme. An invalid activity overlap failed. Two sessions editing one plan returned 200 and 409. Each group saw only its own programme. |
+| Offers | The guest, member, event and combined views returned their intended offers. Two simultaneous uses produced one receipt. A different group could not see it. Membership code rotation revoked the old session and logout ended the new one. |
+| Worker | A due local invitation with an active claim stayed claimed. Once the claim expired, overlapping runs recovered it. Subsequent runs kept the same invitation token. This simulated an interruption, without killing a running deployment. |
+| Media | A direct upload attempted after the ten-minute permission expired failed and left no object. The abandoned source was present at ten minutes. The separate one-day lifecycle check is pending. A frozen historical image imported to a fresh private namespace, matched on retry and resisted replacement with different bytes. |
+| Recovery and erasure | The [downloaded EU backup](RECOVERY.md#evidence-and-limits) restored in isolation. A changed answer invalidated the erasure preview. Repeating the preview and applying it to the restored fictional stay cleared its invitation, plan, tags and coupon receipt. The other group and separate Klubi membership survived. The membership was then erased separately. |
+
+Temporary credentials issued for these checks were revoked. Both projects redirected anonymous and retired-credential requests to Vercel sign-in. The small runtime log sample did not establish provider-wide redaction. Verify shared campus networks, device enrolment and account recovery with staff, real phones, peak traffic, a worker redeploy interruption, backup automation, monitoring and owner decisions before launch. The restored copy used a disposable local database. No live erasure or customer import was performed.
