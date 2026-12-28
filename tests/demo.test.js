@@ -2,6 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs'
 import { once } from 'node:events'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import express from 'express'
 import { chromium } from 'playwright'
 
@@ -88,24 +91,28 @@ test('Campus photos agree across entry points and preserve dining and booking im
   }
 })
 
-async function phone(t) {
+const executablePath =
+  process.env.CHROME_PATH ||
+  [
+    'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
+    'C:/Program Files/Google/Chrome/Application/chrome.exe',
+    '/usr/bin/google-chrome',
+    '/usr/bin/chromium',
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  ].find(existsSync)
+
+async function demoSite(t) {
   const app = express()
   app.use(base, express.static('dist-demo'))
   const server = app.listen(0, '127.0.0.1')
   t.after(() => server.close())
   await once(server, 'listening')
-  const site = 'http://127.0.0.1:' + server.address().port + base
-  const browser = await chromium.launch({
-    executablePath:
-      process.env.CHROME_PATH ||
-      [
-        'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
-        'C:/Program Files/Google/Chrome/Application/chrome.exe',
-        '/usr/bin/google-chrome',
-        '/usr/bin/chromium',
-        '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-      ].find(existsSync),
-  })
+  return 'http://127.0.0.1:' + server.address().port + base
+}
+
+async function phone(t) {
+  const site = await demoSite(t)
+  const browser = await chromium.launch({ executablePath })
   t.after(() => browser.close())
   const page = await browser.newPage({
     viewport: { width: 390, height: 844 },
@@ -1570,6 +1577,86 @@ test('Oma Klubi works in Finnish and English and keeps coupons when switching la
   await page.getByText('Fatbike 3 tunniksi').waitFor()
   assert.equal(await page.locator('.coupon-history').count(), 0)
   assert.deepEqual(errors, [])
+})
+
+test('Oma Klubi preserves old and new receipt times across a browser restart and shares resets', async (t) => {
+  const site = await demoSite(t)
+  const profile = await mkdtemp(join(tmpdir(), 'oma-klubi-test-'))
+  let browser
+  t.after(async () => {
+    await browser?.close()
+    await rm(profile, { recursive: true, force: true, maxRetries: 3 })
+  })
+  async function launch() {
+    browser = await chromium.launchPersistentContext(profile, {
+      executablePath,
+      viewport: { width: 390, height: 844 },
+      isMobile: true,
+      hasTouch: true,
+    })
+    return browser.pages()[0]
+  }
+  const link = site + 'pajulahti/oma-klubi/?lang=fi'
+  const first = await launch()
+  const oldTime = '2026-12-20T08:13:59.000Z'
+  const newTime = '2026-12-21T09:00:21.000Z'
+  await first.clock.setFixedTime(new Date(newTime))
+  await first.goto(site)
+  await first.evaluate((time) => {
+    sessionStorage.setItem(
+      'guestbook.oma-klubi.demo.v1',
+      JSON.stringify({ signedIn: true, used: { 'pajulahti/meal': Date.parse(time) } }),
+    )
+  }, oldTime)
+  await first.goto(link)
+  const times = (page) => page.locator('.coupon-history time').evaluateAll((els) => els.map((e) => e.dateTime))
+  await first.locator('.coupon-history time').waitFor()
+  assert.deepEqual(await times(first), [oldTime])
+  await first.locator('.club-list button').tap()
+  await first.getByRole('checkbox', { name: /Olen myyjä/ }).check()
+  await first.getByRole('button', { name: 'Käytä demokuponki' }).tap()
+  await first.getByText('Kuponki käytetty', { exact: true }).waitFor()
+  await browser.close()
+
+  const reopened = await launch()
+  await reopened.goto(link)
+  await reopened.locator('.coupon-history time').first().waitFor()
+  assert.deepEqual(await times(reopened), [newTime, oldTime])
+  assert.equal(await reopened.locator('.club-list button').count(), 0)
+  await reopened.locator('.coupon-history button').first().tap()
+  await reopened.getByText('Kuponki on jo käytetty').waitFor()
+  assert.equal(await reopened.getByRole('dialog').locator('time').getAttribute('datetime'), newTime)
+  await reopened.getByRole('button', { name: 'Valmis' }).tap()
+
+  const other = await browser.newPage()
+  await other.goto(site + 'kisakallio/oma-klubi/?lang=fi')
+  await other.getByText('Padel kahdelle').waitFor()
+  assert.deepEqual(await times(other), [])
+  await other.getByRole('button', { name: 'Palauta demo' }).tap()
+  await reopened.locator('.club-list button').first().waitFor()
+  assert.deepEqual(await times(reopened), [])
+  await reopened.reload()
+  await reopened.getByText('Fatbike 3 tunniksi').waitFor()
+  assert.equal(await reopened.locator('.club-list button').count(), 2)
+})
+
+test('Oma Klubi warns when persistent storage is blocked and keeps the receipt in this tab', async (t) => {
+  const { page, site } = await phone(t)
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {
+      get() {
+        throw new DOMException('Storage blocked', 'SecurityError')
+      },
+    })
+  })
+  await page.goto(site + 'pajulahti/oma-klubi/?lang=fi')
+  await page.locator('.club-list button').first().tap()
+  await page.getByRole('checkbox').check()
+  await page.getByRole('button', { name: 'Käytä demokuponki' }).tap()
+  await page.getByRole('button', { name: 'Valmis' }).tap()
+  await page.getByRole('alert').filter({ hasText: 'Kuponkihistoriaa ei voitu' }).waitFor()
+  await page.reload()
+  assert.equal(await page.locator('.coupon-history time').getAttribute('datetime'), '2026-12-21T09:00:00.000Z')
 })
 
 test('Oma Klubi keeps earlier coupons spent without assigning a false redemption time', async (t) => {

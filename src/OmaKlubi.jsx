@@ -2,11 +2,12 @@ import React, { useLayoutEffect, useRef, useState } from 'react'
 import { Action, Icon, Photo, useGuide, guestLink } from './common'
 import { guestLocale } from './guestDay'
 import { clubCopy } from './clubCopy'
+import { useClubDemo } from './useClubDemo'
 import CouponWallet, { useWallet } from './CouponWallet'
 import { CouponDialog, UsedCoupons } from './CouponUse'
 import './club.css'
 
-// Fictional, tab-local demonstration. No credentials, account lookup or coupon API.
+// Fictional demonstration. No credentials, account lookup or coupon API.
 const member = { name: 'Elin Lind', email: 'elin.lind@example.com', number: 'DEMO 0842', since: 2023 }
 const purchases = [
   ['winter', 320],
@@ -14,28 +15,6 @@ const purchases = [
   ['autumn', 150],
 ]
 const total = purchases.reduce((sum, [, amount]) => sum + amount, 0)
-const sessionKey = 'guestbook.oma-klubi.demo.v1'
-const initial = { signedIn: true, used: {} }
-
-function readDemo() {
-  try {
-    const saved = JSON.parse(sessionStorage.getItem(sessionKey))
-    if (typeof saved?.signedIn !== 'boolean' || !saved.used || typeof saved.used !== 'object') return initial
-    // Older tabs only recorded the coupon key. Keep it spent without inventing a time.
-    const used = Array.isArray(saved.used)
-      ? Object.fromEntries(saved.used.map((key) => [key, null]))
-      : Object.fromEntries(
-          Object.entries(saved.used).filter(
-            ([, time]) =>
-              time === null || (Number.isSafeInteger(time) && Number.isFinite(new Date(time).getTime())),
-          ),
-        )
-    return { signedIn: saved.signedIn, used }
-  } catch {
-    // Private browsing may disable storage.
-  }
-  return initial
-}
 
 function stayDates(day, lang) {
   const date = new Date(day + 'T12:00Z')
@@ -120,7 +99,7 @@ function Dashboard({ motif, official, managed = false }) {
   const { c, scope, lang, t, date, photo, scroller } = useGuide()
   const { link, badge } = guestLink(official, lang)
   const copy = clubCopy(lang)
-  const [demo, setDemo] = useState(readDemo)
+  const { demo, signIn: setSignedIn, redeem, reset } = useClubDemo()
   const [sheet, show] = useState('')
   const [message, announce] = useState('')
   const opener = useRef(null)
@@ -178,19 +157,13 @@ function Dashboard({ motif, official, managed = false }) {
   const changeSignIn = (signedIn) => (event) => {
     opener.current = event.currentTarget
     scroller.current?.scrollTo(0, 0)
-    update({ ...demo, signedIn }, signedIn ? copy.signedIn : copy.signedOut)
+    setSignedIn(signedIn)
+    announce(signedIn ? copy.signedIn : copy.signedOut)
+    close()
   }
-  function save(next) {
-    setDemo(next)
-    try {
-      sessionStorage.setItem(sessionKey, JSON.stringify(next))
-    } catch {
-      // The demo still works in memory.
-    }
-  }
-  function update(next, status) {
-    save(next)
-    announce(status)
+  function resetDemo() {
+    reset()
+    announce(copy.resetDone)
     close()
   }
 
@@ -206,6 +179,11 @@ function Dashboard({ motif, official, managed = false }) {
           <Icon name="Info" size={16} />
           {copy.demo}
         </p>
+        {demo.signedIn && demo.temporary && (
+          <p role="alert" className="club-disclaimer">
+            {copy.temporaryHistory}
+          </p>
+        )}
       </div>
       <div role="status" aria-atomic="true" className="sr-only">
         {message}
@@ -294,7 +272,7 @@ function Dashboard({ motif, official, managed = false }) {
                 <Icon name="LogOut" size={18} />
                 {copy.signOut}
               </button>
-              <button onClick={() => update(initial, copy.resetDone)}>
+              <button onClick={resetDemo}>
                 <Icon name="RotateCcw" size={18} />
                 {copy.reset}
               </button>
@@ -374,7 +352,7 @@ function Dashboard({ motif, official, managed = false }) {
           close={close}
           redeem={() => {
             opener.current = null
-            save({ ...demo, used: { ...demo.used, [scope + '/' + offer.id]: Date.now() } })
+            return redeem(scope + '/' + offer.id)
           }}
         />
       )}

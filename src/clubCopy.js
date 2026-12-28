@@ -13,6 +13,11 @@ export function clubCopy(lang) {
       'Demo · Fictional member details',
       'Demo med fiktiva medlemsuppgifter',
     ),
+    temporaryHistory: local(
+      'Kuponkihistoriaa ei voitu tallentaa pysyvästi tähän selaimeen.',
+      'This browser could not save your coupon history for future visits.',
+      'Kuponghistoriken kunde inte sparas för kommande besök i den här webbläsaren.',
+    ),
     spending: local('Vuoden ostot', 'Spending this year', 'Årets köp'),
     remaining: (amount) =>
       local(

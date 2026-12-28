@@ -86,7 +86,9 @@ Tap **Klubi**, **Club** or **Klubb** in the bottom bar to open Oma Klubi as Elin
 
 Tap the card, purchase total, coupons or booking for details. Each campus has its own sample benefits. To try the cashier step, check **Olen myyjä ja vahvistan käytön**, then tap **Käytä demokuponki**. Open **Käytetyt kupongit** to see when each coupon was used.
 
-After signing out, choose **Kokeile demoa**, **Try the demo** or **Prova demon** to return directly to Elin’s account with your coupon history intact. You can also try the simulated email sign-in. No credentials are collected, no email is sent and the sample coupons have no value. Sign-in and coupon use stay in the current browser tab. **Reset demo** restores the sample benefits for both campuses. The membership link below the demo opens the official Finnish website.
+After signing out, choose **Kokeile demoa**, **Try the demo** or **Prova demon** to return directly to Elin’s account with your coupon history intact. You can also try the simulated email sign-in. No credentials are collected, no email is sent and the sample coupons have no value. Sign-in stays in the current tab. The membership link below the demo opens the official Finnish website.
+
+The demo saves coupon IDs and timestamps in this browser on this device. Reopen the same site in the same browser to see them under **Käytetyt kupongit**. Times use Helsinki time. Private browsing, blocked storage or clearing site data can remove this history. **Palauta demo** clears it and restores the sample benefits for both campuses.
 
 ## Start locally
 
