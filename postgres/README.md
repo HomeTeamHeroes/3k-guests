@@ -53,6 +53,10 @@ For the private staging worker, run `npm run build:worker` from the repository r
 
 The worker never touches SMTP delivery states or calls a provider. Preserve any uncertain delivery for manual provider reconciliation by delivery key before considering a retry. Live delivery requires a separate integration and approval. The SQLite fallback keeps its original local timer.
 
+## Backup and restore
+
+See the [independent recovery runbook](../ops/RECOVERY.md) for the staging backup, age key custody, EU archive, restore and freshness checks. Never reuse the source project for a recovery drill.
+
 ## Staff access
 
 Fresh installations use schema version 4. For a version 1, 2 or 3 staging rehearsal, stop the app, take a backup, then use the original migration shell with the expected `GUIDE_PG_ID` and run `npm run guide:migrate -- --upgrade`. This adds any missing guest tables and assigns delivery keys to existing invitations. It preserves PostgreSQL accounts, guide records and invitation status. The migration checks the identity, environment, role and original version. Existing staff passwords, setup codes and sessions from SQLite are excluded.

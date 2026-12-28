@@ -80,7 +80,16 @@ async function installStaff(client, role) {
     GRANT SELECT,INSERT,UPDATE,DELETE ON guide.login_limits TO ${login}`)
 }
 
-export async function migrateGuide({ url, environment, role, source, upgrade, includeGuests = false }) {
+export async function migrateGuide({
+  url,
+  environment,
+  role,
+  source,
+  upgrade,
+  includeGuests = false,
+  restore,
+}) {
+  if (restore && (source || upgrade || includeGuests)) throw new Error('Recovery requires a fresh database')
   if (!['staging', 'test'].includes(environment) || !/^[a-z][a-z0-9_]{0,62}$/.test(role ?? ''))
     throw new Error('Expected private environment and restricted runtime login')
   const client = new pg.Client(postgresConfig(url))
@@ -88,6 +97,12 @@ export async function migrateGuide({ url, environment, role, source, upgrade, in
   try {
     await client.query('BEGIN')
     const sql = statements(client)
+    if (
+      restore &&
+      (await sql.get(`SELECT 1 FROM pg_catalog.pg_tables
+      WHERE schemaname NOT IN ('pg_catalog','information_schema') LIMIT 1`))
+    )
+      throw new Error('Recovery requires a new empty database')
     if (
       !(await sql.get(
         `SELECT 1 FROM pg_roles WHERE rolname=? AND rolcanlogin AND NOT rolsuper
@@ -121,7 +136,8 @@ export async function migrateGuide({ url, environment, role, source, upgrade, in
     await installStaff(client, role)
     await installGuests(client, role)
     await client.query(readFileSync(new URL('./worker.sql', import.meta.url), 'utf8'))
-    if (source) await copyGuide(sql, source, includeGuests)
+    if (restore) await restore(sql, id, environment)
+    else if (source) await copyGuide(sql, source, includeGuests)
     else
       for (const scope of ['shared', 'pajulahti']) {
         const doc = validate(scope, seed(scope))

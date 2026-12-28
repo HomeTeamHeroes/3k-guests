@@ -4,9 +4,9 @@ Launch the guide at **`opas.kolmekampusta.fi`** with a **Pajulahti** pilot, then
 
 ## Pajulahti launch progress
 
-**6 of 10 steps implemented in rehearsal.** The [tracker on `main`](https://github.com/HomeTeamHeroes/3k-guests/blob/main/FUTURE_PLANS.md#pajulahti-launch-progress) counts only merged implementations. A change visible only on `review` still needs its PR checks and merge. **Next is step 7, backups and recovery.**
+**7 of 10 steps implemented in rehearsal.** The [tracker on `main`](https://github.com/HomeTeamHeroes/3k-guests/blob/main/FUTURE_PLANS.md#pajulahti-launch-progress) counts only merged implementations. A change visible only on `review` still needs its PR checks and merge. **Next is step 8, security and data protection.**
 
-**Customer launch is pending.** The [private rehearsal](postgres/README.md) covers the guide, staff, guests, scheduled test outbox and publication cache on disposable PostgreSQL plus simulated private Blob storage. The public demos still use sample data. Hosted verification, real guest imports and email delivery are pending.
+**Customer launch is pending.** The [private rehearsal](postgres/README.md) covers guide, staff, guests, scheduled work, caching and encrypted recovery on disposable PostgreSQL with simulated storage. The public demos still use sample data. Hosted verification, real guest imports and email delivery are pending.
 
 | Step | Deliverable | Work status | Merge into `main` and checks | Remaining work |
 | --- | --- | --- | --- | --- |
@@ -15,8 +15,8 @@ Launch the guide at **`opas.kolmekampusta.fi`** with a **Pajulahti** pilot, then
 | 3 | Events, stays, activities, surveys, coupons and Klubi | Complete in rehearsal | [PR #11](https://github.com/HomeTeamHeroes/3k-guests/pull/11) · [Tests passed](https://github.com/HomeTeamHeroes/3k-guests/actions/runs/52181892324) | Verify concurrent guest access, imports and reporting on protected staging. Scheduled processing follows in step 5. |
 | 4 | Private image uploads and migration | Implemented · simulated Blob | [PR #12](https://github.com/HomeTeamHeroes/3k-guests/pull/12) · [Tests passed](https://github.com/HomeTeamHeroes/3k-guests/actions/runs/52243228121) | Verify direct uploads, expiry, historical restore and withdrawal on protected staging with a private Frankfurt store. |
 | 5 | Scheduled surveys and expired sessions | Complete in rehearsal | [PR #13](https://github.com/HomeTeamHeroes/3k-guests/pull/13) · [Tests passed](https://github.com/HomeTeamHeroes/3k-guests/actions/runs/52245002530) | Verify the 15-minute schedule and redeploy recovery on protected staging. Keep external delivery disconnected. |
-| 6 | Public caching and cost controls | Complete in rehearsal | [PR #14](https://github.com/HomeTeamHeroes/3k-guests/pull/14) · [Checks](https://github.com/HomeTeamHeroes/3k-guests/pull/14/checks) | Measure real traffic, database wake-ups and provider spend on staging. Set budget alerts before launch. |
-| 7 | Backups and recovery | Pending | — | Automate encrypted backups and time a full database and media restore. |
+| 6 | Public caching and cost controls | Complete in rehearsal | [PR #14](https://github.com/HomeTeamHeroes/3k-guests/pull/14) · [Tests passed](https://github.com/HomeTeamHeroes/3k-guests/actions/runs/52246733031) | Measure real traffic, database wake-ups and provider spend on staging. Set budget alerts before launch. |
+| 7 | Encrypted backups and restore rehearsal | Local restore verified | [PR #15](https://github.com/HomeTeamHeroes/3k-guests/pull/15) · [Checks](https://github.com/HomeTeamHeroes/3k-guests/pull/15/checks) | Verify Neon restore history, EU R2 locks, scheduler, alerts and a timed off-site restore. See the [runbook](ops/RECOVERY.md). |
 | 8 | Security and privacy | Pending | — | Verify staff and guest access, retention, deletion and provider agreements. |
 | 9 | Production deployment | Pending | — | After approval, deploy to `opas.kolmekampusta.fi` and check HTTPS and QR links. |
 | 10 | Staff training and Pajulahti pilot | Pending | — | Rehearse a stay with staff and review feedback before adding Kisakallio. |
