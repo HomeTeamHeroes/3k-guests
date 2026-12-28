@@ -6,7 +6,7 @@ A Finnish, English and Swedish guest guide for Pajulahti and Kisakallio. The pub
 
 On your phone, open the Vercel review in [Finnish](https://3k-guests-git-review-jussi-saarinens-projects.vercel.app/demo/?lang=fi) or [English](https://3k-guests-git-review-jussi-saarinens-projects.vercel.app/demo/?lang=en). Sign in to Vercel if prompted. The interactive preview pairs the sample guide with the **Guests and surveys** workspace for Pajulahti. It uses fictional records in this browser only. Test invitations become available in the outbox when you open or refresh the demo after their scheduled time. No email is sent. Reset the samples to start over or bring expired stays up to date.
 
-Run `npm run test:phone` to build and check this preview locally. The read-only guide at the root and GitHub Pages stay separate from the survey demo.
+Run `npm run test:phone` to build and check this preview locally. The public [guest guide](https://3k-guests.vercel.app/) is separate from the protected survey preview.
 
 ### Coupons and Klubi
 
@@ -54,32 +54,32 @@ The local demo listens only on 127.0.0.1. It uses in-memory SQLite, separate ses
 
 ## Public test sample
 
-Use [3k-guests.vercel.app](https://3k-guests.vercel.app/) for public testing. [GitHub Pages](https://hometeamheroes.github.io/3k-guests/) publishes the same sample from `main`. Both use fictional Klubi data. Coupon receipts stay in the browser on each site. Test account-based history across devices on protected Pajulahti staging.
+Share [3k-guests.vercel.app](https://3k-guests.vercel.app/) with testers. This is the only public sample. It uses fictional Klubi data and saves coupon receipts in the current browser. Test account-based history across devices on protected Pajulahti staging.
 
-Open either guestbook on GitHub Pages in your language.
+Choose a campus and language to open the guide directly.
 
 | Campus | Finnish | English | Swedish |
 | --- | --- | --- | --- |
-| Pajulahti | [FI](https://hometeamheroes.github.io/3k-guests/pajulahti/?lang=fi) | [EN](https://hometeamheroes.github.io/3k-guests/pajulahti/?lang=en) | [SV](https://hometeamheroes.github.io/3k-guests/pajulahti/?lang=sv) |
-| Kisakallio | [FI](https://hometeamheroes.github.io/3k-guests/kisakallio/?lang=fi) | [EN](https://hometeamheroes.github.io/3k-guests/kisakallio/?lang=en) | [SV](https://hometeamheroes.github.io/3k-guests/kisakallio/?lang=sv) |
+| Pajulahti | [FI](https://3k-guests.vercel.app/pajulahti/?lang=fi) | [EN](https://3k-guests.vercel.app/pajulahti/?lang=en) | [SV](https://3k-guests.vercel.app/pajulahti/?lang=sv) |
+| Kisakallio | [FI](https://3k-guests.vercel.app/kisakallio/?lang=fi) | [EN](https://3k-guests.vercel.app/kisakallio/?lang=en) | [SV](https://3k-guests.vercel.app/kisakallio/?lang=sv) |
 
 New guests at Pajulahti and Kisakallio start in Glass in Finnish, English and Swedish. The style bar above the campus picker and both home pages offers Glass and Classic. The static demos show this bar by default. The guest header keeps the full logo, search and language controls together on mobile.
 
 Guest links use [reviewed destinations](src/guestLinks.js) in the selected language when available. Swedish falls back to English, then Finnish. An EN or FI badge identifies a different destination language. Check the actual page, campus and product before adding a translation. The [demo photo list](scripts/demo-photos.json) records the sources and translated descriptions of the extra images.
 
-The guest language selector includes FI, EN and SV on GitHub Pages, the Node server and draft previews. The [Swedish dictionary](scripts/sv.json) uses the English sample text as keys. The demo build checks for missing translations. The staff app still edits Finnish and English. New copy on the server falls back to English, then Finnish, until a Swedish translation is added to the dictionary.
+The guest language selector includes FI, EN and SV on the public sample, the Node server and draft previews. The [Swedish dictionary](scripts/sv.json) uses the English sample text as keys. The demo build checks for missing translations. The staff app still edits Finnish and English. New copy on the server falls back to English, then Finnish, until a Swedish translation is added to the dictionary.
 
 The public demo uses the repository’s sample content and bundled photos. Times and upcoming cards follow the Helsinki calendar. The Services shortcut replaces the map. The demo has no staff screens, map pages, API, database or uploads. External links, calls and email links still go to their real destinations. This is a design preview. Confirm schedules and photo reuse before using it as a production guest guide.
 
-Run `npm run build:demo` to create `dist-demo/` for the `/3k-guests/` project path. Each guest page has its own directory entry for direct links and refreshes. Run `npm run test:demo` to rebuild and test those pages locally. The [Pages workflow](.github/workflows/pages.yml) publishes only that build after successful checks on `main`. Updates to the staff database stay on the Node server.
+Run `npm run build:demo` to create `dist-demo/`. Set `DEMO_BASE_PATH=/` for the Vercel layout. The default `/3k-guests/` path is still tested locally. Each guest page supports direct links and refreshes. GitHub Pages and its [publishing workflow](.github/workflows/pages.yml) are disabled.
 
 ### Phone reviews before merging
 
 Bookmark [Pajulahti](https://3k-guests-git-review-jussi-saarinens-projects.vercel.app/pajulahti/?lang=fi) and [Kisakallio](https://3k-guests-git-review-jussi-saarinens-projects.vercel.app/kisakallio/?lang=fi) on your phone. Sign in to Vercel if prompted. Both links open in Finnish. Use the language selector for English and Swedish.
 
 1. Push changes to [review](https://github.com/HomeTeamHeroes/3k-guests/tree/review). Vercel builds the same read-only demo at the site root and updates both bookmarks after a successful deployment.
-2. Open a pull request from `review` to `main`. The [Guestbook tests](.github/workflows/review.yml) run on opening and on each update. They cover the app, the Pages demo under `/3k-guests/` and the Vercel demo under `/`. To reproduce locally, run `npm run verify`, then run `npm run test:demo` with `DEMO_BASE_PATH=/`.
-3. Check both campuses on a phone. After the tests and review pass, merge the pull request to publish the same revision to Vercel production and GitHub Pages. Verify both public links. Keep the `review` branch for the next round and sync it with `main` before starting new work.
+2. Open a pull request from `review` to `main`. The [Guestbook tests](.github/workflows/review.yml) run on opening and on each update. They cover the app and the static sample under both `/3k-guests/` and `/`. To reproduce locally, run `npm run verify`, then run `npm run test:demo` with `DEMO_BASE_PATH=/`.
+3. Check both campuses on a phone. After the tests and review pass, merge the pull request into `main`. Verify that [the public sample](https://3k-guests.vercel.app/) opens without sign-in and the review links still require Vercel access. Keep the `review` branch for the next round and sync it with `main` before starting new work.
 
 Develop the public sample in this repository. Keep the Vercel build filter aligned with `vercel.json` so only `review` and `main` build. Only the production domain should be public. The protected preview includes a browser-only survey sandbox. The static production build excludes it. The customer domain, reviewed live content and production account database are separate launch decisions.
 
@@ -89,8 +89,8 @@ Tap **Klubi**, **Club** or **Klubb** in the bottom bar to open Oma Klubi as Elin
 
 | Campus | Finnish | English | Swedish |
 | --- | --- | --- | --- |
-| Pajulahti | [FI](https://hometeamheroes.github.io/3k-guests/pajulahti/oma-klubi/?lang=fi) | [EN](https://hometeamheroes.github.io/3k-guests/pajulahti/oma-klubi/?lang=en) | [SV](https://hometeamheroes.github.io/3k-guests/pajulahti/oma-klubi/?lang=sv) |
-| Kisakallio | [FI](https://hometeamheroes.github.io/3k-guests/kisakallio/oma-klubi/?lang=fi) | [EN](https://hometeamheroes.github.io/3k-guests/kisakallio/oma-klubi/?lang=en) | [SV](https://hometeamheroes.github.io/3k-guests/kisakallio/oma-klubi/?lang=sv) |
+| Pajulahti | [FI](https://3k-guests.vercel.app/pajulahti/oma-klubi/?lang=fi) | [EN](https://3k-guests.vercel.app/pajulahti/oma-klubi/?lang=en) | [SV](https://3k-guests.vercel.app/pajulahti/oma-klubi/?lang=sv) |
+| Kisakallio | [FI](https://3k-guests.vercel.app/kisakallio/oma-klubi/?lang=fi) | [EN](https://3k-guests.vercel.app/kisakallio/oma-klubi/?lang=en) | [SV](https://3k-guests.vercel.app/kisakallio/oma-klubi/?lang=sv) |
 
 Tap the card, purchase total, coupons or booking for details. Each campus has its own sample benefits. To try the cashier step, check **Olen myyjä ja vahvistan käytön**, then tap **Käytä demokuponki**. Open **Käytetyt kupongit** to see when each coupon was used.
 

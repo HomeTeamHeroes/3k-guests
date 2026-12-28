@@ -1,12 +1,12 @@
 # Private Pajulahti guide rehearsal
 
-Use Node 24, `npm ci` and `npm run build`. The app uses SQLite by default. GitHub Pages and the Vercel review demo still build static samples. Keep all database variables out of those projects.
+Use Node 24, `npm ci` and `npm run build`. The app uses SQLite by default. The public Vercel sample and protected preview are static builds. Keep all database variables out of both builds.
 
 ## Run the contracts
 
 1. Start a disposable PostgreSQL 18 instance listening only on 127.0.0.1. Use a throwaway administrator with permission to create databases and roles.
 2. In the test shell only, set `GUIDE_TEST_POSTGRES` to its administrator URL ending in `/postgres`. Run `npm run test:postgres`. Each test file creates a random database and restricted login and removes them on completion. Discard the cluster after testing.
-3. In a clean shell without database variables, run `npm run verify` for SQLite and GitHub Pages. Review CI also tests the root-path Vercel build.
+3. In a clean shell without database variables, run `npm run verify` for SQLite and the static sample under `/3k-guests/`. Review CI also tests the Vercel build at `/`.
 
 The [Content API](../tests/content.test.js), [MCP](../tests/mcp.test.js) and [staff browser](../tests/assistant-edits.test.js) suites exercise the same HTTP handlers. The PostgreSQL run holds a row lock until two blocked editors are visible in separate sessions, checks guest reads, then releases the lock. The [import tests](../tests/postgres.js) compare original text, versions, history and recovery records, verify key rotation and use the next generated IDs.
 

@@ -2,7 +2,7 @@
 
 Launch the full standalone guest app without the campus map at **`opas.kolmekampusta.fi`** using **Vercel Pro and Neon Launch**. Start with Pajulahti. Keep the existing Drupal website at `www.kolmekampusta.fi`. An ordinary link from Drupal is enough for launch. [Sharing selected public content with Drupal](#drupal-integration-in-milestone-2) follows in the second [roadmap milestone](FUTURE_PLANS.md#2-reduce-operational-workload).
 
-**Status.** The [first hosted rehearsal](ops/STAGING.md#first-hosted-rehearsal) verified the private Vercel guide and worker with Neon, private Blob and an encrypted EU R2 restore. The [temporary backup scheduler](ops/RECOVERY.md#protected-scheduler-and-s3-checks) runs separately in Frankfurt. Its first unattended copy passed signed receipt and manifest verification. Both public demos remain on sample data. The week of measurements, operational checks, owner approval, production release and DNS changes are pending.
+**Status.** The [first hosted rehearsal](ops/STAGING.md#first-hosted-rehearsal) verified the private Vercel guide and worker with Neon, private Blob and an encrypted EU R2 restore. The [temporary backup scheduler](ops/RECOVERY.md#protected-scheduler-and-s3-checks) runs separately in Frankfurt. Its first unattended copy passed signed receipt and manifest verification. The public guide and protected preview use sample data. The week of measurements, operational checks, owner approval, production release and DNS changes are pending.
 
 ## Monthly cost
 
@@ -42,7 +42,7 @@ The [current Node app](server.js) uses SQLite, local files and an in-process tim
 | Data | Use a separate production [Neon PostgreSQL project in Frankfurt](https://neon.com/docs/introduction/regions). Keep database credentials on the server. Use a restricted runtime role, separate migration and backup roles, and [pooled connections](https://neon.com/docs/connect/connection-pooling) for requests. |
 | Media | Store uploads in [private Vercel Blob](https://vercel.com/docs/vercel-blob) in Frankfurt. Serve approved public images only while referenced by a published document. Keep draft and historical images available to authorised staff. |
 | Releases | Create a separate production Vercel project with its own build configuration. Deploy reviewed, tested `main` changes there. Staff publish content through the admin panel without waiting for a code release. |
-| Review and staging | Keep [the current Vercel build](vercel.json) on `review` for [the public demo](https://3k-demo.vercel.app/). Keep [GitHub Pages](.github/workflows/pages.yml) read-only. Both use samples only. Protect full staging with sign-in and separate test data, keys and storage. Keep live credentials out of previews, demos and the proof. |
+| Review and staging | [Vercel](vercel.json) publishes the [public sample](https://3k-guests.vercel.app/) from `main`. The [interactive preview](https://3k-demo.vercel.app/) builds from `review` and requires Vercel sign-in. Keep GitHub Pages disabled. Protect full staging with sign-in and separate test data, keys and storage. Keep live credentials out of previews, demos and the proof. |
 
 ### Measure and control usage
 

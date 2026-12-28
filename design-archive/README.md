@@ -25,4 +25,4 @@ For the complete historical project including original assets, a separate Git wo
 git worktree add --detach ../3k-guests-style-reference c321fe750253265f4f537e9212c54deac70d5322
 ```
 
-The archive and preview stay outside the published GitHub Pages build.
+The archive and preview stay outside the public Vercel sample.
