@@ -380,12 +380,22 @@ test('Staff import, programme, invitation, mobile guest form and reporting in se
   await btn(admin, 'Import guests').click()
   await btn(admin, 'Show code').click()
   const access = await admin.locator('.survey-row code').textContent()
+  // Switching tabs refreshes the roster and makes the form inert. Wait for
+  // this request and React's update before entering the required fields.
+  const endpoint = host + '/api/surveys/pajulahti'
+  const loaded = admin.waitForResponse((r) => r.url() === endpoint && r.request().method() === 'GET')
   await btn(admin, 'Programmes').click()
+  assert.equal((await loaded).status(), 200)
+  await admin.locator('.survey-admin[aria-busy="false"] .survey-section:not([inert])').waitFor()
   await field('Event code').fill('JOULU26')
   await field('Event name').fill('Joulu Pajulahdessa')
   await field('Programme EN').fill('Meet in the reception hall.')
   await field('Programme FI').fill('Tapaamme vastaanotossa.')
+  assert.equal(await field('Event code').inputValue(), 'JOULU26')
+  assert.equal(await field('Event name').inputValue(), 'Joulu Pajulahdessa')
+  const saved = admin.waitForResponse(endpoint + '/programme')
   await btn(admin, 'Save programme').click()
+  assert.equal((await saved).status(), 200)
   await admin.getByText('Programme saved.').waitFor()
   const guest = await open(360)
   await guest.goto('/pajulahti?lang=en')
@@ -427,7 +437,6 @@ test('Staff import, programme, invitation, mobile guest form and reporting in se
   await admin.getByText('Helpful reception team').waitFor()
   assert.equal(await admin.locator('.survey-metrics b').nth(2).innerText(), '100%')
   // Import a second cohort to check the event and campaign filters against actual invitations.
-  const endpoint = host + '/api/surveys/pajulahti'
   async function staffPost(path, data) {
     const result = await admin.request.post(endpoint + path, { data, headers: { 'X-Guide': 'staff' } })
     assert.ok(result.ok())

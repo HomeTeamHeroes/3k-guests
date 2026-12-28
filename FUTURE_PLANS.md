@@ -4,7 +4,7 @@ Launch the guide at **`opas.kolmekampusta.fi`** with a **Pajulahti** pilot, then
 
 ## Pajulahti launch progress
 
-**8 of 10 steps have a rehearsal implementation.** The [tracker on `main`](https://github.com/HomeTeamHeroes/3k-guests/blob/main/FUTURE_PLANS.md#pajulahti-launch-progress) counts only merged implementations. A change visible only on `review` still needs its PR checks and merge. **Next is step 9, protected staging and launch checks. Production deployment requires separate approval.**
+**8 of 10 steps have a rehearsal implementation.** The [tracker on `main`](https://github.com/HomeTeamHeroes/3k-guests/blob/main/FUTURE_PLANS.md#pajulahti-launch-progress) counts only merged implementations. A change visible only on `review` still needs its PR checks and merge. **Step 9 is in progress. Next, verify the [staging package](ops/STAGING.md) on dedicated protected infrastructure. Production deployment requires separate approval.**
 
 **Customer launch is pending.** The [private rehearsal](postgres/README.md) covers guide, staff, guests, scheduled work, caching, encrypted recovery, MFA and erasure controls on disposable PostgreSQL with simulated storage. The public demos still use sample data. Hosted verification, real guest imports and email delivery are pending.
 
@@ -17,8 +17,8 @@ Launch the guide at **`opas.kolmekampusta.fi`** with a **Pajulahti** pilot, then
 | 5 | Scheduled surveys and expired sessions | Complete in rehearsal | [PR #13](https://github.com/HomeTeamHeroes/3k-guests/pull/13) · [Tests passed](https://github.com/HomeTeamHeroes/3k-guests/actions/runs/52245002530) | Verify the 15-minute schedule and redeploy recovery on protected staging. Keep external delivery disconnected. |
 | 6 | Public caching and cost controls | Complete in rehearsal | [PR #14](https://github.com/HomeTeamHeroes/3k-guests/pull/14) · [Tests passed](https://github.com/HomeTeamHeroes/3k-guests/actions/runs/52246733031) | Measure real traffic, database wake-ups and provider spend on staging. Set budget alerts before launch. |
 | 7 | Encrypted backups and restore rehearsal | Local restore verified | [PR #15](https://github.com/HomeTeamHeroes/3k-guests/pull/15) · [Tests passed](https://github.com/HomeTeamHeroes/3k-guests/actions/runs/52248396937) | Verify Neon restore history, EU R2 locks, scheduler, alerts and a timed off-site restore. See the [runbook](ops/RECOVERY.md). |
-| 8 | Security and data protection review | Technical review complete · owner approval pending | [PR #16](https://github.com/HomeTeamHeroes/3k-guests/pull/16) · [Checks](https://github.com/HomeTeamHeroes/3k-guests/pull/16/checks) | Complete the [hosted checks and data-owner decisions](ops/SECURITY.md) before any customer launch. |
-| 9 | Production deployment | Pending | — | After approval, deploy to `opas.kolmekampusta.fi` and check HTTPS and QR links. |
+| 8 | Security and data protection review | Technical review complete · owner approval pending | [PR #16](https://github.com/HomeTeamHeroes/3k-guests/pull/16) · [Tests passed](https://github.com/HomeTeamHeroes/3k-guests/actions/runs/52250745215) | Complete the [hosted checks and data-owner decisions](ops/SECURITY.md) before any customer launch. |
+| 9 | Production deployment | Staging package only · launch pending | [PR #17](https://github.com/HomeTeamHeroes/3k-guests/pull/17) · [Checks](https://github.com/HomeTeamHeroes/3k-guests/pull/17/checks) | Verify the separate protected staging environment, finish launch checks, then seek release and DNS approval before deploying to `opas.kolmekampusta.fi`. |
 | 10 | Staff training and Pajulahti pilot | Pending | — | Rehearse a stay with staff and review feedback before adding Kisakallio. |
 
 [Open pull requests](https://github.com/HomeTeamHeroes/3k-guests/pulls) show changes awaiting review.

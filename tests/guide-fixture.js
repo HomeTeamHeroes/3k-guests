@@ -7,7 +7,7 @@ import { migrateGuide } from '../postgres/migrate.js'
 import { postgresConfig, postgresStore } from '../postgres/store.js'
 
 // Only create and drop our own randomly named resources on a loopback test server.
-export async function freshPostgres(source, includeGuests = false, restore) {
+export async function freshPostgres(source, includeGuests = false, restore, environment = 'test') {
   const admin = new URL(process.env.GUIDE_TEST_POSTGRES)
   if (admin.hostname !== '127.0.0.1' || admin.pathname !== '/postgres' || admin.search)
     throw new Error('Tests require a disposable loopback PostgreSQL cluster')
@@ -34,7 +34,6 @@ export async function freshPostgres(source, includeGuests = false, restore) {
     createdDatabase = true
     admin.pathname = '/' + name
     const url = admin.href
-    const environment = 'test'
     const id = await migrateGuide({ url, role: name, environment, source, includeGuests, restore })
     owner = postgresStore({ url, id, environment, operator: true })
     admin.username = name

@@ -5,7 +5,8 @@ export function contentApi({ authenticate, readLive, readDraft, editDraft, allow
   const router = Router()
   async function authenticateRequest(req, res, next) {
     res.set('Cache-Control', 'no-store')
-    const headers = req.headersDistinct.authorization
+    const headers =
+      req.headersDistinct?.authorization ?? (req.headers.authorization ? [req.headers.authorization] : [])
     const key = headers?.length === 1 && (await authenticate(headers[0]))
     if (!key) {
       res.set('WWW-Authenticate', 'Bearer realm="3k-content"')

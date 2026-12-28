@@ -1,7 +1,7 @@
 import express from 'express'
 import { DatabaseSync } from 'node:sqlite'
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, writeFileSync, existsSync, unlinkSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync, unlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -20,9 +20,11 @@ import { contentApi } from './contentApi.js'
 import { installSurveys } from './surveys.js'
 import { assertLocalStorage, claimServer, hostedEnvironment, openHostedStorage } from './storage.js'
 import { installLifecycle } from './lifecycle.js'
+import { stagingOrigin } from './staging.js'
 
 const root = dirname(fileURLToPath(import.meta.url))
-const hosted = hostedEnvironment(process.env)
+const staging = stagingOrigin(process.env)
+const hosted = staging ? null : hostedEnvironment(process.env)
 const demo = process.argv.includes('--survey-demo')
 const dev = !demo && process.argv.includes('--dev')
 const reset = !demo && process.argv.includes('--admin')
@@ -46,7 +48,7 @@ if (
     initialize ||
     reset ||
     (!process.env.DATA_DIR && !process.env.GUIDE_BLOB_READ_WRITE_TOKEN) ||
-    (process.env.HOST && process.env.HOST !== '127.0.0.1') ||
+    (!staging && process.env.HOST && process.env.HOST !== '127.0.0.1') ||
     process.env.SURVEY_SMTP_HOST ||
     process.env.GUIDE_MIGRATION_URL ||
     process.env.GUIDE_OPERATOR_URL)
@@ -179,7 +181,7 @@ if (demo) {
   })
 }
 // Starter photography is available for local review. External hosting needs explicit clearance.
-const localOnly = ['127.0.0.1', 'localhost', '::1'].includes(host)
+const localOnly = !staging && ['127.0.0.1', 'localhost', '::1'].includes(host)
 const allowPhotos = (req) =>
   process.env.PHOTO_REUSE_CONFIRMED === '1' ||
   (!hosted &&
@@ -187,6 +189,13 @@ const allowPhotos = (req) =>
     ['127.0.0.1', 'localhost', '[::1]'].includes(req.hostname) &&
     !req.headers['x-forwarded-host'])
 app.disable('x-powered-by')
+if (staging)
+  app.use((req, res, next) => {
+    res.set('X-Robots-Tag', 'noindex, nofollow')
+    if ('https://' + req.headers.host !== staging || req.headers['x-forwarded-proto'] !== 'https')
+      return res.set('Cache-Control', 'no-store').sendStatus(403)
+    next()
+  })
 app.use((req, res, next) => {
   res.set('X-Content-Type-Options', 'nosniff')
   if (/^\/(?:api|uploads|admin|preview|survey)(?:\/|$)/i.test(req.path)) res.set('Cache-Control', 'no-store')
@@ -212,11 +221,19 @@ const lifecycle = installLifecycle({
 })
 // Cookies on loopback share a host even when servers listen on different ports.
 const cookies = {
-  prefix: demo ? 'demo_' : pgMode ? 'rehearsal_' : hosted ? hosted + '_' : '',
+  prefix: staging
+    ? '__Host-guide-staging-'
+    : demo
+      ? 'demo_'
+      : pgMode
+        ? 'rehearsal_'
+        : hosted
+          ? hosted + '_'
+          : '',
   options: {
     httpOnly: true,
     sameSite: 'strict',
-    secure: !!hosted || (!demo && process.env.SECURE_COOKIE === '1'),
+    secure: !!staging || !!hosted || (!demo && process.env.SECURE_COOKIE === '1'),
   },
 }
 const staffCookie = cookies.prefix + 'guide'
@@ -242,7 +259,11 @@ if (!demo) {
 app.use('/api/content', (req, res) => fail(res, 404, 'missing'))
 // A misdirected integration request must never inherit an accompanying browser session.
 app.use(['/api', '/uploads'], (req, res, next) => {
-  if (req.headersDistinct.authorization?.some((h) => /^Bearer +3k_content_/i.test(h)))
+  if (
+    (req.headersDistinct?.authorization ?? [req.headers.authorization]).some((h) =>
+      /^Bearer +3k_content_/i.test(h),
+    )
+  )
     return fail(res, 403, 'forbidden')
   next()
 })
@@ -257,7 +278,7 @@ app.use('/api', (req, res, next) => {
       req.headers['x-guide'] !== 'staff' ||
       (req.headers.origin &&
         (pgMode
-          ? req.headers.origin !== req.protocol + '://' + req.headers.host
+          ? req.headers.origin !== (staging ?? req.protocol + '://' + req.headers.host)
           : new URL(req.headers.origin).host !== req.headers.host))
     )
       return fail(res, 403, 'origin')
@@ -395,7 +416,8 @@ if (dev) {
   })
   app.use(v.middlewares)
 } else if (hosted || pgMode) {
-  const dist = join(root, 'dist')
+  const dist = join(root, staging ? 'public' : 'dist')
+  const html = staging ? readFileSync(new URL('./dist/index.html', import.meta.url), 'utf8') : null
   const images = new Set([
     '/images/logo.svg',
     '/images/logo-color.svg',
@@ -408,7 +430,9 @@ if (dev) {
   )
   app.get('/mark.svg', (req, res) => res.sendFile(join(dist, 'mark.svg')))
   app.get(/^(?:\/|\/survey|\/admin(?:\/.*)?|\/(?:preview\/)?pajulahti(?:\/.*)?|\/preview\/?)$/, (req, res) =>
-    res.sendFile(join(dist, 'index.html')),
+    staging
+      ? res.set('Cache-Control', 'no-store').type('html').send(html)
+      : res.sendFile(join(dist, 'index.html')),
   )
 } else {
   app.use(express.static(join(root, 'dist'), { index: false }))
@@ -427,7 +451,7 @@ app.use((err, req, res, next) => {
 if (initialize) {
   const id = storage.finish()
   console.log('Initialized private Pajulahti storage. Set GUIDE_STORAGE_ID=' + id)
-} else {
+} else if (!staging) {
   if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
     lifecycle.handleSignals()
   server.listen(Number(demo ? process.env.SURVEY_DEMO_PORT || 4180 : process.env.PORT || 4173), host, () =>
@@ -435,3 +459,4 @@ if (initialize) {
   )
 }
 export { server, db, guideStore }
+export default app
