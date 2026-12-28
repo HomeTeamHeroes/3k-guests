@@ -1,6 +1,6 @@
 # Pajulahden vierasoppaan henkilöstöharjoitus
 
-Varaa harjoitukseen 55 minuuttia ja testikutsun odottamiseen enintään 15 minuuttia. Vastaanotto auttaa kahta kuvitteellista vierasta. Markkinointi korjaa ja palauttaa oppaan tekstin. Lopuksi tarkistatte yhdessä, kenelle kysely näkyy ja mitä tuloksiin tallentuu.
+Varaa harjoitukseen 55 minuuttia ja testikutsun odottamiseen enintään 30 minuuttia. Vastaanotto auttaa kahta kuvitteellista vierasta. Markkinointi korjaa ja palauttaa oppaan tekstin. Lopuksi tarkistatte yhdessä, kenelle kysely näkyy ja mitä tuloksiin tallentuu.
 
 **Käyttäkää vain kouluttajan osoittamaa suojattua testiympäristöä.** Oikeat vieraslistat, asiakaspalautteet, sähköpostit ja asiakkaiden QR-koodit eivät kuulu harjoitukseen. Jos ympäristö tai vastaanottaja on epäselvä, keskeyttäkää ja tarkistakaa asia kouluttajalta.
 
@@ -38,7 +38,7 @@ Varaa harjoitukseen 55 minuuttia ja testikutsun odottamiseen enintään 15 minuu
 
 1. Valitse **Uusi kutsu** (New invitation). Rajaa tapahtumaksi Ainon koko koodi. Valitse **Yhteinen päivä** (Fixed date), tämä päivä ja jo ohitettu kellonaika Helsingin ajassa.
 2. Varmista **Paikallinen testi** (Local test). Valitse **Esikatsele kutsua** (Preview invitation). Jatka vain, jos vastaanottajia on täsmälleen yksi ja rajaus vastaa A-ryhmän koodia. Valitse **Ajasta testi** (Schedule test). Jos tarjolla on sähköpostilähetys, keskeytä.
-3. Avaa **Lähtevät** (Outbox). Kun tilana on **Testi valmis** (Test ready), vastaanotto hakee vieraan koko sähköpostiosoitteella ja valitsee **Hae testikutsu** ja **Avaa kutsu** (Open invitation). Testijono käsitellään 15 minuutin välein. Jos kutsu puuttuu seuraavan käsittelyn jälkeen, päivitä näkymä ja tarkista rajaukset sekä ajastus kouluttajan kanssa. Älä tee toista kutsua.
+3. Avaa **Lähtevät** (Outbox). Kun tilana on **Testi valmis** (Test ready), vastaanotto hakee vieraan koko sähköpostiosoitteella ja valitsee **Hae testikutsu** ja **Avaa kutsu** (Open invitation). Testijono käsitellään puolen tunnin välein tasalta ja puolelta. Jos kutsu puuttuu seuraavan käsittelyn jälkeen, päivitä näkymä ja tarkista rajaukset sekä ajastus kouluttajan kanssa. Älä tee toista kutsua.
 4. Avaa testikysely kouluttajan valvomassa vierasnäkymässä. Varmista, ettei kyselyssä ole avointa tekstikenttää. Jos kenttä näkyy, jätä se tyhjäksi ja kirjaa virhe. Anna kokonaisarvioksi 5 ja suositteluarvioksi 9. Valitse **Lähetä vastaus** (Submit feedback). Avaa sama kysely uudelleen ja varmista, ettei uutta vastausta voi lähettää.
 5. Markkinointi avaa **Tulokset** (Results) ja valitsee A-ryhmän kampanjan. Tarkista, että yhteen kutsuun on tullut yksi vastaus ja että arviot ovat oikein. Eelille ei kuulu kutsua. Yhden harjoitusvastauksen perusteella ei arvioida asiakastyytyväisyyttä.
 6. Tarkista erillisillä harjoitustunnuksilla, ettei vastaanotto tai markkinointi voi viedä vierastietoja tiedostoon. Tarkista vienti erikseen valtuutetulla vastuuhenkilön tunnuksella käyttäen vain harjoitustietoja. Kirjaa mahdolliset poikkeamat.
