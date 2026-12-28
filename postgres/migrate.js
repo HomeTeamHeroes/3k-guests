@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { resolve } from 'node:path'
 import pg from 'pg'
-import { postgresConfig, statements } from './store.js'
+import { postgresConfig, statements, previewCampus } from './store.js'
 import { seed } from '../seed.js'
 import { validate, published } from '../model.js'
 
@@ -42,8 +42,17 @@ const guests = [
   ['coupon_uses', 'campus,coupon,member,stay,used_at,title,benefit', 'campus'],
 ]
 
-async function installGuests(client, role) {
-  await client.query(readFileSync(new URL('./guests.sql', import.meta.url), 'utf8'))
+// Keep the single-campus CHECK constraints, including on recovered databases.
+// Only replace the exact quoted literal in our own schema files.
+function campusSchema(file, campus) {
+  return readFileSync(new URL(file, import.meta.url), 'utf8').replaceAll(
+    "'pajulahti'",
+    pg.escapeLiteral(previewCampus(campus)),
+  )
+}
+
+async function installGuests(client, role, campus) {
+  await client.query(campusSchema('./guests.sql', campus))
   await client.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON guide.programmes,guide.stays,guide.visit_sessions,
     guide.activity_plans,guide.campaigns,guide.invitations,guide.klubi_members,guide.klubi_sessions,
     guide.stay_tags,guide.coupons TO ${pg.escapeIdentifier(role)}`)
@@ -83,9 +92,9 @@ async function copyGuide(sql, source, includeGuests) {
   }
 }
 
-async function installStaff(client, role) {
+async function installStaff(client, role, campus) {
   const login = pg.escapeIdentifier(role)
-  await client.query(readFileSync(new URL('./staff.sql', import.meta.url), 'utf8'))
+  await client.query(campusSchema('./staff.sql', campus))
   await client.query(`GRANT SELECT, UPDATE(hash,salt,setup,setup_expires) ON guide.auth TO ${login};
     GRANT SELECT,INSERT,DELETE ON guide.sessions TO ${login};
     GRANT SELECT,INSERT,UPDATE,DELETE ON guide.login_limits TO ${login}`)
@@ -99,7 +108,11 @@ export async function migrateGuide({
   upgrade,
   includeGuests = false,
   restore,
+  campus: selected,
 }) {
+  const campus = previewCampus(selected)
+  if (campus !== 'pajulahti' && (source || includeGuests || upgrade))
+    throw Error('Kisakallio requires a fresh sample or an isolated restore')
   if (restore && (source || upgrade || includeGuests)) throw new Error('Recovery requires a fresh database')
   if (!['staging', 'test'].includes(environment) || !/^[a-z][a-z0-9_]{0,62}$/.test(role ?? ''))
     throw new Error('Expected private environment and restricted runtime login')
@@ -130,18 +143,18 @@ export async function migrateGuide({
         role,
       )
       if (!current) throw new Error('Unexpected identity or schema')
-      if (current.schema_version === 1) await installStaff(client, role)
-      if (current.schema_version <= 2) await installGuests(client, role)
+      if (current.schema_version === 1) await installStaff(client, role, campus)
+      if (current.schema_version <= 2) await installGuests(client, role, campus)
       if (current.schema_version <= 3)
         await client.query(readFileSync(new URL('./worker.sql', import.meta.url), 'utf8'))
       if (current.schema_version <= 4) await installSecurity(client, role)
-      if (current.schema_version !== 6) await installCouponUses(client, role)
+      if (current.schema_version !== 6) await installCouponUses(client, role, campus)
       if (current.schema_version !== 7) await installRoles(client)
       else await client.query('UPDATE guide.identity SET schema_version=8 WHERE schema_version=7')
       await client.query('COMMIT')
       return upgrade
     }
-    await client.query(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'))
+    await client.query(campusSchema('./schema.sql', campus))
     const id = randomUUID()
     await sql.run(
       'INSERT INTO guide.identity(id,environment,schema_version,runtime_role) VALUES(?,?,1,?)',
@@ -149,16 +162,16 @@ export async function migrateGuide({
       environment,
       role,
     )
-    await installStaff(client, role)
-    await installGuests(client, role)
+    await installStaff(client, role, campus)
+    await installGuests(client, role, campus)
     await client.query(readFileSync(new URL('./worker.sql', import.meta.url), 'utf8'))
     await installSecurity(client, role)
-    await installCouponUses(client, role)
+    await installCouponUses(client, role, campus)
     await installRoles(client)
     if (restore) await restore(sql, id, environment)
     else if (source) await copyGuide(sql, source, includeGuests)
     else
-      for (const scope of ['shared', 'pajulahti']) {
+      for (const scope of ['shared', campus]) {
         const doc = validate(scope, seed(scope))
         const raw = JSON.stringify(doc)
         await sql.run(
@@ -204,8 +217,8 @@ async function installSecurity(client, role) {
   await client.query('GRANT UPDATE(mfa_step) ON guide.auth TO ' + pg.escapeIdentifier(role))
 }
 
-async function installCouponUses(client, role) {
-  await client.query(readFileSync(new URL('./coupon-uses.sql', import.meta.url), 'utf8'))
+async function installCouponUses(client, role, campus) {
+  await client.query(campusSchema('./coupon-uses.sql', campus))
   await client.query('GRANT SELECT, INSERT ON guide.coupon_uses TO ' + pg.escapeIdentifier(role))
 }
 

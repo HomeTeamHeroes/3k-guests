@@ -1,6 +1,14 @@
-# Protected Pajulahti staging
+# Protected campus previews
 
 **The production domain is out of scope.** The app package accepts only a separate staging database and a pinned project alias ending in `.vercel.app`. No project, database, DNS entry, storage allocation or deployment is created by the build. Use fictional records and a separate private image store. Keep the existing public demo and Neon proof isolated.
+
+## Kisakallio
+
+Use the [Kisakallio guide](https://kisakallio-guide-stg-1228.vercel.app/) and [staff preview](https://kisakallio-guide-stg-1228.vercel.app/admin). The two previews share code. Each holds its own copy of the shared document and one campus document. A staff account, API key, photo or backup from one preview must never be copied into the other.
+
+Use `GUIDE_PREVIEW_CAMPUS=kisakallio` for the fresh sample migration, app, operator commands, outbox, backup and isolated restore. The existing Pajulahti preview defaults to `pajulahti`. Each database enforces its campus with SQL constraints. The server checks its campus on startup, for each transaction and when reading public content. A mismatched deployment must fail closed. SQLite import and legacy upgrades remain Pajulahti-only.
+
+The routine publisher below is pinned to Pajulahti. For Kisakallio follow the coordinated package procedure with the three protected `kisakallio-{guide,outbox,backup}-stg-1228` projects. Verify the review commit, the project IDs and the campus-specific credentials before staging. Use the private Frankfurt store and the EU backup bucket with the same campus prefix and suffix. Confirm the guest guide, staff MFA, scope rejection, local outbox and a signed off-site checkpoint before accepting a new environment. Each campus has a separate recovery key and signing key. Keep all keys outside Git.
 
 ## Publish a reviewed app change
 

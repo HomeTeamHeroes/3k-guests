@@ -2,7 +2,6 @@ import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import { checkDraft, draftCopies, draftField } from './draftChanges.js'
 
-const campus = 'pajulahti'
 const metadata = 'id,version,created,author,"changeCount",status,"closedAt","closedVersion"'
 const undoInput = z.strictObject({ version: z.number().int().positive() })
 
@@ -65,7 +64,7 @@ export function installDraftSnapshots(db) {
   `)
 }
 
-export function createDraftSnapshots(sql, staffBodyLimit) {
+export function createDraftSnapshots(sql, staffBodyLimit, campus = 'pajulahti') {
   async function record(id, version, key, original, visible, changes) {
     const entries = changes.map((selector) => {
       const { target, property } = draftField(visible, selector)

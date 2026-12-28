@@ -12,6 +12,7 @@ import { freshPostgres } from './guide-fixture.js'
 import { staffFactor } from '../postgres/mfa.js'
 import { provisionStaff } from '../postgres/staff.js'
 import { createContentKey } from '../contentKeys.js'
+import { postgresStore, previewCampus } from '../postgres/store.js'
 import { stagingOrigin } from '../staging.js'
 
 const host = 'fictional-guide-stage.vercel.app'
@@ -52,8 +53,22 @@ test('Only the configured staging project and alias can use the rehearsal packag
     assert.throws(() => stagingOrigin({ ...config, ...override }), /staging/)
 })
 
-test('Packaged Express app serves a private Pajulahti rehearsal with the production Node settings', async (t) => {
-  const target = await freshPostgres(null, false, undefined, 'staging')
+test('Unknown preview campuses fail closed', () => {
+  for (const value of ['', 'shared', 'Kisakallio', "kisakallio' OR true"])
+    assert.throws(() => previewCampus(value))
+})
+
+for (const campus of ['pajulahti', 'kisakallio'])
+  test('Packaged Express app isolates ' + campus + ' in staging', (t) => checkCampus(t, campus))
+
+async function checkCampus(t, campus) {
+  const other = campus === 'kisakallio' ? 'pajulahti' : 'kisakallio'
+  const target = await freshPostgres(null, false, undefined, 'staging', campus)
+  const before = { ...process.env }
+  t.after(() => {
+    for (const key of Object.keys(process.env)) if (!(key in before)) delete process.env[key]
+    Object.assign(process.env, before)
+  })
   let listener, app
   t.after(async () => {
     listener?.close()
@@ -68,7 +83,25 @@ test('Packaged Express app serves a private Pajulahti rehearsal with the product
       ['HOST', 'DATA_DIR', 'PHOTO_REUSE_CONFIRMED'].includes(key)
     )
       delete process.env[key]
-  Object.assign(process.env, config, { GUIDE_PG_URL: target.runtime, GUIDE_PG_ID: target.id })
+  Object.assign(process.env, config, {
+    GUIDE_PREVIEW_CAMPUS: campus,
+    GUIDE_PG_URL: target.runtime,
+    GUIDE_PG_ID: target.id,
+  })
+  const wrong = postgresStore({ url: target.runtime, id: target.id, environment: 'staging', campus: other })
+  try {
+    await assert.rejects(
+      wrong.read(() => {}),
+      /identity/,
+    )
+    await assert.rejects(wrong.publications({}), /identity/)
+  } finally {
+    await wrong.close()
+  }
+  await assert.rejects(
+    target.owner.write((sql) => sql.run('UPDATE docs SET id=? WHERE id=?', other, campus)),
+    { code: '23514' },
+  )
   const root = execFileSync(process.execPath, ['scripts/build-staging.js'], { encoding: 'utf8' }).trim()
   const files = readdirSync(root, { recursive: true }).map((name) => name.replaceAll('\\', '/'))
   assert.ok(
@@ -128,14 +161,23 @@ test('Packaged Express app serves a private Pajulahti rehearsal with the product
   assert.equal((await call('/readyz')).status, 200)
   assert.equal((await call('/readyz', undefined, { host: 'other.vercel.app' })).status, 403)
   assert.equal((await call('/admin', undefined, { 'x-forwarded-proto': 'http' })).status, 403)
-  for (const path of ['/', '/pajulahti', '/pajulahti/arrival', '/survey', '/admin', '/preview/pajulahti']) {
+  for (const path of [
+    '/',
+    '/' + campus,
+    '/' + campus + '/arrival',
+    '/survey',
+    '/admin',
+    '/preview/' + campus,
+  ]) {
     const response = await call(path)
     assert.equal(response.text, html)
     assert.equal(response.headers['cache-control'], 'no-store')
     assert.match(response.headers['x-robots-tag'], /noindex/)
   }
   for (const path of [
-    '/kisakallio',
+    '/' + other,
+    '/preview/' + other,
+    '/' + campus + '/map',
     '/pajulahti/map',
     '/pajulahti/map/hall',
     '/preview/pajulahti/map',
@@ -149,8 +191,8 @@ test('Packaged Express app serves a private Pajulahti rehearsal with the product
   ])
     assert.equal((await call(path)).status, 404)
   const guide = JSON.parse((await call('/api/public/guide')).text)
-  assert.deepEqual(Object.keys(guide).sort(), ['pajulahti', 'shared'])
-  assert.equal(guide.pajulahti.media.length, 0)
+  assert.deepEqual(Object.keys(guide).sort(), [campus, 'shared'])
+  assert.equal(guide[campus].media.length, 0)
   assert.doesNotMatch(
     JSON.stringify(guide),
     /page:map|place:|category:|\"map\"|\"places\"|\"categories\"|opaskartta/,
@@ -171,10 +213,13 @@ test('Packaged Express app serves a private Pajulahti rehearsal with the product
   assert.match(cookie, /^__Host-guide-staging-guide=/)
   for (const part of ['Secure', 'HttpOnly', 'SameSite=Strict', 'Path=/']) assert.ok(cookie.includes(part))
   const staff = { cookie: cookie.split(';')[0] }
-  assert.equal((await call('/api/docs/pajulahti', undefined, staff)).status, 200)
-  assert.equal((await call('/api/surveys/pajulahti', undefined, staff)).status, 403)
+  assert.equal((await call('/api/docs/' + campus, undefined, staff)).status, 200)
+  assert.equal((await call('/api/surveys/' + campus, undefined, staff)).status, 403)
+  assert.equal((await call('/api/docs/' + campus + '/snapshots', undefined, staff)).status, 200)
+  assert.equal((await call('/api/docs/' + other, undefined, staff)).status, 404)
   const key = await createContentKey(target.owner, 'Fictional staging', { draftWrite: true })
   const token = { authorization: 'Bearer ' + key.token }
-  assert.equal((await call('/api/content/v1/pajulahti/draft', undefined, token)).status, 200)
-  assert.equal((await call('/api/docs/pajulahti/publish', {}, { ...staff, ...token })).status, 403)
-})
+  assert.equal((await call('/api/content/v1/' + other + '/draft', undefined, token)).status, 403)
+  assert.equal((await call('/api/content/v1/' + campus + '/draft', undefined, token)).status, 200)
+  assert.equal((await call('/api/docs/' + campus + '/publish', {}, { ...staff, ...token })).status, 403)
+}

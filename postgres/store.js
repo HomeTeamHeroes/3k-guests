@@ -48,7 +48,14 @@ export function statements(client) {
   }
 }
 
-export function postgresStore({ url, id, environment, operator = false }) {
+// A preview gets one campus at provisioning time. A request cannot choose its database scope.
+export function previewCampus(value = process.env.GUIDE_PREVIEW_CAMPUS ?? 'pajulahti') {
+  if (!['pajulahti', 'kisakallio'].includes(value)) throw Error('Invalid preview campus')
+  return value
+}
+
+export function postgresStore({ url, id, environment, operator = false, campus: selected }) {
+  const campus = previewCampus(selected)
   if (!id || !['test', 'staging'].includes(environment)) throw new Error('Missing private database identity')
   const pool = new pg.Pool({ ...postgresConfig(url), max: 5 })
   pool.on('error', () => console.error('Idle PostgreSQL connection failed'))
@@ -65,9 +72,9 @@ export function postgresStore({ url, id, environment, operator = false }) {
        ) h
        WHERE i.id=$1 AND i.environment=$2 AND i.schema_version=8 AND i.runtime_role=current_user
        ORDER BY d.id`,
-      [id, environment, known.shared, known.pajulahti],
+      [id, environment, known.shared, known[campus]],
     )
-    if (operator || rows.length !== 2 || rows[0].id !== 'pajulahti' || rows[1].id !== 'shared')
+    if (operator || rows.length !== 2 || rows[0].id !== campus || rows[1].id !== 'shared')
       throw new Error('Unexpected public database identity or guide data')
     return rows
   }
@@ -80,10 +87,11 @@ export function postgresStore({ url, id, environment, operator = false }) {
       const sql = statements(client)
       const match = await sql.get(
         `SELECT 1 FROM guide.identity WHERE id=? AND environment=? AND schema_version=8
-        AND (runtime_role=current_user)=? AND (SELECT count(*) FROM guide.docs)=2`,
+        AND (runtime_role=current_user)=? AND (SELECT count(*)=2 AND bool_and(id IN ('shared',?)) FROM guide.docs)`,
         id,
         environment,
         !operator,
+        campus,
       )
       if (!match) throw new Error('Unexpected PostgreSQL identity, schema, role or guide data')
       const result = await work(sql)
@@ -101,6 +109,7 @@ export function postgresStore({ url, id, environment, operator = false }) {
     }
   }
   return {
+    campus,
     publications,
     read: (work) => transaction(false, work),
     write: (work) => transaction(true, work),

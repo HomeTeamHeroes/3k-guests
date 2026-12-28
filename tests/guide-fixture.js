@@ -19,7 +19,13 @@ export async function staffCookie(server, owner, role) {
 }
 
 // Only create and drop our own randomly named resources on a loopback test server.
-export async function freshPostgres(source, includeGuests = false, restore, environment = 'test') {
+export async function freshPostgres(
+  source,
+  includeGuests = false,
+  restore,
+  environment = 'test',
+  campus = 'pajulahti',
+) {
   const admin = new URL(process.env.GUIDE_TEST_POSTGRES)
   if (admin.hostname !== '127.0.0.1' || admin.pathname !== '/postgres' || admin.search)
     throw new Error('Tests require a disposable loopback PostgreSQL cluster')
@@ -46,8 +52,8 @@ export async function freshPostgres(source, includeGuests = false, restore, envi
     createdDatabase = true
     admin.pathname = '/' + name
     const url = admin.href
-    const id = await migrateGuide({ url, role: name, environment, source, includeGuests, restore })
-    owner = postgresStore({ url, id, environment, operator: true })
+    const id = await migrateGuide({ url, role: name, environment, source, includeGuests, restore, campus })
+    owner = postgresStore({ url, id, environment, operator: true, campus })
     admin.username = name
     admin.password = password
     return { owner, url, runtime: admin.href, id, close, name }

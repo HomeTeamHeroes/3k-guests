@@ -108,7 +108,8 @@ const guideStore = pgMode
   : sqliteStore(db)
 if (pgMode) await guideStore.read(() => {})
 const documents = createGuideDocuments(guideStore, demo, pgMode)
-const scopes = hosted || pgMode ? ['shared', 'pajulahti'] : ['shared', 'pajulahti', 'kisakallio']
+const campus = guideStore.campus ?? 'pajulahti'
+const scopes = hosted || pgMode ? ['shared', campus] : ['shared', 'pajulahti', 'kisakallio']
 const seedAllowed = !hosted || initialize
 for (const id of seedAllowed && !pgMode ? scopes : [])
   if (!get('SELECT id FROM docs WHERE id=?', id)) {
@@ -322,7 +323,7 @@ app.get('/api/session', (req, res) =>
       guide: allowed(req, 'guide'),
       surveys: ['campaigns', 'reception', 'export'].some((grant) => allowed(req, grant)),
     }),
-    ...((hosted || pgMode) && { campus: 'pajulahti' }),
+    ...((hosted || pgMode) && { campus }),
   }),
 )
 const attempts = new Map()
@@ -366,7 +367,7 @@ const queue = installSurveys({
   demo,
   cookies,
   paused,
-  campus: hosted || pgMode ? 'pajulahti' : null,
+  campus: hosted || pgMode ? campus : null,
 })
 if (demo) {
   const { installDemo } = await import('./scripts/survey-demo.js')
@@ -388,7 +389,7 @@ app.use('/api/docs/:id', (req, res, next) =>
 )
 app.get('/api/docs/:id', async (req, res) => res.json(await documents.staffState(req.params.id)))
 if (documents.reviews) {
-  const path = '/api/docs/pajulahti/snapshots'
+  const path = '/api/docs/' + campus + '/snapshots'
   app.get(path, async (req, res) => res.json(await documents.reviews.list()))
   app.get(path + '/:snapshot', async (req, res) => {
     const review = await documents.reviews.compare(req.params.snapshot)
@@ -440,7 +441,7 @@ if (dev) {
     '/images/logo.svg',
     '/images/logo-color.svg',
     ...(!pgMode ? ['/images/pajulahti.svg'] : []),
-    ...seed('pajulahti').media.map((item) => item.src),
+    ...seed(campus).media.map((item) => item.src),
   ])
   app.use('/assets', express.static(join(dist, 'assets'), { index: false, immutable: true, maxAge: '1y' }))
   app.get('/images/:name', (req, res) =>
@@ -451,10 +452,12 @@ if (dev) {
   app.get('/mark.svg', (req, res) =>
     res.sendFile(join(pgMode && !platform ? join(root, 'dist') : dist, 'mark.svg')),
   )
-  app.get(/^(?:\/|\/survey|\/admin(?:\/.*)?|\/(?:preview\/)?pajulahti(?:\/.*)?|\/preview\/?)$/, (req, res) =>
-    platform
-      ? res.set('Cache-Control', 'no-store').type('html').send(html)
-      : res.sendFile(join(dist, 'index.html')),
+  app.get(
+    new RegExp(`^(?:/|/survey|/admin(?:/.*)?|/(?:preview/)?${campus}(?:/.*)?|/preview/?)$`),
+    (req, res) =>
+      platform
+        ? res.set('Cache-Control', 'no-store').type('html').send(html)
+        : res.sendFile(join(dist, 'index.html')),
   )
 } else {
   app.use(express.static(join(root, 'dist'), { index: false }))

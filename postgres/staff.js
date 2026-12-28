@@ -48,7 +48,8 @@ export async function provisionStaff(store, action, name, role, factor = null) {
     const values = [role, digest(code), expires, enrollment?.encrypted ?? null, username]
     if (action === 'add')
       await sql.run(
-        `INSERT INTO auth(campus,staff_role,setup,setup_expires,mfa_secret,username) VALUES('pajulahti',?,?,?,?,?)`,
+        `INSERT INTO auth(campus,staff_role,setup,setup_expires,mfa_secret,username) VALUES(?,?,?,?,?,?)`,
+        store.campus ?? 'pajulahti',
         ...values,
       )
     else {

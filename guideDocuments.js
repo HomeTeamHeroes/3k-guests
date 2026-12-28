@@ -54,6 +54,7 @@ function withoutMap(doc) {
 }
 
 export function createGuideDocuments(store, demo = false, pilot = false) {
+  const campus = store.campus ?? 'pajulahti'
   const view = (doc) => (pilot ? withoutMap(doc) : doc)
   // Only live content enters this cache. All three languages travel together so
   // switching language remains instant. Keep starter-photo permissions separate.
@@ -97,7 +98,7 @@ export function createGuideDocuments(store, demo = false, pilot = false) {
       )
     return waiting.get(photos)
   }
-  const snapshots = (sql) => (demo ? null : createDraftSnapshots(sql, staffBodyLimit))
+  const snapshots = (sql) => (demo ? null : createDraftSnapshots(sql, staffBodyLimit, campus))
   const storedDraft = (sql, id, lock = false) =>
     sql.get('SELECT draft,version FROM docs WHERE id=?' + (lock ? sql.lock : ''), id)
 
@@ -158,7 +159,7 @@ export function createGuideDocuments(store, demo = false, pilot = false) {
   async function staffState(sql, id) {
     return {
       ...(await readDraft(sql, id)),
-      ...(!demo && id === 'pajulahti' ? { reviewEnabled: true } : {}),
+      ...(!demo && id === campus ? { reviewEnabled: true } : {}),
       history: await sql.all('SELECT rev,created FROM history WHERE doc=? ORDER BY rev DESC', id),
     }
   }
@@ -217,16 +218,16 @@ export function createGuideDocuments(store, demo = false, pilot = false) {
     list: () => store.read((sql) => snapshots(sql).list()),
     compare: (id) =>
       store.read(async (sql) => {
-        const result = await snapshots(sql).inspect(id, await storedDraft(sql, 'pajulahti'))
+        const result = await snapshots(sql).inspect(id, await storedDraft(sql, campus))
         return result?.review
       }),
     undo: (id, body, authorize) =>
       store.write(async (sql) => {
-        const current = await storedDraft(sql, 'pajulahti', true)
+        const current = await storedDraft(sql, campus, true)
         const denied = await authorize?.(sql)
         if (denied) return denied
         const failure = await snapshots(sql).undo(id, body, current)
-        return failure || { state: await staffState(sql, 'pajulahti') }
+        return failure || { state: await staffState(sql, campus) }
       }),
   }
   async function publicUpload(path) {
