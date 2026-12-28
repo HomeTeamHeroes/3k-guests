@@ -1,15 +1,17 @@
 # Pajulahden vierasoppaan henkilöstöharjoitus
 
-Varaa harjoitukseen 45 minuuttia ja testikutsun odottamiseen enintään 15 minuuttia. Vastaanotto auttaa kahta kuvitteellista vierasta. Markkinointi korjaa ja palauttaa oppaan tekstin. Lopuksi tarkistatte yhdessä, kenelle kysely näkyy ja mitä tuloksiin tallentuu.
+Varaa harjoitukseen 55 minuuttia ja testikutsun odottamiseen enintään 15 minuuttia. Vastaanotto auttaa kahta kuvitteellista vierasta. Markkinointi korjaa ja palauttaa oppaan tekstin. Lopuksi tarkistatte yhdessä, kenelle kysely näkyy ja mitä tuloksiin tallentuu.
 
 **Käyttäkää vain kouluttajan osoittamaa suojattua testiympäristöä.** Oikeat vieraslistat, asiakaspalautteet, sähköpostit ja asiakkaiden QR-koodit eivät kuulu harjoitukseen. Jos ympäristö tai vastaanottaja on epäselvä, keskeyttäkää ja tarkistakaa asia kouluttajalta.
 
 ## Kouluttajan valmistelut
 
 - Varmista [ympäristön suojaus](STAGING.md), ajastetun testijonon toiminta ja se, että sähköpostiyhteys on pois käytöstä. Varaa erilliset selaimet muokkaajalle ja julkaisijalle sekä kaksi puhelinta vieraille. Varmista suojatun sivuston käyttöoikeus jokaisella laitteella.
-- Järjestä [henkilökohtaiset testitunnukset](../postgres/README.md#staff-access) ja tunnistautumissovellus. Muokkaaja saa tallentaa luonnoksia. Julkaisija saa julkaista. Vastaanotto tarvitsee erikseen oikeuden osallistujatietoihin ja kyselyihin. Vieraspuhelimilla ei saa olla ylläpitoistuntoa.
+- Järjestä [henkilökohtaiset testitunnukset](../postgres/README.md#staff-access) ja tunnistautumissovellus. Vastaanotto hoitaa vieraslistat ja henkilökohtaiset koodit. Markkinointi muokkaa sisältöä ja kampanjoita. Vain nimetty julkaisija saa julkaista ja vain erikseen valtuutettu vastuuhenkilö saa viedä vierastietoja tiedostoon. Vieraspuhelimilla ei saa olla ylläpitoistuntoa.
+- Tarkista ennen harjoitusta, että testiversio erottaa nämä oikeudet. Nykyinen yhteinen kyselyoikeus on liian laaja pilottiin. Kirjaa puuttuvat rajoitukset ja estä asiakaskäyttö, kunnes ne on korjattu. Käytä harjoituksissa ainoastaan kuvitteellisia tietoja.
 - Aja projektin juuressa `npm run pilot:roster` harjoituspäivänä. Komento luo tämän päivän vieraslistan Helsingin ajan mukaan ja tulostaa tiedoston polun. Se ei tuo tietoja palveluun. Luo jokaiselle ryhmälle oma tiedosto. Anna vain kyseisen ryhmän CSV vastaanotolle.
-- Käytä julkaisemiseen yhtä ryhmää kerrallaan. Tarkista, ettei Pajulahden oppaassa ole keskeneräisiä muutoksia. Kirjaa viimeksi julkaistun version numero. Sovi, kuka voi keskeyttää harjoituksen ja kuka palauttaa lähtötilanteen.
+- Käytä julkaisemiseen yhtä ryhmää kerrallaan. Tarkista, ettei Pajulahden oppaassa ole keskeneräisiä muutoksia. Kirjaa viimeksi julkaistun version numero. Sovi, kuka voi keskeyttää harjoituksen ja kuka palauttaa lähtötilanteen. Pilotin vastuuhenkilö johtaa häiriötilanteiden selvittämistä. Varmista, että vastaanotto tietää, miten hänet tavoittaa.
+- Valmistele kuvitteellinen Klubi-jäsen, vain jäsenelle tarkoitettu etu ja A-ryhmälle oma kuponki. Käytä neutraaleja ryhmätunnuksia. Harjoituksessa ei käytetä oikeita etuja eikä tehdä ostoksia.
 
 ## 1. Markkinointi korjaa saapumisohjeen · 10 min
 
@@ -22,27 +24,36 @@ Varaa harjoitukseen 45 minuuttia ja testikutsun odottamiseen enintään 15 minuu
 
 1. Valitse **Osallistujat ja kyselyt → Vieraat** (Guests and surveys → Guests). Avaa kouluttajan CSV ja valitse **Tarkista lista** (Check list). Tarkista kaksi tämän päivän vierasta, kaksi eri tapahtumakoodia ja osoitteiden pääte `@example.invalid`. Valitse **Tuo vieraat** (Import guests) vain, jos kaikki täsmää.
 2. Avaa **Ohjelmat** (Programmes). Käytä Ainon rivin koko tapahtumakoodia, jonka lopussa on `-A`. Kirjoita tapahtuman nimeksi ”Aulan ryhmä” ja ohjelmaan ”Tapaamme aulassa.” Ota näkyvyys osallistujille käyttöön ja tallenna. Valitse **Uusi ohjelma** (New programme). Tee Eelin `-B`-koodille oma ohjelma ”Rannan ryhmä” ja ohje ”Tapaamme rannassa.”
-3. Tarkista molemmilla puhelimilla julkinen opas, saapumisohje ja kartta suomeksi, englanniksi ja ruotsiksi. Kummankaan harjoitusryhmän yksityinen ohjelma ei saa näkyä.
+3. Tarkista molemmilla puhelimilla julkinen opas ja saapumisohje suomeksi, englanniksi ja ruotsiksi. Tarkista, että pilotin valikossa ei ole kampuskarttaa eikä vanha karttaosoite avaa karttaa. Kummankaan harjoitusryhmän yksityinen ohjelma ei saa näkyä.
 4. Valitse ylläpidossa **Näytä koodi** (Show code). Anna kullekin harjoitusvieraalle vain hänen omat tietonsa. Valitse puhelimella **Oma kurssi tai leiri** (My course or camp). Käytä vieraan sähköpostiosoitetta ja henkilökohtaista koodia. Tapahtumakoodi yhdistää ryhmän ohjelmaan.
-5. Valitse **Näytä ohjelmani** (Show my programme). Aino näkee vain aulan ja Eeli vain rannan ohjeen. Kirjaudu ulos ja päivitä sivu. Yksityisen ohjelman pitää poistua. Jos toisen vieraan tietoja näkyy, keskeytä heti ja ilmoita asiasta vastuuhenkilölle.
+5. Valitse **Näytä ohjelmani** (Show my programme). Aino näkee vain aulan ja Eeli vain rannan ohjeen. Kirjaudu ulos ja päivitä sivu. Yksityisen ohjelman pitää poistua. Kirjaudu uudelleen seuraavaa tehtävää varten. Jos toisen vieraan tietoja näkyy, keskeytä heti ja ilmoita asiasta vastuuhenkilölle.
 
-## 3. Vastaanotto ja markkinointi tarkistavat palautteen · 10 min
+## 3. Vieraat kokeilevat ohjelmaa, etuja ja Klubia · 10 min
+
+1. Lisää Ainon ohjelmaan valittava aktiviteetti. Aino valitsee sen puhelimellaan ja tarkistaa valinnan sivun päivityksen jälkeen. Eelillä ei saa näkyä Ainon valintaa eikä A-ryhmän kuponkia.
+2. Vahvistakaa harjoituskupongin käyttö yhdessä kuvitteellisella kassalla. Tarkistakaa käyttöaika ja varmistakaa, ettei samasta käytöstä synny toista kuittia. Kirjautukaa ulos.
+3. Tarkista jäsenetu ennen Klubi-kirjautumista, kirjautumisen jälkeen ja uloskirjautumisen jälkeen. Etu saa näkyä vain jäsenelle. Jos käytössä on yhteinen puhelin, varmista, ettei seuraava vieras näe edellisen vieraan tietoja.
+
+## 4. Markkinointi tarkistaa palautteen · 10 min
 
 1. Valitse **Uusi kutsu** (New invitation). Rajaa tapahtumaksi Ainon koko koodi. Valitse **Yhteinen päivä** (Fixed date), tämä päivä ja jo ohitettu kellonaika Helsingin ajassa.
-2. Varmista **Paikallinen testi** (Local test). Valitse **Esikatsele kutsua** (Preview invitation). Jatka vain, jos vastaanottajia on täsmälleen yksi ja näytteessä on Aino. Valitse **Ajasta testi** (Schedule test). Jos tarjolla on sähköpostilähetys, keskeytä.
+2. Varmista **Paikallinen testi** (Local test). Valitse **Esikatsele kutsua** (Preview invitation). Jatka vain, jos vastaanottajia on täsmälleen yksi ja rajaus vastaa A-ryhmän koodia. Valitse **Ajasta testi** (Schedule test). Jos tarjolla on sähköpostilähetys, keskeytä.
 3. Avaa **Lähtevät** (Outbox). Kun tilana on **Testi valmis** (Test ready), valitse **Avaa kutsu** (Open invitation). Testijono käsitellään 15 minuutin välein. Jos kutsu puuttuu seuraavan käsittelyn jälkeen, päivitä näkymä ja tarkista rajaukset sekä ajastus kouluttajan kanssa. Älä tee toista kutsua.
-4. Avaa testikysely kouluttajan valvomassa vierasnäkymässä. Anna kokonaisarvioksi 5 ja suositteluarvioksi 9. Valitse **Lähetä vastaus** (Submit feedback). Avaa sama kysely uudelleen ja varmista, ettei uutta vastausta voi lähettää.
+4. Avaa testikysely kouluttajan valvomassa vierasnäkymässä. Varmista, ettei kyselyssä ole avointa tekstikenttää. Jos kenttä näkyy, jätä se tyhjäksi ja kirjaa virhe. Anna kokonaisarvioksi 5 ja suositteluarvioksi 9. Valitse **Lähetä vastaus** (Submit feedback). Avaa sama kysely uudelleen ja varmista, ettei uutta vastausta voi lähettää.
 5. Avaa **Tulokset** (Results) ja rajaa näkymä harjoituksen A-tapahtumaan. Tarkista, että yhteen kutsuun on tullut yksi vastaus ja että arviot ovat oikein. Eelille ei kuulu kutsua. Yhden harjoitusvastauksen perusteella ei arvioida asiakastyytyväisyyttä.
+6. Tarkista erillisillä harjoitustunnuksilla, ettei vastaanotto tai markkinointi voi viedä vierastietoja tiedostoon. Tarkista vienti erikseen valtuutetulla vastuuhenkilön tunnuksella käyttäen vain harjoitustietoja. Kirjaa mahdolliset poikkeamat.
 
-## 4. Päätös ja palautus · 10 min
+## 5. Päätös ja palautus · 10 min
 
 Kirjaa havainnot organisaation omaan suojattuun seurantaan. Jätä henkilötiedot, kuvat näytöltä, henkilökohtaiset koodit ja kyselylinkit pois. Käytä jokaiselle tehtävälle arviota **onnistui itsenäisesti**, **onnistui tuella** tai **keskeytettiin**.
 
 | Tehtävä | Havainto | Korjauksesta vastaava rooli | Uusintapäivä |
 | --- | --- | --- | --- |
 | Luonnos, julkaisu ja palautus | | | |
-| Opas ja kartta kolmella kielellä kahdella puhelimella | | | |
+| Opas ja saapumisohjeet kolmella kielellä kahdella puhelimella | | | |
 | Vieraslista, omat ohjelmat ja uloskirjautuminen | | | |
+| Aktiviteetti, jäsenetu ja kupongin kertakäyttö | | | |
+| Julkaisu- ja vientioikeudet eri tehtävissä | | | |
 | Yksi testikutsu, yksi vastaus ja oikea raportti | | | |
 
 Kouluttaja tarkistaa alkuperäisen oppaan, sulkee testi-istunnot ja poistaa testitunnukset käytöstä. Käsittele harjoitustiedot sovitun säilytyskäytännön mukaan. Toista tukea vaatineet kohdat. Jos opas ei toimi, vastaanotto käyttää etukäteen tarkistettuja saapumisohjeita ja auttaa vierasta henkilökohtaisesti.
@@ -51,4 +62,4 @@ Kouluttaja tarkistaa alkuperäisen oppaan, sulkee testi-istunnot ja poistaa test
 
 Harjoitus ei anna julkaisulupaa. Tarkista [etenemissuunnitelma](../FUTURE_PLANS.md#pajulahti-launch-progress), [tietosuojapäätökset](SECURITY.md) ja [palautusvalmius](RECOVERY.md). Sovi pilotin ajankohta, päivystys ja keskeytysmenettely. Vastuuhenkilö hyväksyy käynnistyksen vasta, kun henkilöstö osaa tehtävät itsenäisesti ja kriittiset havainnot on korjattu.
 
-Aloita hyväksynnän jälkeen julkisesta oppaasta. Testaa lopullinen osoite ja QR-koodi puhelimilla ennen painatusta. Asiakastietojen tuonti ja sähköposti vaativat omat päätöksensä. Keskeytä pilotti tietovuodon tai virheellisten kriittisten ohjeiden vuoksi. Käy palaute, avun tarve, kustannukset ja palautusajat läpi ennen päätöstä Kisakallion käyttöönotosta.
+Pajulahden pilottiin kuuluu koko sovellus ilman kampuskarttaa. Kartta kehitetään erillisessä projektissa. Testaa lopullinen osoite ja QR-koodi puhelimilla ennen painatusta. Asiakastietojen tuonti ja sähköposti vaativat omat päätöksensä. Keskeytä pilotti tietovuodon tai virheellisten kriittisten ohjeiden vuoksi. Käy palaute, avun tarve, kustannukset ja palautusajat läpi ennen päätöstä Kisakallion käyttöönotosta.
