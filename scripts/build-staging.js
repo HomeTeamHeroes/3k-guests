@@ -52,6 +52,8 @@ async function copy(from, to = from) {
 for (const file of files) await copy(file)
 if (production) {
   await copy('postgres/productionStore.js')
+  await copy('postgres/productionHost.js')
+  await copy('postgres/productionImages.js')
   await copy('server.js', 'guide-app.js')
   await copy('scripts/production-entry.js', 'server.js')
   await copy('scripts/production-profile.js', 'deployment.js')

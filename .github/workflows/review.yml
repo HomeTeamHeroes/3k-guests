@@ -35,7 +35,8 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm run build
+      - name: Build the closed guide and the isolated production jobs
+        run: npm run build:production
       - run: npm run test:postgres
         env:
           GUIDE_TEST_POSTGRES: postgres://postgres:disposable@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres

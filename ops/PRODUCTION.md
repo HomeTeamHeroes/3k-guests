@@ -33,6 +33,24 @@ The package has a dedicated [entry](../scripts/production-entry.js). There is no
 
 For a separately authorized private integration drill, use only a dedicated production project with the matching `GUIDE_PRODUCTION_PROJECT_ID`, `GUIDE_PG_ENV=production`, `GUIDE_PG_ID`, the pooled Frankfurt app login in `GUIDE_PG_URL`, a fresh 32-byte base64url `GUIDE_STAFF_MFA_KEY`, a dedicated private `GUIDE_BLOB_READ_WRITE_TOKEN` and `SURVEY_QUEUE_PAUSED=1`. Scope settings only to that project's production environment. Keep privileged database and storage credentials outside the web runtime. Readiness can check two approved publications when available. The outer gate still closes customer routes. Do not populate production with preview fixtures or switch on worker schedules.
 
+For the guide and the backup writer, set `GUIDE_BLOB_ORIGIN` to the **private** HTTPS origin from the production store inventory, without a trailing slash. During approved setup, place a small non-sensitive marker at `guide/<GUIDE_PG_ID>/identity` in that store. Do not append a random suffix. [Vercel Blob metadata](https://vercel.com/docs/vercel-blob/using-blob-sdk#head) must report that exact path and origin. A missing marker, a different store or a public origin prevents readiness and backup. A restored database requires its own marker under its new ID. This check issues no writes.
+
+## Production job packages
+
+`npm run build:production` builds the closed guide and [two separate job packages](../scripts/build-production-jobs.js). Review CI builds all three. No package enables a timer, assigns a domain or deploys anything. The public sample and staging builds do not include these handlers.
+
+| Generated directory | Dedicated Vercel project | Purpose |
+| --- | --- | --- |
+| `tmp/guide-closed-*` | `pajulahti-guide-production` | Health and readiness only. No job credentials. |
+| `tmp/outbox-production-*` | `pajulahti-outbox-production` | `GET /api/cron` expires old sessions and releases due local invitations when enabled. No mail transport or image access. |
+| `tmp/backup-production-*` | `pajulahti-backup-production` | `GET /api/backup` runs the encrypted writer during its approved window. No installer, restore command or recovery key. |
+
+Keep all three projects closed. For an approved private drill, check Vercel sign-in on every URL and assign each job its own `GUIDE_PRODUCTION_PROJECT_ID`, production-only settings and independent `CRON_SECRET` of at least 32 random characters. The [job handlers](../postgres/productionJob.js) require a bearer token, the exact project and alias, Frankfurt and `GUIDE_PG_ENV=production`. Test rejection without authorization, with an incorrect project and with mixed credentials. Use the local tests for the rejection cases. Never log the token.
+
+- Leave the outbox at `SURVEY_QUEUE_PAUSED=1`. Its paused response requires no database access. Only an approved activation supplies the pooled worker login in `GUIDE_PG_URL`, the matching `GUIDE_PG_ID` and `SURVEY_QUEUE_PAUSED=0`. Keep external email disconnected.
+- The backup function uses the writer settings below. Choose one writer and one scheduler. Keep the independent monitor and recovery credentials off Vercel. Confirm a signed copy and test an isolated restore before relying on any schedule.
+- For a phone review use the [protected PostgreSQL guide](https://pajulahti-guide-stg-1228.vercel.app/pajulahti?lang=fi#coupons) with fictional data. Sign in, redeem once with cashier confirmation, then sign in again on another device. Check the original time in used coupons. The local recovery test repeats this after restoring to a new database and verifies that the old sessions no longer work.
+
 ## Prepare independent recovery
 
 Plan for at most one hour of lost changes and restoration within four hours. Those targets require an end-to-end timed rehearsal. Keep the preview scheduler independent. No production timer or retention policy is activated by these instructions.
@@ -43,7 +61,7 @@ All three commands use `GUIDE_PG_ENV=production`, `SURVEY_QUEUE_PAUSED=1`, `GUID
 
 | Command | Additional private settings and operation |
 | --- | --- |
-| `npm run recovery:production -- writer` | On a dedicated writer only, supply `GUIDE_BACKUP_URL` for the direct restricted reader, `GUIDE_BACKUP_RECIPIENT` for the public age recipient and `GUIDE_BLOB_READ_WRITE_TOKEN` for the source images. Use bucket-scoped object read/write. After approval, run one scheduler at minutes 00 and 30 UTC. |
+| `npm run recovery:production -- writer` | On a dedicated writer only, supply `GUIDE_BACKUP_URL` for the direct restricted reader, `GUIDE_BACKUP_RECIPIENT` for the public age recipient, `GUIDE_BLOB_ORIGIN` and `GUIDE_BLOB_READ_WRITE_TOKEN` for the source images. Use bucket-scoped object read/write. After approval, run one scheduler at minutes 00 and 30 UTC. |
 | `npm run recovery:production -- verify` | On a different monitor, supply a private `GUIDE_RECEIPTS` directory and read-only object access. Check every five minutes after activation. Alert on a failure, a missing heartbeat, a missing daily copy or an age of one hour. Retain the verified slot receipts outside the writer and archive accounts. |
 | `npm run recovery:production -- restore <UTC-slot>` | Use a separate recovery host, read-only object access and an independent copy of the receipt directory. Select an exact half-hour ISO UTC slot ending in Z. Supply the recovery-only fields below. |
 

@@ -1,7 +1,8 @@
 import { readFile } from 'node:fs/promises'
 import { euArchive } from '../postgres/archive.js'
 import { privateImages } from '../imageStorage.js'
-import { recoveryConfig, recordPoint, restorePoint, writePoint } from '../postgres/productionRecovery.js'
+import { recoveryConfig, writePoint } from '../postgres/productionBackup.js'
+import { recordPoint, restorePoint } from '../postgres/productionRecovery.js'
 
 const env = process.env
 const [action, slot, ...extra] = process.argv.slice(2)

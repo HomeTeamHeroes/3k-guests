@@ -16,6 +16,11 @@ import { mkdtemp, writeFile, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import sharp from 'sharp'
+import express from 'express'
+import { once } from 'node:events'
+import { installSurveys } from '../surveys.js'
+import { digest } from '../surveyQueue.js'
+import { sampleCoupons } from '../scripts/couponSamples.js'
 
 const hex = () => randomBytes(12).toString('hex')
 
@@ -110,15 +115,12 @@ test('A production install is empty and atomic, tied to one project and branch, 
     /identity/,
   )
   const tables = (
-    await owner.query(
-      "SELECT tablename FROM pg_tables WHERE schemaname='guide' AND tablename<>'identity'",
-    )
+    await owner.query("SELECT tablename FROM pg_tables WHERE schemaname='guide' AND tablename<>'identity'")
   ).rows
   assert.equal(tables.length, 18)
   for (const row of tables)
     assert.equal(
-      (await owner.query('SELECT count(*) AS n FROM guide.' + pg.escapeIdentifier(row.tablename)))
-        .rows[0].n,
+      (await owner.query('SELECT count(*) AS n FROM guide.' + pg.escapeIdentifier(row.tablename))).rows[0].n,
       0,
     )
   await populate(owner)
@@ -140,13 +142,9 @@ test('A production install is empty and atomic, tied to one project and branch, 
     await sql.run(`INSERT INTO invitations(campaign,stay,code,"checkOut",mode,due,status,title)
       VALUES(1,1,'CONF','2026-01-02','local','2026-01-02T00:00','scheduled','test')`)
   })
-  await owner.query(
-    "INSERT INTO guide.login_limits VALUES ('stale',1,1),('current',1,9223372036854775807)",
-  )
+  await owner.query("INSERT INTO guide.login_limits VALUES ('stale',1,1),('current',1,9223372036854775807)")
   assert.equal((await runProductionOutbox(worker, () => new Date('2026-01-03T00:00:00Z'))).released, 1)
-  assert.deepEqual((await owner.query('SELECT bucket FROM guide.login_limits')).rows, [
-    { bucket: 'current' },
-  ])
+  assert.deepEqual((await owner.query('SELECT bucket FROM guide.login_limits')).rows, [{ bucket: 'current' }])
   await assert.rejects(
     app.write((sql) => sql.run("UPDATE stays SET name='Not allowed'")),
     { code: '23514' },
@@ -209,12 +207,70 @@ test('A production install is empty and atomic, tied to one project and branch, 
   await assert.rejects(app.publications({}), /identity/)
 })
 
-test('A signed production point restores exact content and media to a new closed database only', async (t) => {
+// Exercise the real guest HTTP handlers with the restricted application
+// login. Only this disposable test mounts them, never the closed entry point.
+async function klubi(t, store) {
+  const app = express()
+  app.use(express.json())
+  installSurveys({
+    app,
+    store,
+    campus: 'pajulahti',
+    paused: true,
+    logged: () => false,
+    fail: (res, status, error) => res.status(status).json({ error }),
+    cookies: {
+      prefix: '__Host-guide-production-',
+      options: { secure: true, httpOnly: true, sameSite: 'strict' },
+    },
+  })
+  const server = app.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => server.close())
+  const origin = 'http://127.0.0.1:' + server.address().port + '/api/offers/pajulahti'
+  async function call(path, cookie, body) {
+    const r = await fetch(origin + path, {
+      method: body ? 'POST' : 'GET',
+      headers: { cookie, 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    assert.equal(r.status, 200)
+    if (path === '/login') return r.headers.get('set-cookie').split(';')[0]
+    return r.json()
+  }
+  return {
+    login: (member) => call('/login', '', member),
+    wallet: (cookie) => call('', cookie),
+    redeem: (cookie, { id, version }) => call('/use', cookie, { id, version, cashier: true }),
+  }
+}
+
+test('A signed production point restores content, media and Klubi receipts without reviving sessions', async (t) => {
   const src = await disposable(t)
   const dest = await disposable(t)
   const source = await installProduction(src.config)
-  const { backup: reader } = await src.connect(source)
+  const { backup: reader, app: runtime } = await src.connect(source)
   await populate(src.owner)
+  const member = { email: 'review@example.invalid', access: hex() }
+  await runtime.write(async (sql) => {
+    await sql.run(
+      `INSERT INTO klubi_members(name,email,tags,"accessHash") VALUES('',?,'[]',?)`,
+      member.email,
+      digest(member.access),
+    )
+    await sql.run(
+      "INSERT INTO coupons(campus,rule) VALUES('pajulahti',?)",
+      JSON.stringify(sampleCoupons()[0]),
+    )
+  })
+  const before = await klubi(t, runtime)
+  const phone = await before.login(member)
+  const second = await before.login(member)
+  const [offer] = (await before.wallet(phone)).offers
+  const receipt = await before.redeem(phone, offer)
+  assert.ok(receipt.usedAt > 0)
+  assert.deepEqual(await before.redeem(second, offer), { ...receipt, alreadyUsed: true })
+  assert.deepEqual((await before.wallet(second)).used, [receipt])
   const name = randomUUID() + '.webp'
   const bytes = await sharp({ create: { width: 12, height: 10, channels: 3, background: '#557799' } })
     .webp()
@@ -277,9 +333,7 @@ test('A signed production point restores exact content and media to a new closed
   }
   const args = { target: dest.config, opts, identity, dir, slot, imagesFor }
   await assert.rejects(restorePoint({ ...args, target: src.config }))
-  await assert.rejects(
-    restorePoint({ ...args, slot: new Date(Date.parse(slot) - 1800000).toISOString() }),
-  )
+  await assert.rejects(restorePoint({ ...args, slot: new Date(Date.parse(slot) - 1800000).toISOString() }))
   await assert.rejects(restorePoint({ ...args, opts: { ...opts, project: 'wrong-project' } }))
   await assert.rejects(restorePoint({ ...args, identity: await generateIdentity() }))
   const file = join(dir, Date.parse(slot) + '.json')
@@ -303,6 +357,14 @@ test('A signed production point restores exact content and media to a new closed
   assert.notEqual(newId, source)
   assert.deepEqual(restored.get(name), bytes)
   const { app } = await dest.connect(newId)
+  const after = await klubi(t, app)
+  assert.equal((await after.wallet(phone)).member, null)
+  assert.deepEqual((await after.wallet(second)).used, [])
+  const fresh = await after.login(member)
+  const history = await after.wallet(fresh)
+  assert.deepEqual(history.used, [receipt])
+  assert.deepEqual(history.offers, [])
+  assert.deepEqual(await after.redeem(fresh, offer), { ...receipt, alreadyUsed: true })
   const records = 'SELECT id,draft::text,live::text,version FROM guide.docs ORDER BY id'
   assert.deepEqual((await dest.owner.query(records)).rows, (await src.owner.query(records)).rows)
   await app.read(async (sql) => {
