@@ -55,7 +55,7 @@ export function previewOffers(data, url, body, key) {
     if (action === 'use') {
       const rule = coupons.find((item) => item.id === body.id)
       const usedAt = Date.now()
-      const active = availableCoupon(rule, member, stay, usedAt, version)
+      const active = availableCoupon(rule, member, stay, usedAt, version, { demo: true })
       if (body.cashier !== true || !active || active.offer.version !== body.version)
         throw new Error('changed')
       const previous = used.find((item) => item.id === body.id)
@@ -70,7 +70,7 @@ export function previewOffers(data, url, body, key) {
       return receipt
     }
     return {
-      ...wallet(coupons, member, stay, !!data.members.length, Date.now(), used, version),
+      ...wallet(coupons, member, stay, !!data.members.length, Date.now(), used, version, { demo: true }),
       sample: member?.id === 1,
       trySample: data.members.some(
         (m) => m.id === 1 && m.access === sampleMember.access && m.email === sampleMember.email,

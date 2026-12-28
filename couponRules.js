@@ -43,11 +43,13 @@ export function eligible(rule, member, stay) {
 }
 
 // A tagged offer belongs to the qualifying member or stay, never an unrelated simultaneous login.
-// Public coupons have no account requirement, so only their receipts stay in browser storage.
-export function availableCoupon(c, member, stay, now, fingerprint) {
+// A public listing is visible to everyone, but only a member can redeem it outside the sandbox.
+export function availableCoupon(c, member, stay, now, fingerprint, { demo = false } = {}) {
   if (!c || status(c, now) !== 'active' || !eligible(c, member, stay)) return
   const { id, title, benefit, terms, code, until, ends } = c
-  const browserOnly = c.audience === 'public'
+  const browserOnly = demo && c.audience === 'public'
+  if (c.audience === 'public' && !browserOnly && !member)
+    return { offer: { id, title, benefit, until, ends, requiresLogin: true } }
   const forMember = !browserOnly && eligible(c, member, null)
   const memberId = forMember ? member.id : null
   const stayId = !browserOnly && !forMember ? stay.id : null
@@ -57,12 +59,21 @@ export function availableCoupon(c, member, stay, now, fingerprint) {
   return { offer, memberId, stayId }
 }
 
-export function wallet(coupons, member, stay, clubEnabled, now = Date.now(), used = [], fingerprint) {
+export function wallet(
+  coupons,
+  member,
+  stay,
+  clubEnabled,
+  now = Date.now(),
+  used = [],
+  fingerprint,
+  options,
+) {
   const spent = new Set(used.map((item) => item.id))
   const offers = []
   for (const c of coupons) {
     if (spent.has(c.id)) continue
-    const active = availableCoupon(c, member, stay, now, fingerprint)
+    const active = availableCoupon(c, member, stay, now, fingerprint, options)
     if (active) offers.push(active.offer)
   }
   return { offers, used, member: member ? { name: member.name } : null, clubEnabled, now }

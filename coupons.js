@@ -97,6 +97,7 @@ export function installCoupons({ app, db, staff, currentVisit, campusOnly, cooki
         Date.now(),
         member || stay ? await history(sql, req.params.campus, member, stay) : [],
         digest,
+        { demo },
       )
       if (demo) result.demo = true
       return result
@@ -119,11 +120,13 @@ export function installCoupons({ app, db, staff, currentVisit, campusOnly, cooki
       if (!row) return rejected(404, 'missing')
       const { member, stay } = await viewer(sql, req)
       const usedAt = Date.now()
-      const active = availableCoupon({ ...JSON.parse(row.rule), id }, member, stay, usedAt, digest)
+      const active = availableCoupon({ ...JSON.parse(row.rule), id }, member, stay, usedAt, digest, { demo })
+      if (active?.offer.requiresLogin) return rejected(401, 'login')
       if (!active || active.offer.version !== version) return rejected(409, 'changed')
       const { offer, memberId, stayId } = active
       const receipt = { id, title: offer.title, benefit: offer.benefit, usedAt }
-      if (offer.browserOnly) return receipt
+      if (demo && offer.browserOnly) return receipt
+      if (!memberId && !stayId) return rejected(401, 'login')
       const [previous] = await history(sql, campus, member, stay, id)
       if (previous) return { ...previous, alreadyUsed: true }
       await sql.run(
@@ -265,5 +268,9 @@ export function installCoupons({ app, db, staff, currentVisit, campusOnly, cooki
       return { ok: true }
     }),
   )
-  return async (sql, campus) => ({ coupons: await readCoupons(sql, campus), members: await readMembers(sql) })
+  return async (sql, campus) => ({
+    coupons: await readCoupons(sql, campus),
+    members: await readMembers(sql),
+    publicRequiresLogin: !demo,
+  })
 }

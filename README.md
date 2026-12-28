@@ -16,7 +16,11 @@ On the Node app, open **Guests and surveys → Coupons** for the selected campus
 
 Open a coupon to read the terms and optional shared code. Show the screen to the cashier. The cashier checks the confirmation box and taps **Use coupon**. Closing or cancelling before that final tap leaves the coupon available. The receipt shows Helsinki date and time. Open **Used coupons** on the same campus to see receipts, newest first. The checkbox is a handoff to the cashier. The app does not verify staff identity or apply a discount at the register.
 
-The server checks eligibility again and timestamps the receipt. Private coupons can be used once per qualifying member or stay. A tagged offer uses the member if both qualify. Sign in again to see the history for that member or active stay. Deleting the member or stay removes the associated receipts. Public receipts stay in that browser's local storage and disappear if site data is cleared. Receipts retain the original title and benefit without the shared code. To issue a new use, create a new coupon.
+On the account-backed guide, everyone can see public offers. Sign in to Klubi to reveal the code and use a public or member coupon once per account. The server checks eligibility again, saves the time and keeps the original title and benefit without the shared code. Signing in to the same account on a new phone or after clearing browser data restores **Used coupons** with the original timestamps. A second confirmation returns the existing receipt.
+
+Event coupons are limited to one use per qualifying stay. A tagged offer uses the member if both the member and stay qualify. Deleting the member or stay removes the associated receipts. To issue a new use, create a new coupon.
+
+The separate demos still keep public receipts in the browser. Earlier anonymous receipts cannot be attributed to a Klubi member and are excluded from account history.
 
 | Audience | Who sees it |
 | --- | --- |

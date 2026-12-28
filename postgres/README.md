@@ -43,7 +43,7 @@ The [browser and migration tests](../tests/blob-postgres.js) use real SDK calls 
 
 The PostgreSQL rehearsal runs all 18 application tables plus the database identity without a SQLite file. The default migration still excludes customer records. To rehearse the full import on a new database, use `npm run guide:migrate -- path/to/fictional.sqlite --fictional-guests` with a disposable fictional fixture only. This copies Pajulahti stays, plans, programmes, campaigns, invitations, tags, coupons and any member or stay coupon receipts plus the shared Klubi roster, including access hashes. Use a fixture without any real members. Login sessions are excluded. The optional import retains survey links and answers, so keep the new database private.
 
-The [survey tests](../tests/surveys.test.js) race imports, activity plan saves, campaign confirmations and submissions. The [coupon tests](../tests/coupons.test.js) exercise public, participant and member offers and code rotation. PostgreSQL releases immediately due test invitations to the private outbox when a staff member confirms the campaign. Future invitations use the scheduled worker. SMTP remains disabled.
+The [survey tests](../tests/surveys.test.js) race imports, activity plan saves, campaign confirmations and submissions. The [coupon tests](../tests/coupons.test.js) check that two Klubi sessions confirming the same public or member offer get one receipt and the same server timestamp. They also cover fresh sign-ins, separate accounts, participant offers and code rotation. PostgreSQL releases immediately due test invitations to the private outbox when a staff member confirms the campaign. Future invitations use the scheduled worker. SMTP remains disabled.
 
 ### Scheduled test outbox
 

@@ -268,7 +268,7 @@ export function Coupons({ a, data, run, notify, eventOptions }) {
     return () => clearInterval(timer)
   }, [])
   const options = [
-    ['public', a('Julkinen · kaikille', 'Public · everyone')],
+    ['public', a('Julkinen · näkyy kaikille', 'Public · visible to everyone')],
     ['member', a('Klubi-jäsenet', 'Klubi members')],
     ['event', a('Tapahtuman osallistujat', 'Event participants')],
     ['tagged', a('Tunnisteet · jäsenet tai osallistujat', 'Tagged members or participants')],
@@ -400,6 +400,14 @@ export function Coupons({ a, data, run, notify, eventOptions }) {
             })
           }
         />
+        {form.audience === 'public' && data.publicRequiresLogin && (
+          <p>
+            {a(
+              'Kaikki näkevät edun. Kupongin koodi ja kertakäyttö edellyttävät Klubi-kirjautumista.',
+              'Everyone can see the offer. Members must sign in to see the code and use it once per account.',
+            )}
+          </p>
+        )}
         {form.audience === 'event' && (
           <Field
             label={a('Tapahtuma', 'Event')}

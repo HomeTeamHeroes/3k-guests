@@ -5,7 +5,7 @@ import './couponWallet.css'
 
 const phone = import.meta.env.MODE === 'phone'
 
-// Only public offers go into local storage. Account and stay history is always read from the server.
+// Only the local survey demo has browser-only public receipts. Never merge them into an account.
 function publicHistory(key) {
   try {
     const items = JSON.parse(localStorage.getItem(key))
@@ -55,7 +55,7 @@ export function useWallet(revision = 0) {
       if (document.hidden) return
       const result = await request(path).catch(() => null)
       if (!current || seq !== n) return
-      setData(result && !phone ? withReceipts(result, publicHistory(historyKey)) : result)
+      setData(result?.demo && !phone ? withReceipts(result, publicHistory(historyKey)) : result)
       failures = result ? 0 : Math.min(failures + 1, 5)
       const delay = result ? 60000 - (result.now % 60000) + 80 : 15000 * 2 ** (failures - 1)
       timer = setTimeout(read, delay)
@@ -77,7 +77,7 @@ export function useWallet(revision = 0) {
   async function redeem({ id, version, browserOnly }) {
     try {
       let receipt = await request(path + '/use', { id, version, cashier: true })
-      if (!phone && browserOnly) {
+      if (data?.demo && !phone && browserOnly) {
         const saved = publicHistory(historyKey)
         const existing = saved.find((item) => item.id === id)
         if (existing) receipt = { ...existing, alreadyUsed: true }
@@ -113,11 +113,12 @@ export default function CouponWallet({ wallet, club = false }) {
   const [selected, open] = useState(null)
   const [login, toggle] = useState(club)
   const positioned = useRef(false)
+  const email = useRef(null)
   const member = data?.member
   const heading = l('Kupongit', 'Coupons', 'Kuponger')
   const t = (obj) => obj[lang] || obj.en || obj.fi
   const history = data?.used.map((item) => ({ ...item, label: t(item.title) }))
-  const active = data?.offers.find((c) => c.id === selected)
+  const active = data?.offers.find((c) => c.id === selected && !c.requiresLogin)
   const offer = active
     ? { ...active, label: t(active.title), details: t(active.terms) }
     : history?.find((item) => item.id === selected)
@@ -136,6 +137,10 @@ export default function CouponWallet({ wallet, club = false }) {
     }
   }, [data])
   if (!data || (!club && !data.offers.length && !data.clubEnabled && !history.length)) return null
+  function showLogin() {
+    toggle(true)
+    requestAnimationFrame(() => email.current?.focus())
+  }
   return (
     <section className="book-slot coupon-wallet" id="topic-coupons" tabIndex="-1" aria-label={heading}>
       <div className="coupon-heading">
@@ -172,9 +177,18 @@ export default function CouponWallet({ wallet, club = false }) {
                   'Visa medlemsförmåner med e-post och personlig Klubbkod.',
                 )}
               </p>
+              {data.offers.some((c) => c.requiresLogin) && (
+                <p>
+                  {l(
+                    'Kupongin käyttöaika tallentuu Klubi-tilillesi. Voit käyttää kupongin vain kerran.',
+                    'The time of use is saved to your Klubi account. Each coupon can be used once.',
+                    'Tidpunkten sparas på ditt Klubbkonto. Varje kupong kan användas en gång.',
+                  )}
+                </p>
+              )}
               <label>
                 {l('Jäsenen sähköposti', 'Member email', 'Medlemmens e-post')}
-                <input type="email" name="email" autoComplete="email" required />
+                <input ref={email} type="email" name="email" autoComplete="email" required />
               </label>
               <label>
                 {l('Klubi-koodi', 'Klubi code', 'Klubbkod')}
@@ -215,17 +229,31 @@ export default function CouponWallet({ wallet, club = false }) {
       )}
       <div className="coupon-grid">
         {data.offers.map((c) => (
-          <button key={c.id} className="coupon-ticket" aria-haspopup="dialog" onClick={() => open(c.id)}>
+          <button
+            key={c.id}
+            className="coupon-ticket"
+            disabled={c.requiresLogin && !data.clubEnabled}
+            aria-haspopup={c.requiresLogin ? undefined : 'dialog'}
+            onClick={c.requiresLogin ? showLogin : () => open(c.id)}
+          >
             <b>{c.benefit}</b>
             <span>
               <strong>{t(c.title)}</strong>
               <small>
-                {c.until
-                  ? l('Päättyy', 'Ends', 'Slutar') + ' ' + couponTime(c.ends, lang)
-                  : l('Näytä kuponki', 'Show coupon', 'Visa kupong')}
+                {c.requiresLogin
+                  ? data.clubEnabled
+                    ? l(
+                        'Kirjaudu Klubiin käyttääksesi edun',
+                        'Sign in to Klubi to use',
+                        'Logga in i Klubben för att använda',
+                      )
+                    : l('Ei vielä käytettävissä', 'Not yet available', 'Ännu inte tillgänglig')
+                  : c.until
+                    ? l('Päättyy', 'Ends', 'Slutar') + ' ' + couponTime(c.ends, lang)
+                    : l('Näytä kuponki', 'Show coupon', 'Visa kupong')}
               </small>
             </span>
-            <Icon name="ChevronRight" size={18} />
+            <Icon name={c.requiresLogin ? 'LockKeyhole' : 'ChevronRight'} size={18} />
           </button>
         ))}
       </div>
