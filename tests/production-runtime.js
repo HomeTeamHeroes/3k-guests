@@ -30,6 +30,7 @@ test('Closed production package has no static shortcut, preview, admin, worker o
   assert.deepEqual(config.regions, ['fra1'])
   assert.equal(config.git.deploymentEnabled, false)
   assert.ok(!config.crons)
+  assert.equal(config.functions, undefined)
   const files = readdirSync(dir, { recursive: true }).map((s) => s.replaceAll('\\', '/'))
   assert.ok(files.includes('guide-app.js') && files.includes('dist/index.html'))
   assert.ok(files.some((s) => s.startsWith('private-assets/assets/') && s.endsWith('.js')))
@@ -195,7 +196,17 @@ test('Kisakallio packages reject Pajulahti hosts, database roles and archive set
       assert.equal(role(id, purpose), productionRole(id, purpose, campus))
       assert.notEqual(role(id, purpose), productionRole(id, purpose))
     }
-    assert.equal(JSON.parse(readFileSync(resolve(root, 'vercel.json'))).crons, undefined)
+    const config = JSON.parse(readFileSync(resolve(root, 'vercel.json')))
+    assert.equal(config.crons, undefined)
+    if (i === 1) {
+      assert.deepEqual(config.functions, { 'server.js': { includeFiles: 'private-assets/**' } })
+      assert.ok(!readdirSync(root).includes('public'))
+      const html = readFileSync(resolve(root, 'dist/index.html'), 'utf8')
+      const assets = [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((match) => match[1])
+      for (const ext of ['.js', '.css']) assert.ok(assets.some((path) => path.endsWith(ext)))
+      for (const path of [...assets, '/mark.svg'])
+        assert.ok(readFileSync(resolve(root, 'private-assets' + path)).length > 0)
+    }
   }
   const { recoveryConfig: pinned } = await modules(roots[3], 'productionBackup')
   for (const [action, base] of Object.entries(recoverySettings())) {

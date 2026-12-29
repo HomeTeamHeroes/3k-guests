@@ -127,6 +127,9 @@ const config = {
 if (production) {
   config.headers.length = 1
   config.headers[0].headers.push({ key: 'Cache-Control', value: 'private, no-store' })
+  // Express resolves these paths at request time. Bundle them in the candidate
+  // function so direct asset requests still pass the host and storage checks.
+  if (candidate) config.functions = { 'server.js': { includeFiles: 'private-assets/**' } }
 }
 for (const [file, data] of Object.entries({
   'package.json': manifest,
