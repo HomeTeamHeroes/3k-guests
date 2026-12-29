@@ -5,6 +5,7 @@ import {
   host,
   project,
   scope,
+  checkCampusPair,
   previewTarget,
   previewCandidate,
   testedRevision,
@@ -17,7 +18,13 @@ const [action, number, ...extra] = process.argv.slice(2)
 const publish = action === 'publish'
 
 function command(name, args, cwd = root, env = process.env) {
-  const options = { cwd, env, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }
+  const options = {
+    cwd,
+    env,
+    encoding: 'utf8',
+    windowsHide: true,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  }
   try {
     // The global Vercel CLI on Windows is a PowerShell shim. Pass arguments
     // as data so no filenames or provider responses become shell commands.
@@ -47,8 +54,7 @@ delete env.VERCEL_ORG_ID
 const vc = (args, cwd) => command('vercel', [...args, '--scope', scope], cwd, env)
 const api = (path) => JSON.parse(vc(['api', path, '--raw']))
 
-function inspect() {
-  const p = api('/v9/projects/' + project)
+function inspect(p = api('/v9/projects/' + project)) {
   const { domains } = api('/v9/projects/' + project + '/domains')
   const { envs } = api('/v10/projects/' + project + '/env')
   return previewTarget(p, domains, envs)
@@ -77,7 +83,9 @@ function revision() {
     throw Error('Use the current remote review revision')
   const fields =
     'state,isDraft,isCrossRepository,mergeStateStatus,mergeCommit,headRefOid,headRefName,baseRefName,statusCheckRollup'
-  const pr = JSON.parse(command('gh', ['pr', 'view', number, '--repo', repository, '--json', fields]))
+  const pr = JSON.parse(
+    command('gh', ['pr', 'view', number, '--repo', repository, '--json', fields]),
+  )
   testedRevision(pr, sha, git('show', '-s', '--format=%P', sha).split(' '))
   if (pr.state === 'MERGED' && git('diff', '--name-only', pr.headRefOid, sha))
     throw Error('Merge tree differs from the tested head')
@@ -87,8 +95,16 @@ function revision() {
 async function run() {
   if (action !== undefined && (!publish || !/^[1-9]\d*$/.test(number) || extra.length))
     throw Error('Usage: npm run preview:publish -- <PR number>')
-  const target = inspect()
-  await protectedUrl(host)
+  const guide = api('/v9/projects/' + project)
+  const target = inspect(guide)
+  for (const service of ['guide', 'outbox', 'backup']) {
+    const first =
+      service === 'guide' ? guide : api('/v9/projects/pajulahti-' + service + '-stg-1228')
+    const second = api('/v9/projects/kisakallio-' + service + '-stg-1228')
+    const [a, b] = checkCampusPair(service, first, second)
+    console.log(service, 'Vercel settings checked. Pajulahti', a, 'Kisakallio', b)
+  }
+  await Promise.all([protectedUrl(host), protectedUrl('kisakallio-guide-stg-1228.vercel.app')])
   console.log('Protected preview', host, target.sha)
   if (!publish) return
   const sha = revision()

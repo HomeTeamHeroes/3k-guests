@@ -6,3 +6,7 @@
 2. Verify that the [protected Vercel preview](https://3k-guests-git-review-jussi-saarinens-projects.vercel.app/) serves the pushed commit. Give the user the phone link, the short commit ID and what to test. For changes that require the separate PostgreSQL preview, follow [the staging instructions](ops/STAGING.md#publish-a-reviewed-app-change).
 3. **Stop and wait for approval of that version.** Passing checks, a successful preview or approval of an earlier version do not authorize a merge. If the changes are revised, push them to `review` and repeat the phone review.
 4. Once the user explicitly approves the release, confirm the pull request still points to the approved commit and the checks pass. Merge into `main` and verify the public deployment. Keep the `review` branch for future work.
+
+## Campus settings
+
+Keep Pajulahti and Kisakallio configured identically within the same environment. Plan, apply and verify settings changes for both campuses together. Follow the [paired preview checks](ops/STAGING.md#matching-campus-settings) before and after each change. Keep identities, data, credentials, storage and recovery history separate. Report any mismatch or unverified setting. This rule never authorizes a production change.
