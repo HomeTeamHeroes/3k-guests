@@ -1,10 +1,11 @@
 import { postgresConfig } from './store.js'
 import { productionRole } from './productionStore.js'
+import { productionCampus } from './productionCampus.js'
 
 // Each Vercel package pins its own service. No deployment variable selects
 // a service, a customer alias or a different region.
 export function productionOrigin(env, service) {
-  const domain = 'pajulahti-' + service + '-production.vercel.app'
+  const domain = productionCampus + '-' + service + '-production.vercel.app'
   if (
     env.VERCEL !== '1' ||
     env.VERCEL_ENV !== 'production' ||

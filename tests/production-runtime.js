@@ -160,6 +160,57 @@ function recoverySettings() {
   return { writer, verify, restore }
 }
 
+test('Kisakallio packages reject Pajulahti hosts, database roles and archive settings', async () => {
+  const campus = 'kisakallio'
+  const build = (...args) => execFileSync(process.execPath, args, { encoding: 'utf8' }).trim()
+  const builder = 'scripts/build-staging.js'
+  const roots = [
+    build(builder, '--closed-production', campus),
+    build(builder, '--production-candidate', campus),
+    ...build('scripts/build-production-jobs.js', campus).split(/\r?\n/),
+  ]
+  assert.equal(roots.length, 4)
+  const modules = (root, file) => import(pathToFileURL(resolve(root, 'postgres', file + '.js')))
+  for (const [i, root] of roots.entries()) {
+    const service = ['guide', 'guide', 'outbox', 'backup'][i]
+    const { productionOrigin } = await modules(root, 'productionHost')
+    const { productionRole: role } = await modules(root, 'productionStore')
+    const env = {
+      VERCEL: '1',
+      VERCEL_ENV: 'production',
+      VERCEL_REGION: 'fra1',
+      VERCEL_PROJECT_ID: 'prj_example',
+      GUIDE_PRODUCTION_PROJECT_ID: 'prj_example',
+      VERCEL_PROJECT_PRODUCTION_URL: campus + '-' + service + '-production.vercel.app',
+      GUIDE_PG_ENV: 'production',
+    }
+    assert.equal(productionOrigin(env, service), 'https://' + env.VERCEL_PROJECT_PRODUCTION_URL)
+    assert.throws(() =>
+      productionOrigin(
+        { ...env, VERCEL_PROJECT_PRODUCTION_URL: 'pajulahti-' + service + '-production.vercel.app' },
+        service,
+      ),
+    )
+    for (const purpose of ['app', 'worker', 'backup']) {
+      assert.equal(role(id, purpose), productionRole(id, purpose, campus))
+      assert.notEqual(role(id, purpose), productionRole(id, purpose))
+    }
+    assert.equal(JSON.parse(readFileSync(resolve(root, 'vercel.json'))).crons, undefined)
+  }
+  const { recoveryConfig: pinned } = await modules(roots[3], 'productionBackup')
+  for (const [action, base] of Object.entries(recoverySettings())) {
+    const settings = { ...base, GUIDE_R2_BUCKET: 'kisakallio-recovery-production' }
+    if (action === 'writer') {
+      assert.throws(() => pinned(settings, action))
+      settings.GUIDE_BACKUP_URL = connection(productionRole(id, 'backup', campus))
+    }
+    assert.equal(pinned(settings, action).campus, campus)
+    assert.throws(() => pinned(base, action))
+    assert.throws(() => recoveryConfig(settings, action))
+  }
+  assert.throws(() => productionRole(id, 'app', 'unrecognised'))
+})
+
 test('Production recovery separates the writer, monitor and fresh restore target', () => {
   const { writer, verify, restore } = recoverySettings()
   for (const [purpose, env] of Object.entries({ writer, verify, restore })) {

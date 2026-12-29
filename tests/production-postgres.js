@@ -27,7 +27,7 @@ const hex = () => randomBytes(12).toString('hex')
 
 // The only place these roles are given passwords. No hosted endpoint or
 // pre-existing database can be used as a fixture.
-async function disposable(t) {
+async function disposable(t, campus = 'pajulahti') {
   const admin = new URL(process.env.GUIDE_TEST_POSTGRES)
   assert.equal(admin.hostname, '127.0.0.1')
   assert.equal(admin.pathname, '/postgres')
@@ -51,11 +51,11 @@ async function disposable(t) {
   await root.query(`ALTER DATABASE ${name} SET "neon.project_id"='${project}'`)
   await root.query(`ALTER DATABASE ${name} SET "neon.branch_id"='${branch}'`)
   await owner.connect()
-  const config = { url: admin.href, project, branch }
+  const config = { url: admin.href, project, branch, campus }
   async function connect(id) {
     const result = {}
     for (const purpose of ['app', 'worker', 'backup']) {
-      const login = productionRole(id, purpose)
+      const login = productionRole(id, purpose, campus)
       roles.push(login)
       const status = (
         await root.query(
@@ -69,7 +69,9 @@ async function disposable(t) {
       url.username = login
       url.password = hex()
       await root.query(`ALTER ROLE ${login} LOGIN PASSWORD '${url.password}'`)
-      const store = productionStore({ url: url.href, id, purpose })
+      const store = productionStore({ url: url.href, id, purpose, campus })
+      const other = campus === 'pajulahti' ? 'kisakallio' : 'pajulahti'
+      assert.throws(() => productionStore({ url: url.href, id, purpose, campus: other }), /login/)
       if (purpose === 'backup') result.backupUrl = url.href
       stores.push(store)
       result[purpose] = store
@@ -79,8 +81,8 @@ async function disposable(t) {
   return { owner, config, connect }
 }
 
-async function populate(owner) {
-  for (const id of ['shared', 'pajulahti']) {
+async function populate(owner, campus = 'pajulahti') {
+  for (const id of ['shared', campus]) {
     const draft = validate(id, seed(id))
     await owner.query('INSERT INTO guide.docs(id,draft,live) VALUES ($1,$2,$3)', [
       id,
@@ -247,48 +249,80 @@ async function klubi(t, store) {
   }
 }
 
-test('The production writer takes the reader lock, writes a signed point and verifies a retry', async (t) => {
-  const src = await disposable(t)
-  const source = await installProduction(src.config)
-  const { backup: reader, backupUrl } = await src.connect(source)
-  await populate(src.owner)
-  const env = {
-    GUIDE_PG_ID: source,
-    GUIDE_BACKUP_URL: backupUrl,
-    GUIDE_BACKUP_RECIPIENT: await identityToRecipient(await generateIdentity()),
-    GUIDE_BLOB_ORIGIN: 'https://fictional.private.blob.vercel-storage.com',
-    GUIDE_BLOB_READ_WRITE_TOKEN: hex(),
-  }
-  const lookup = async (pathname) => ({ pathname, url: env.GUIDE_BLOB_ORIGIN + '/' + pathname })
-  const data = new Map()
-  const opts = {
-    source,
-    project: src.config.project,
-    branch: src.config.branch,
-    release: randomBytes(20).toString('hex'),
-    key: randomBytes(32).toString('base64url'),
-    start: Date.now() - 60000,
-    end: Date.now() + 3600000,
-    clock: Date.now,
-    archive: {
-      get: async (key) => data.get(key) ?? null,
-      put: async (key, value) => {
-        assert.ok(!data.has(key))
-        data.set(key, Buffer.from(value))
-      },
+for (const campus of ['pajulahti', 'kisakallio']) {
+  test(
+    campus + ' production writer checks its scope, takes the reader lock and verifies a retry',
+    async (t) => {
+      const src = await disposable(t, campus)
+      const source = await installProduction(src.config)
+      const { app, worker, backup: reader, backupUrl } = await src.connect(source)
+      const other = campus === 'pajulahti' ? 'kisakallio' : 'pajulahti'
+      await assert.rejects(
+        src.owner.query("INSERT INTO guide.docs(id,draft,live) VALUES ($1,'{}','{}')", [other]),
+        { code: '23514' },
+      )
+      await populate(src.owner, campus)
+      assert.equal(app.campus, campus)
+      const rows = await app.publications({})
+      assert.deepEqual(
+        rows.map((row) => row.id),
+        [campus, 'shared'],
+      )
+      const revisions = Object.fromEntries(rows.map((row) => [row.id, row.rev]))
+      assert.ok((await app.publications(revisions)).every((row) => row.doc === null))
+      assert.equal((await runProductionOutbox(worker)).released, 0)
+      const identity = await generateIdentity()
+      const env = {
+        GUIDE_PG_ID: source,
+        GUIDE_BACKUP_URL: backupUrl,
+        GUIDE_BACKUP_RECIPIENT: await identityToRecipient(identity),
+        GUIDE_BLOB_ORIGIN: 'https://fictional.private.blob.vercel-storage.com',
+        GUIDE_BLOB_READ_WRITE_TOKEN: hex(),
+      }
+      const lookup = async (pathname) => ({ pathname, url: env.GUIDE_BLOB_ORIGIN + '/' + pathname })
+      const data = new Map()
+      const opts = {
+        campus,
+        source,
+        project: src.config.project,
+        branch: src.config.branch,
+        release: randomBytes(20).toString('hex'),
+        key: randomBytes(32).toString('base64url'),
+        start: Date.now() - 60000,
+        end: Date.now() + 3600000,
+        clock: Date.now,
+        archive: {
+          get: async (key) => data.get(key) ?? null,
+          put: async (key, value) => {
+            assert.ok(!data.has(key))
+            data.set(key, Buffer.from(value))
+          },
+        },
+      }
+      await reader.read(async (sql) => {
+        await sql.get('SELECT pg_advisory_xact_lock(301,2)')
+        await assert.rejects(writePoint(env, opts, lookup), /unavailable recovery point/)
+        assert.equal(data.size, 0)
+      })
+      const { status, point } = await writePoint(env, opts, lookup)
+      assert.equal(status, 'written')
+      assert.equal(point.tables, 18)
+      const retry = { ...opts, clock: () => Date.parse(point.snapshot) }
+      assert.deepEqual(await writePoint(env, retry, lookup), { status: 'verified', point })
+      if (campus === 'kisakallio') {
+        const dir = await mkdtemp(join(tmpdir(), 'verified-kisa-'))
+        t.after(() => rm(dir, { recursive: true, force: true }))
+        const { slot } = await recordPoint(retry, dir)
+        const dest = await disposable(t, campus)
+        const args = { opts: retry, identity, dir, slot, imagesFor: () => ({}) }
+        await assert.rejects(restorePoint({ ...args, target: { ...dest.config, campus: other } }), /scope/)
+        const restored = await restorePoint({ ...args, target: dest.config })
+        const target = await dest.connect(restored)
+        assert.deepEqual(await target.app.publications({}), rows)
+      }
     },
-  }
-  await reader.read(async (sql) => {
-    await sql.get('SELECT pg_advisory_xact_lock(301,2)')
-    await assert.rejects(writePoint(env, opts, lookup), /unavailable recovery point/)
-    assert.equal(data.size, 0)
-  })
-  const { status, point } = await writePoint(env, opts, lookup)
-  assert.equal(status, 'written')
-  assert.equal(point.tables, 18)
-  const retry = { ...opts, clock: () => Date.parse(point.snapshot) }
-  assert.deepEqual(await writePoint(env, retry, lookup), { status: 'verified', point })
-})
+  )
+}
 
 test('A signed production point restores content, media and Klubi receipts without reviving sessions', async (t) => {
   const src = await disposable(t)

@@ -1,11 +1,20 @@
 import { copyFile, mkdir, mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { pinCampus } from './package-campus.js'
+import { checkProductionCampus } from '../postgres/productionCampus.js'
 
 // Use an explicit allowlist. No local data, operator scripts, migrations,
 // tests, proof credentials or unapproved photos enter the staging project.
 await mkdir('tmp', { recursive: true })
-const production = process.argv[2] === '--closed-production'
-const root = await mkdtemp(production ? 'tmp/guide-closed-' : 'tmp/guide-staging-')
+const [mode, selected, ...extra] = process.argv.slice(2)
+const candidate = mode === '--production-candidate'
+const production = candidate || mode === '--closed-production'
+if ((!production && mode !== undefined) || extra.length || (candidate && !selected))
+  throw Error('Expected an explicit production build mode and campus')
+const campus = production && checkProductionCampus(selected ?? 'pajulahti')
+const root = await mkdtemp(
+  candidate ? 'tmp/guide-candidate-' : production ? 'tmp/guide-closed-' : 'tmp/guide-staging-',
+)
 const assets = production ? 'private-assets' : 'public'
 const files = [
   'lifecycle.js',
@@ -55,10 +64,11 @@ async function copy(from, to = from) {
 for (const file of files) await copy(file)
 if (production) {
   await copy('postgres/productionStore.js')
+  await pinCampus(root, campus)
   await copy('postgres/productionHost.js')
   await copy('postgres/productionImages.js')
   await copy('server.js', 'guide-app.js')
-  await copy('scripts/production-entry.js', 'server.js')
+  await copy(candidate ? 'scripts/production-candidate.js' : 'scripts/production-entry.js', 'server.js')
   await copy('scripts/production-profile.js', 'deployment.js')
 } else {
   for (const file of ['server.js', 'staging.js', 'deployment.js']) await copy(file)
@@ -69,7 +79,9 @@ for (const name of ['mark.svg', 'images/logo.svg', 'images/logo-color.svg'])
 for (const name of await readdir('dist/pilot/assets')) {
   const wordmark = /^(?:pajulahti|kisakallio)-(?:dark|white)-[a-zA-Z0-9_-]{8}\.png$/.test(name)
   const institute =
-    /^(?:kolmen-kampuksen-urheiluopisto-logo(?:-valkoinen)?|three-campus-sports-institute-logo(?:-white)?)-[a-zA-Z0-9_-]{8}\.svg$/.test(name)
+    /^(?:kolmen-kampuksen-urheiluopisto-logo(?:-valkoinen)?|three-campus-sports-institute-logo(?:-white)?)-[a-zA-Z0-9_-]{8}\.svg$/.test(
+      name,
+    )
   if (!wordmark && !institute && !/^[a-zA-Z0-9._-]+-[a-zA-Z0-9_-]{8}\.(?:js|css|woff2?)$/.test(name))
     throw new Error('Unexpected asset in staging build')
   await copy('dist/pilot/assets/' + name, assets + '/assets/' + name)
@@ -83,7 +95,11 @@ const dependencies = Object.fromEntries(
   ]),
 )
 const manifest = {
-  name: production ? 'guide-production-closed' : 'guide-staging',
+  name: candidate
+    ? 'guide-production-candidate-' + campus
+    : production
+      ? 'guide-production-closed'
+      : 'guide-staging',
   type: 'module',
   private: true,
   engines: { node: '24.x' },

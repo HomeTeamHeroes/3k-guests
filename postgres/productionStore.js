@@ -1,13 +1,17 @@
 import pg from 'pg'
 import { postgresConfig, statements } from './store.js'
+import { checkProductionCampus, productionCampus } from './productionCampus.js'
 
-export function productionRole(id, purpose) {
+export function productionRole(id, purpose, campus = productionCampus) {
   if (
     !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id) ||
     !['app', 'worker', 'backup'].includes(purpose)
   )
     throw Error('Invalid production identity or role')
-  return 'guide_prod_' + purpose + '_' + id.replaceAll('-', '')
+  // Preserve the installed Pajulahti roles. Distinct names also bind the
+  // worker, which deliberately cannot read the guide documents.
+  const prefix = checkProductionCampus(campus) === 'pajulahti' ? 'guide_prod_' : 'guide_prod_kisa_'
+  return prefix + purpose + '_' + id.replaceAll('-', '')
 }
 
 // A Neon copy inherits the identity row. Also check the actual project and
@@ -20,8 +24,8 @@ const bound = `i.environment='production' AND i.schema_version=8
       AND NOT (r.rolsuper OR r.rolbypassrls OR r.rolcreaterole OR r.rolcreatedb OR r.rolreplication)
       AND NOT EXISTS (SELECT FROM pg_catalog.pg_auth_members m WHERE m.member=r.oid))`
 
-export function productionStore({ url, id, purpose }) {
-  const login = productionRole(id, purpose)
+export function productionStore({ url, id, purpose, campus = productionCampus }) {
+  const login = productionRole(id, purpose, campus)
   if (new URL(url).username !== login) throw Error('Wrong production login')
   const pool = new pg.Pool({ ...postgresConfig(url), max: purpose === 'app' ? 5 : 2 })
   pool.on('error', () => console.error('Idle production connection failed'))
@@ -37,9 +41,9 @@ export function productionStore({ url, id, purpose }) {
        ) h
        WHERE i.id=$1 AND current_user=$2 AND i.runtime_role=current_user AND ${bound}
        ORDER BY d.id`,
-      [id, login, known.shared, known.pajulahti],
+      [id, login, known.shared, known[campus]],
     )
-    if (rows.length !== 2 || rows[0].id !== 'pajulahti' || rows[1].id !== 'shared')
+    if (rows.length !== 2 || rows[0].id !== campus || rows[1].id !== 'shared')
       throw Error('Unexpected public database identity or guide data')
     return rows
   }
@@ -53,10 +57,11 @@ export function productionStore({ url, id, purpose }) {
       const sql = statements(client)
       const match = await sql.get(
         `SELECT 1 FROM guide.identity i WHERE i.id=? AND current_user=? AND i.runtime_role=? AND ${bound}
-        ${purpose === 'worker' ? '' : 'AND (SELECT count(*) FROM guide.docs)=2'}`,
+        ${purpose === 'worker' ? '' : "AND (SELECT count(*) FROM guide.docs WHERE id IN ('shared', ?))=2"}`,
         id,
         login,
-        productionRole(id, 'app'),
+        productionRole(id, 'app', campus),
+        ...(purpose === 'worker' ? [] : [campus]),
       )
       if (!match) throw Error('Unexpected production identity, role or guide data')
       const value = await work(sql)
@@ -74,6 +79,7 @@ export function productionStore({ url, id, purpose }) {
     }
   }
   return {
+    campus,
     publications,
     read: (work) => transaction(false, work),
     write: (work) => transaction(true, work),

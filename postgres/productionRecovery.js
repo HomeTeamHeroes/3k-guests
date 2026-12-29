@@ -4,6 +4,7 @@ import { installProduction } from './production.js'
 import { readPoint, checkSchedule } from './backupSchedule.js'
 import { recovery } from './recovery.js'
 import { requireScope } from './productionBackup.js'
+import { productionCampus } from './productionCampus.js'
 
 const half = 1800000
 // The monitor's private disk holds the independent copy used for selection.
@@ -26,6 +27,8 @@ export async function recordPoint(opts, dir) {
 }
 
 export async function restorePoint({ opts, dir, slot, target, identity, imagesFor }) {
+  const campus = opts.campus ?? productionCampus
+  requireScope(target.campus === undefined || target.campus === campus)
   requireScope(target.project !== opts.project && target.branch !== opts.branch)
   const ms = Date.parse(slot)
   requireScope(typeof slot === 'string' && slot.endsWith('Z') && ms <= Date.now())
@@ -47,5 +50,5 @@ export async function restorePoint({ opts, dir, slot, target, identity, imagesFo
       tables: point.tables,
     },
   })
-  return installProduction({ ...target, restore })
+  return installProduction({ ...target, campus, restore })
 }
