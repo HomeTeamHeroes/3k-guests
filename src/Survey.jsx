@@ -63,7 +63,7 @@ function SurveyForm({ token }) {
   return (
     <div className="guest-survey">
       <header>
-        <img src={standardLogo()} width="144" alt={instituteName[lang]} />
+        <img src={standardLogo(lang)} width="144" alt={instituteName[lang]} />
         <Lang {...{ lang, setLang }} />
       </header>
       <main>

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { Lang, standardLogo } from './common'
+import { Lang, standardLogo, readStaffLanguage } from './common'
 import './admin.css'
 import SurveyAdmin from './SurveyAdmin'
 import { TranslationReview, translationReport } from './Translations'
@@ -46,7 +46,7 @@ function PhoneTranslations({ a, lang }) {
 }
 
 export default function PhoneAdmin() {
-  const [lang, setLang] = useState(localStorage.getItem('staff.language') || 'fi')
+  const [lang, setLang] = useState(readStaffLanguage)
   const design = lang === 'en' ? 'paper' : 'glass'
   const a = (fi, en) => (lang === 'en' ? en : fi)
   useEffect(() => {
@@ -56,7 +56,7 @@ export default function PhoneAdmin() {
     <div className="staff" data-design={design}>
       <header>
         <div className="between">
-          <img src={standardLogo(design)} width="147" alt={instituteName[lang]} />
+          <img src={standardLogo(lang, design)} width="147" alt={instituteName[lang]} />
           <Lang staff {...{ lang, setLang }} />
         </div>
       </header>

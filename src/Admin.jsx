@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Icon, Lang, request, standardLogo } from './common'
+import { Icon, Lang, request, standardLogo, readStaffLanguage } from './common'
 import {
   EditorContext,
   Field,
@@ -404,7 +404,7 @@ function Studio({
   ]
   return (
     <EditorContext.Provider
-      value={{ a, t, doc, change, scope, report, campus, directUploads, ai, dictionary, translations }}
+      value={{ a, t, lang, doc, change, scope, report, campus, directUploads, ai, dictionary, translations }}
     >
       <div className="studio">
         <aside>
@@ -618,7 +618,7 @@ function Studio({
   )
 }
 export default function Admin() {
-  const [lang, setLang] = useState(localStorage.getItem('staff.language') || 'fi')
+  const [lang, setLang] = useState(readStaffLanguage)
   const design = lang === 'en' ? 'paper' : 'glass'
   const [session, setSession] = useState()
   const a = (fi, en) => (lang === 'en' ? en : fi)
@@ -639,7 +639,7 @@ export default function Admin() {
       <header>
         <div className="between">
           <a href="/">
-            <img src={standardLogo(design)} width="147" alt={instituteName[lang]} />
+            <img src={standardLogo(lang, design)} width="147" alt={instituteName[lang]} />
           </a>
           <Lang staff {...{ lang, setLang }} />
         </div>

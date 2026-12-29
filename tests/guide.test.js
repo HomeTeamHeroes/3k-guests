@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { once } from 'node:events'
 import { chromium } from 'playwright'
+import { checkInstituteLogo } from './institute-logo.js'
 import axe from 'axe-core'
 import jsQR from 'jsqr'
 import sharp from 'sharp'
@@ -602,7 +603,9 @@ async function staffSession() {
   const p = await session(1440, 940)
   p.on('dialog', (d) => d.accept())
   await p.goto('/admin')
+  await checkInstituteLogo(p.locator('.staff header img'), 'fi')
   await btn(p, 'EN · English').click()
+  await checkInstituteLogo(p.locator('.staff header img'), 'en', true)
   const tokenPath = join(dir, 'admin-setup.txt')
   const setup = existsSync(tokenPath)
   if (setup) await p.getByLabel('Setup code', { exact: true }).fill(readFileSync(tokenPath, 'utf8').trim())
@@ -790,6 +793,7 @@ test('Staff preview and publish the style bar for the campus picker and both cam
   await btn(guest, 'Classic').tap()
   await guest.locator('.selector[data-style="classic"]').waitFor()
   await p.getByRole('combobox', { name: 'Editing', exact: true }).selectOption('shared')
+  await checkInstituteLogo(p.locator('.logo-edit img'), 'en')
   const toggle = p.getByRole('switch', { name: 'Show style bar' })
   assert.equal(await toggle.getAttribute('aria-checked'), 'true')
   await screen(p, 'staff-style-bar')

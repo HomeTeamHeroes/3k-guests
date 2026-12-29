@@ -22,6 +22,8 @@ import {
   guestDesign,
   guestLanguage,
   standardLogo,
+  isStandardLogo,
+  readStaffLanguage,
   assetBase,
 } from './common'
 import { Guestbook, Stay, Stories, Dining } from './Guestbook'
@@ -108,13 +110,13 @@ function Topography() {
   )
 }
 function Brand() {
-  const { data, t } = useGuide()
+  const { data, t, lang, design } = useGuide()
   const { logo, brand } = data.shared
-  const standard = logo === '/images/logo.svg'
+  const standard = isStandardLogo(logo)
   return (
     <img
       className={standard ? 'wordmark' : 'custom-brand'}
-      src={standard ? standardLogo() : logo}
+      src={standard ? standardLogo(lang, design) : logo}
       alt={t(brand)}
     />
   )
@@ -696,10 +698,12 @@ function Guest() {
     </Guide.Provider>
   )
 }
-function Loading() {
+function Loading({ lang }) {
+  const guide = useGuide()
+  const language = lang ?? guide?.lang ?? getLang()
   return (
     <div className="center loading">
-      <img width="66" src={import.meta.env.BASE_URL + 'mark.svg'} alt={instituteName[getLang()]} />
+      <img width="180" src={standardLogo(language)} alt={instituteName[language]} />
     </div>
   )
 }
@@ -709,7 +713,7 @@ createRoot(document.getElementById('root')).render(
       <Survey />
     </Suspense>
   ) : Admin && appPath.startsWith('/admin') ? (
-    <Suspense fallback={<Loading />}>
+    <Suspense fallback={<Loading lang={readStaffLanguage()} />}>
       <Admin />
     </Suspense>
   ) : (

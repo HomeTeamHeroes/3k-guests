@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import express from 'express'
 import { chromium } from 'playwright'
+import { checkInstituteLogo } from './institute-logo.js'
 
 const base = process.env.DEMO_BASE_PATH || '/3k-guests/'
 const campuses = ['pajulahti', 'kisakallio']
@@ -227,6 +228,7 @@ test(`Phone demos support direct links, switching, events, navigation and refres
       const home = site + id + '/?lang=' + lang
       await page.goto(home)
       await page.locator('.home-page[data-style="glass"] .welcome').waitFor()
+      await checkInstituteLogo(page.locator('.guest-tools .wordmark'), lang)
       const styles = page.getByRole('group', { name: { fi: 'Ulkoasu', en: 'Style', sv: 'Utseende' }[lang] })
       assert.equal(await styles.locator('.sample-badge').textContent(), 'Demo')
       assert.match(await page.title(), /^Demo · /)
@@ -546,7 +548,7 @@ test('Mobile headers fit the full logo, search and language controls without a p
   const { page, site, errors } = await phone(t)
   const checkHeader = async (label) => {
     const header = page.locator('.guest-tools, .select-top')
-    await header.locator('.wordmark').evaluate((img) => img.decode())
+    await checkInstituteLogo(header.locator('.wordmark'), await page.locator('html').getAttribute('lang'))
     assert.equal(await header.locator('.style-picker, .style-palette, .lucide-palette').count(), 0)
     assert.equal(await header.locator('.languages button').count(), 3)
     for (const width of [430, 390, 375, 360, 320]) {

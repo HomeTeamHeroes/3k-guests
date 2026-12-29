@@ -4,6 +4,7 @@ import { once } from 'node:events'
 import { existsSync, mkdirSync } from 'node:fs'
 import express from 'express'
 import { chromium } from 'playwright'
+import { checkInstituteLogo } from './institute-logo.js'
 
 test('Static Vercel demo shares a fictional outbox and responses only within the same browser', async (t) => {
   const app = express()
@@ -55,6 +56,7 @@ test('Static Vercel demo shares a fictional outbox and responses only within the
     }
   }
   await page.goto('/demo/?lang=fi')
+  await checkInstituteLogo(page.locator('#logo img'), 'fi')
   await page.getByText('75%').waitFor()
   await visit('public')
   const wallet = appFrame.locator('.coupon-wallet')
@@ -136,7 +138,12 @@ test('Static Vercel demo shares a fictional outbox and responses only within the
   await visit('home')
   await page.getByRole('link', { name: 'EN', exact: true }).tap()
   await page.getByText('75%').waitFor()
+  await checkInstituteLogo(page.locator('#logo img'), 'en')
   await visit('survey')
+  await checkInstituteLogo(appFrame.locator('.guest-survey header img'), 'en')
+  await button('SV · Svenska').tap()
+  await checkInstituteLogo(appFrame.locator('.guest-survey header img'), 'sv')
+  await button('EN · English').tap()
   await appFrame.locator('[name=overall][value="5"]').check()
   await appFrame.locator('[name=recommend][value="9"]').check()
   assert.equal(await appFrame.locator('textarea').count(), 0)
@@ -144,6 +151,7 @@ test('Static Vercel demo shares a fictional outbox and responses only within the
   await appFrame.getByText('Thank you for your feedback!').waitFor()
   await visit('admin')
   await appFrame.locator('.survey-metrics b').nth(1).filter({ hasText: '16' }).waitFor()
+  await checkInstituteLogo(appFrame.locator('.staff header img'), 'en', true)
   assert.equal(await appFrame.locator('.survey-metrics b').nth(1).textContent(), '16')
   assert.equal(await appFrame.locator('.survey-metrics b').nth(2).textContent(), '80%')
   assert.ok((await appFrame.locator('.survey-metrics b').nth(2).boundingBox()).y < 760)
@@ -223,7 +231,10 @@ test('Static Vercel demo shares a fictional outbox and responses only within the
   await visit('guest')
   await heading.waitFor()
   await page.goto('/demo/app/admin/translations/')
+  await page.locator('.staff header [lang="fi"]').tap()
+  await checkInstituteLogo(page.locator('.staff header img'), 'fi')
   await page.getByRole('button', { name: 'EN · English', exact: true }).first().tap()
+  await checkInstituteLogo(page.locator('.staff header img'), 'en', true)
   await page.getByText('Translation settings', { exact: true }).tap()
   await page.getByLabel('Organisation context').fill('Fictional sports centre')
   await page.getByRole('button', { name: /Add name/ }).tap()

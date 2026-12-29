@@ -24,6 +24,11 @@ if (lang === 'fi')
 el('#languages [lang=' + lang + ']').setAttribute('aria-current', 'page')
 const root = phone ? '/demo/' : '/demo'
 el('#logo').href = root + '?lang=' + lang
+const logo = el('#logo img')
+logo.alt = t('Kolmen kampuksen urheiluopisto', 'Three-Campus Sports Institute')
+logo.src = lang === 'en'
+  ? new URL('../../assets/brand/logos/three-campus-sports-institute-logo-white.svg', import.meta.url).href
+  : new URL('../../assets/brand/logos/kolmen-kampuksen-urheiluopisto-logo-valkoinen.svg', import.meta.url).href
 if (phone) {
   el('footer p').textContent = t(
     'Käytä vain kuvitteellisia tietoja. Muutokset tallentuvat tähän selaimeen. Sähköposteja ei lähetetä.',
