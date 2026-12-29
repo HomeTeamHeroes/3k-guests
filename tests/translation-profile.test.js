@@ -154,6 +154,50 @@ test('Quality review flags changed times, numbers, fees, tokens, breaks, names a
   assert.deepEqual(reviewCopy({ ...text, fi: '12.3.2027', en: '13.3.2027' }, profile).en, ['figures'])
 })
 
+test('Equivalent Finnish, English and Swedish clock formats pass review', () => {
+  for (const [fi, en, sv] of [
+    ['Kokoontuminen klo 11.', 'Meet at 11:00.', 'Samling kl. 11.00.'],
+    ['Kello 09.00', '9 am', 'kl 9'],
+    ['klo 15.05', '3:05 p.m.', 'klockan 15:05'],
+    ['klo 0 ja klo 12', '12 am and 12 pm', '00:00 och 12:00'],
+    ['klo 7.30–9', '07:30–09:00', 'kl. 7.30–9.00'],
+    ['7.30–9', '7:30–9 am', '07.30–09.00'],
+    ['09.05', '9:05 am', '09:05'],
+    ['klo 11–12', '11–12 pm', 'kl. 11–12'],
+    ['klo 22–02', '10 pm–2 am', 'kl. 22.00–02.00'],
+    ['klo 13–15', '1–3 pm', 'kl. 13–15'],
+    ['Ryhmä 11 klo 9', 'At 09:00, group 11', 'Grupp 11 kl. 9'],
+  ]) {
+    assert.deepEqual(reviewCopy({ fi, en, sv }, profile), { en: [], sv: [] }, fi)
+  }
+})
+
+test('Clock equivalence does not excuse changed times or ordinary figures', () => {
+  for (const [fi, en] of [
+    ['klo 11', '11 pm'],
+    ['klo 11', 'at 12:00'],
+    ['klo 11', 'at 11:01'],
+    ['klo 11.05', '11:50 am'],
+    ['klo 11', '11:60'],
+    ['klo 12', '12 am'],
+    ['klo 9–11', '11:00–09:00'],
+    ['klo 9 ja klo 9', '9 am'],
+    ['Ryhmä 11 klo 9', 'Group 9 at 11'],
+    ['klo 11, 12 €', 'at 11:00, €13'],
+    ['11,05 €', '€11.50'],
+    ['11,05 €', '€11.5'],
+    ['11,00 €', '€11'],
+    ['11.00 kg', '11 kg'],
+    ['11.05.2027', '11.50.2027'],
+    ['Ryhmä 11', 'Group 11:00'],
+    ['klo 11', '11:00:15'],
+    ['klo 7–9', '7:00–9:15'],
+    ['11 paikkaa', '11 seats, 11 extra'],
+  ]) {
+    assert.deepEqual(reviewCopy({ fi, en, sv: fi }, profile).en, ['figures'], fi + ' → ' + en)
+  }
+})
+
 test('Both guide drafts and shared settings round-trip without exposing profiles or memory to visitors or Content API', async () => {
   for (const id of ['shared', 'pajulahti', 'kisakallio']) {
     const doc = validate(id, seed(id))
