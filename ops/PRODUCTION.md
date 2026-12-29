@@ -2,6 +2,24 @@
 
 The service owner controls incident response, recovery keys and restart approval. Keep the approved contact details and provider inventory in a private record. Never put secrets, recovery identities, customer exports, connection strings or access codes in Git, CI output, tickets or chat.
 
+## Production readiness
+
+**Keep the service closed.** On 29 December 2026 a read-only Vercel inventory confirmed that the Pajulahti guide, outbox and backup projects required sign-in on every deployment. Each used Frankfurt (`fra1`) and Node 24, with just its default Vercel domain. None had a promoted deployment, Git connection, environment variables or scheduled jobs. The [database installation record](#frankfurt-installation) is from 28 December. This inventory did not connect to that database. Both previews have their own half-hourly backups. Neither protects production.
+
+The three packages built locally from [`f84ef48`](https://github.com/HomeTeamHeroes/3k-guests/commit/f84ef48be1ccd3737f92ad16e043e8f7834c38fa). All 16 [runtime](../tests/production-runtime.js) and [backup schedule](../tests/backup-schedule.test.js) checks passed, including denial of customer routes, rejection of mismatched storage and detection of a stopped verifier.
+
+On a disposable PostgreSQL 18 instance, the [production tests](../tests/production-postgres.js) confirmed that a fresh installation starts empty with dormant roles. The backup writer respected the reader lock and verified a retry. Restoring a signed snapshot recovered guide data, images and Klubi coupon receipts without reviving sessions.
+
+### Before opening customer access
+
+- [ ] **Rehearse recovery with the owner.** Agree privately where the owner will retrieve the offline key. After approval, use a representative fictional dataset and [fresh isolated stores](#restore-into-an-isolated-project). Record the snapshot time, incident time, key retrieval, verified restore and authorised test restart in UTC. Count provisioning and owner response. Confirm at most one hour of lost changes and recovery within four hours.
+- [ ] **Prove alert delivery.** Run the [verifier and independent probe](#monitor-the-verifier) separately. Stop the test verifier, confirm the operator receives and acknowledges the alert, then verify the recovery notification. Leave the preview schedules running throughout.
+- [ ] **Test a customer application build in isolation.** The [closed entry](../scripts/production-entry.js) always denies guest and staff routes, even with healthy storage. A separate reviewed change must provide the application. Test guest access, staff MFA and permissions, publishing, private images, rollback and the return to closed mode with fictional data and delivery paused.
+- [ ] **Record owner decisions privately.** Complete the [access and data reviews](SECURITY.md#data-owner-decisions). Staff can resolve the [33 deferred guide questions](CONTENT_REVIEW.md) later in the admin panel. Before releasing each campus, confirm the instructions, translations and image rights for the content guests will see.
+- [ ] **Verify the approved deployment while closed.** Obtain approval before enabling service logins or schedules. Check the target identities, restricted permissions and private storage again. Verify signed half-hourly receipts, a midnight copy and independent monitoring for the production identity before accepting customer data.
+
+Keep the exact release, rollback plan, test times and owner decision in the private launch record. A passing rehearsal does not authorise production deployment, customer launch, DNS changes, imports or live email. Obtain each approval separately.
+
 ## Frankfurt installation
 
 On 28 December 2026, [PR #32](https://github.com/HomeTeamHeroes/3k-guests/pull/32) merged as `5d4e11c` with the same files as the [tested revision](https://github.com/HomeTeamHeroes/3k-guests/actions/runs/52339871889) `a0a7961`. The owner transaction installed schema 8 once in the dedicated Frankfurt database. **Do not rerun the installer on this database.**
