@@ -129,6 +129,41 @@ Keep all three projects closed. For an approved private drill, check Vercel sign
 - The backup function uses the writer settings below. Choose one writer and one scheduler. Keep the independent monitor and recovery credentials off Vercel. Confirm a signed copy and test an isolated restore before relying on any schedule.
 - For a phone review use the [protected PostgreSQL guide](https://pajulahti-guide-stg-1228.vercel.app/pajulahti?lang=fi#coupons) with fictional data. Sign in, redeem once with cashier confirmation, then sign in again on another device. Check the original time in used coupons. The local recovery test repeats this after restoring to a new database and verifies that the old sessions no longer work.
 
+## Paired recovery safeguards
+
+On 29 December 2026 both Frankfurt PostgreSQL 18 projects reported **one day** of restore history. A read of each production R2 bucket confirmed EU Standard storage, zero objects, no public development address, custom domain, CORS rule or bucket lock. The only lifecycle rule aborts incomplete multipart uploads after seven days. It neither protects nor expires completed backups. The private image stores were empty and unconnected. Both customer stacks remained undeployed.
+
+### Paired offline drills
+
+The first parallel run used the [PR #41](https://github.com/HomeTeamHeroes/3k-guests/pull/41) merge tree, separate loopback PostgreSQL 18 clusters, fictional records, disposable age identities and in-memory archives. Each writer signed a point covering 18 tables and verified the same point on retry. For each restore, the operator blocked all connections to the source, discarded the original images and supplied read-only access to the archive. The closed HTTP service and PostgreSQL restarted in new processes.
+
+| First run | Pajulahti | Kisakallio |
+| --- | ---: | ---: |
+| Generated WebP images | 27 | 19 |
+| Age of snapshot at simulated incident | 7.51 s | 5.99 s |
+| Verification, fresh database, restore and local checks | 11.46 s | 10.12 s |
+| Separate restart and recheck | 44.59 s | 43.62 s |
+
+Per campus the comparison covered 2,000 stays and invitations, 1,000 members and coupon uses, 120 history entries, 24 undo records, eight sequence positions and the image bytes. Old sessions, staff credentials, survey tokens and worker claims stayed inactive. The app login used to check the two publications returned to disabled status. Guest, staff and job routes returned 503. These local times exclude owner response, provisioning a host, network transfer and access to a real offline key.
+
+The updated writer also checks for publication history for each document before exporting. A repeat with this change verified both restores, then the local harness reached its 45-second timeout while stopping PostgreSQL for restart. Both disposable clusters shut down during cleanup.
+
+The full rerun with a longer local timeout passed for both campuses. Pajulahti verified the restore in 9.09 seconds and restarted and rechecked in 81.90 seconds. Kisakallio took 8.14 and 84.16 seconds respectively. The sources stayed offline and both replacement services remained closed. The drills used simulated storage. Separate tests exercised the private destination marker with simulated metadata. Repeat that check against real isolated stores during the owner exercise.
+
+### Activation decisions
+
+**Leave both writers off.** Record the following separately in each campus's private recovery inventory. A successful preview backup or a local test cannot satisfy these checks.
+
+| Decision or proof | Responsible party | Evidence before relying on recovery |
+| --- | --- | --- |
+| Source history | IT and privacy owner | Approve the seven-day Neon target and cost or document the exception. Restore an earlier fictional edit into an isolated branch. Reject inherited application credentials and confirm the original stays untouched. |
+| Archive retention | Privacy owner and storage administrator | Approve lock and expiry periods for `frequent/` and `daily/`. Keep `media/` protected for the lifetime of every referencing copy. Test deletion denial and eventual disposal on disposable data before applying an approved policy. |
+| Offline key | Service owner and alternate custodian | Generate a distinct offline age identity per campus. Rehearse retrieval when the primary custodian is unavailable and decrypt a test object. Record only the public recipient and custody evidence in the inventory. Preserve old keys through retention. |
+| First writer | Release owner and operator | Authorise the restricted reader, store marker, scoped credentials, reviewed release and one scheduler. Require the campus and shared publications with history. Verify a manual run and retry, two consecutive automated half-hour slots and the midnight UTC copy with separate read-only access. Preserve signed receipts independently. |
+| Recovery and restart | Incident lead and service owner | Use the exact verified slot on a fresh isolated target, time owner response and provisioning, inspect the restored data and authorise a test restart. Confirm a fresh backup chain for any replacement identity. No guest traffic or mail during the exercise. |
+
+If any check fails, keep access closed and preserve the original source, receipts and recovery points. Independent monitoring and alert delivery remain deferred and remain launch requirements.
+
 ## Prepare independent recovery
 
 Plan for at most one hour of lost changes and restoration within four hours. Those targets require an end-to-end timed rehearsal. Keep the preview scheduler independent. No production timer or retention policy is activated by these instructions.
@@ -136,6 +171,8 @@ Plan for at most one hour of lost changes and restoration within four hours. Tho
 Use the reviewed commit and matching Node dependencies on isolated operator hosts. Pin the source UUID, Neon project and branch, backup release, trusted UTC slot, private Blob store and EU bucket in the recovery inventory. Agree on operator access, key handover, retention and incident exceptions with the owner. Establish an offline age identity and test recovery of that key before the first production backup.
 
 All three commands use `GUIDE_PG_ENV=production`, `SURVEY_QUEUE_PAUSED=1`, `GUIDE_PG_ID`, `GUIDE_SOURCE_PROJECT`, `GUIDE_SOURCE_BRANCH`, `GUIDE_RELEASE`, the [backup window and release boundary](RECOVERY.md#continuous-preview-backups), `GUIDE_BACKUP_SIGNING_KEY`, `GUIDE_R2_ACCOUNT`, `GUIDE_R2_BUCKET=pajulahti-recovery-production`, `GUIDE_R2_KEY` and `GUIDE_R2_SECRET`. Use different bucket credentials for each purpose. Never use the preview bucket, keys, receipt directory or owner connection. Keep the monitor's receipt copy and integrity material independently protected.
+
+Use the campus-specific bucket and pass `--campus pajulahti` or `--campus kisakallio` before the action. The commands below show the original Pajulahti default. Keep the approved release pins identical across writer, verification and restore. For multiple changes, use [the earlier release history](RECOVERY.md#continuous-preview-backups) in `GUIDE_RELEASE_HISTORY` alongside `GUIDE_PREVIOUS_RELEASE` and `GUIDE_RELEASE_FROM` so older retained slots stay selectable.
 
 | Command | Additional private settings and operation |
 | --- | --- |
@@ -156,6 +193,8 @@ The [watchdog](../scripts/recovery-watchdog.js) wraps the existing verifier. It 
 1. Record the incident time and stop writes and delivery on the affected service. Preserve the source and backups. If the problem is a bad release, first determine whether the prior build can use the current schema. A code rollback cannot reverse a data change.
 2. Select a verified point before the incident. Measure the actual lost interval and start the recovery clock. If the point is missing or suspect, escalate to the owner. Do not silently substitute another slot. A separate Neon point-in-time recovery exercise must also account for the original branch identity and inherited credentials.
 3. Provision a different, empty Frankfurt Neon project and branch plus a fresh private destination Blob store. Keep both isolated from customer traffic. Set `GUIDE_RESTORE_PROJECT`, `GUIDE_RESTORE_BRANCH`, the direct owner `GUIDE_RESTORE_URL` for the new target, `GUIDE_RESTORE_BLOB_TOKEN` and the offline `GUIDE_RECOVERY_KEY_FILE`. Verify destination store ownership before the restore. No source database login or source Blob token belongs on the recovery host.
+   - Pin `GUIDE_SOURCE_BLOB_ORIGIN` from the source inventory and a different `GUIDE_RESTORE_BLOB_ORIGIN` from the target inventory. Both must be private HTTPS origins without a trailing slash.
+   - In the new store only, place a non-sensitive private marker at `restore/<campus>/<target-project>/<target-branch>/identity` using the exact IDs without a random suffix. The restore CLI checks the returned path and origin before reading the offline key. Stop on mismatch. After a successful restore create the [runtime marker](#verify-the-closed-application) for the new UUID before readiness checks.
 4. Run the restore command above. It compares the independently held receipt with the exact signed remote slot, verifies the encrypted manifest and parts, and checks the source, image count and release. A new identity and disabled service roles are created transactionally. Images are written under the new UUID and read back for verification. A database rollback cannot undo uploaded objects. Quarantine any incomplete destination and account for orphaned objects under the approved retention policy.
 5. Verify both documents, publication history, exact draft and undo records, image bytes, coupon receipts and sequence positions against the selected point. Confirm disabled staff, revoked API keys, empty sessions, cleared survey tokens and no pending worker claims. Keep jobs paused. Reconcile erasure requests, guest access codes, Klubi credentials, pending invitations and already sent mail since the snapshot with the owner. Review whether codes must be reissued before access can resume.
 6. Measure elapsed time through private application verification. Report any missed target, missing changes, cost and exceptions. Require owner approval before fresh role logins, MFA enrollment, job activation or a service restart. Establish and verify a new backup chain for the new identity. Customer launch, DNS, customer imports and live email remain separately controlled.

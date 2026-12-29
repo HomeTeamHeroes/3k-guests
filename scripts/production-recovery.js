@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { euArchive } from '../postgres/archive.js'
 import { privateImages } from '../imageStorage.js'
 import { recoveryConfig, writePoint } from '../postgres/productionBackup.js'
-import { recordPoint, restorePoint } from '../postgres/productionRecovery.js'
+import { recordPoint, restorePoint, verifyRestoreImages } from '../postgres/productionRecovery.js'
 
 const env = process.env
 const args = process.argv.slice(2)
@@ -22,6 +22,7 @@ try {
   } else if (action === 'verify') {
     console.log(await recordPoint(opts, dir))
   } else {
+    await verifyRestoreImages(env, campus)
     const identity = (await readFile(env.GUIDE_RECOVERY_KEY_FILE, 'utf8'))
       .split(/\r?\n/)
       .find((s) => s.startsWith('AGE-SECRET-KEY-'))

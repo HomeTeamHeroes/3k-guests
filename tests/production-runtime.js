@@ -10,6 +10,7 @@ import { pathToFileURL } from 'node:url'
 import { postgresStore } from '../postgres/store.js'
 import { productionRole } from '../postgres/productionStore.js'
 import { recoveryConfig } from '../postgres/productionBackup.js'
+import { verifyRestoreImages } from '../postgres/productionRecovery.js'
 import { verifyProductionImages } from '../postgres/productionImages.js'
 
 const id = randomUUID()
@@ -155,6 +156,8 @@ function recoverySettings() {
     GUIDE_RESTORE_URL: connection('neondb_owner'),
     GUIDE_RESTORE_PROJECT: 'new-project',
     GUIDE_RESTORE_BRANCH: 'br-target',
+    GUIDE_SOURCE_BLOB_ORIGIN: imageOrigin,
+    GUIDE_RESTORE_BLOB_ORIGIN: 'https://target.private.blob.vercel-storage.com',
     GUIDE_RESTORE_BLOB_TOKEN: token(),
     GUIDE_RECOVERY_KEY_FILE: 'offline',
   }
@@ -246,6 +249,52 @@ test('Production recovery separates the writer, monitor and fresh restore target
   assert.throws(() =>
     recoveryConfig({ ...restore, GUIDE_RESTORE_URL: connection('neondb_owner', true) }, 'restore'),
   )
+})
+
+test('Both production restores require a private marker for the exact campus and new target', async () => {
+  for (const campus of ['pajulahti', 'kisakallio']) {
+    const env = {
+      ...recoverySettings().restore,
+      GUIDE_R2_BUCKET: campus + '-recovery-production',
+    }
+    const origin = env.GUIDE_RESTORE_BLOB_ORIGIN
+    const pathname = 'restore/' + campus + '/new-project/br-target/identity'
+    const url = origin + '/' + pathname
+    const config = recoveryConfig(env, 'restore', campus)
+    await verifyRestoreImages(env, config.campus, async (path, { token }) => {
+      assert.equal(path, pathname)
+      assert.equal(token, env.GUIDE_RESTORE_BLOB_TOKEN)
+      return { pathname, url }
+    })
+    for (const change of [
+      { GUIDE_RESTORE_BLOB_ORIGIN: imageOrigin },
+      { GUIDE_RESTORE_BLOB_ORIGIN: origin.replace('.private.', '.public.') },
+      { GUIDE_SOURCE_BLOB_ORIGIN: '' },
+      { GUIDE_RESTORE_PROJECT: '../other' },
+      { GUIDE_RESTORE_BRANCH: 'br-target/other' },
+    ])
+      assert.throws(() => recoveryConfig({ ...env, ...change }, 'restore', campus))
+    for (const marker of [
+      { pathname, url: imageOrigin + '/' + pathname },
+      { pathname: pathname.replace(campus, 'other'), url },
+      { pathname, url: url.replace('br-target', 'br-other') },
+    ])
+      await assert.rejects(verifyRestoreImages(env, campus, async () => marker))
+  }
+})
+
+test('Production recovery preserves earlier release pins through successive writer updates', () => {
+  const pin = { until: '2026-12-28T02:00:00Z', release: 'c'.repeat(40) }
+  for (const [action, base] of Object.entries(recoverySettings())) {
+    const env = {
+      ...base,
+      GUIDE_PREVIOUS_RELEASE: 'b'.repeat(40),
+      GUIDE_RELEASE_FROM: '2026-12-28T02:30:00Z',
+      GUIDE_RELEASE_HISTORY: JSON.stringify([pin]),
+    }
+    assert.deepEqual(recoveryConfig(env, action).history, [{ ...pin, until: Date.parse(pin.until) }])
+    assert.throws(() => recoveryConfig({ ...env, GUIDE_RELEASE_HISTORY: '[]' }, action))
+  }
 })
 
 test('Production jobs build independently, default to no schedules and reject mixed projects and secrets', async (t) => {
