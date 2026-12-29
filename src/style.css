@@ -318,6 +318,35 @@ main:focus {
   font-size: clamp(38px, 3.55vw, 52px);
   letter-spacing: -0.025em;
 }
+.campus-heading > div {
+  min-width: 0;
+}
+.campus-wordmark {
+  display: block;
+  width: 5.5em;
+  min-width: 0;
+  max-width: 100%;
+  height: auto;
+}
+.campus-title:has(.campus-wordmark) {
+  display: inline-flex;
+  vertical-align: top;
+  max-width: 100%;
+}
+/* Align the first letter with the greeting or city despite the clear space in each original. */
+[data-glass] .campus-wordmark[alt='Pajulahti'] {
+  aspect-ratio: auto 1626 / 342;
+  translate: -5.1% 0;
+}
+[data-glass] .campus-wordmark[alt='Kisakallio'] {
+  aspect-ratio: auto 1719 / 342;
+  translate: -2.9% 0;
+}
+.campus-title .campus-wordmark {
+  /* Keep the original one-line title height, including the transparent top and bottom edges. */
+  margin-block: -0.09em;
+  filter: drop-shadow(0 2px 6px #02153288);
+}
 .campus-heading div > span {
   display: flex;
   align-items: center;

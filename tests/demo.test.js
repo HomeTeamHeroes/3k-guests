@@ -198,6 +198,23 @@ test('Guest icons follow the first line of the label even when a status or descr
   assert.deepEqual(errors, [])
 })
 
+test('Campus wordmarks keep accessible names and fall back to text if unavailable', async (t) => {
+  const { page, site } = await phone(t)
+  await page.goto(site + '?lang=en')
+  for (const id of campuses) {
+    const name = guide[id].name.en
+    const logo = page.getByRole('heading', { name, exact: true }).getByRole('img', { name })
+    await logo.evaluate((img) => img.decode())
+    assert.match(await logo.getAttribute('src'), new RegExp('/' + id + '-white-'))
+  }
+  await page.route('**/pajulahti-white-*.png', (route) => route.abort())
+  await page.goto(site + 'pajulahti/?lang=en')
+  await page.locator('.campus-title span').waitFor()
+  assert.equal(await page.locator('.campus-title').textContent(), 'Pajulahti')
+  await page.locator('.campus-title').tap()
+  await page.locator('.campus-card').first().waitFor()
+})
+
 test(`Phone demos support direct links, switching, events, navigation and refresh under ${base}`, async (t) => {
   const { page, site, errors } = await phone(t)
   const weight = (selector) =>
@@ -227,6 +244,10 @@ test(`Phone demos support direct links, switching, events, navigation and refres
       )
       assert.equal(await greeting.evaluate((el) => getComputedStyle(el, '::after').content), 'none')
       assert.equal(await weight('.campus-title'), '700')
+      const mark = page.locator('.campus-title .campus-wordmark')
+      await mark.evaluate((img) => img.decode())
+      assert.equal(await mark.getAttribute('alt'), guide[id].name[lang])
+      assert.match(await mark.getAttribute('src'), new RegExp('/' + id + '-white-'))
       assert.equal(await weight('.dining-head h2'), '600')
       assert.equal(await weight('.stories-title h2'), '600')
       assert.equal(await weight('.story h3'), '600')

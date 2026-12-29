@@ -1,5 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, lazy, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
+import { instituteName } from '../guideTranslations'
+import CampusWordmark from './CampusWordmark'
 import '@fontsource/barlow/latin-400.css'
 import '@fontsource/barlow/latin-500.css'
 import '@fontsource/barlow/latin-600.css'
@@ -174,7 +176,9 @@ function Selector({ data, choose, back }) {
                 <Photo image={photo} alt={t(photo?.title)} priority />
                 <div className="campus-heading">
                   <div>
-                    <h2>{t(c.name)}</h2>
+                    <h2>
+                      <CampusWordmark name={t(c.name)} dark={design === 'paper'} />
+                    </h2>
                     <span>
                       <Icon name="MapPin" size={19} />
                       {t(c.city)}
@@ -695,7 +699,7 @@ function Guest() {
 function Loading() {
   return (
     <div className="center loading">
-      <img width="66" src={import.meta.env.BASE_URL + 'mark.svg'} alt="Kolmen kampuksen urheiluopisto" />
+      <img width="66" src={import.meta.env.BASE_URL + 'mark.svg'} alt={instituteName[getLang()]} />
     </div>
   )
 }

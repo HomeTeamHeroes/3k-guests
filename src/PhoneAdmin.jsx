@@ -3,6 +3,7 @@ import { Lang, standardLogo } from './common'
 import './admin.css'
 import SurveyAdmin from './SurveyAdmin'
 import { TranslationReview, translationReport } from './Translations'
+import { instituteName } from '../guideTranslations'
 
 // The static phone build can replay these two reviewed gateway responses only.
 const welcome = 'Tervetuloa Pajulahteen!'
@@ -55,7 +56,7 @@ export default function PhoneAdmin() {
     <div className="staff" data-design={design}>
       <header>
         <div className="between">
-          <img src={standardLogo(design)} width="147" alt="Kolmen kampuksen urheiluopisto" />
+          <img src={standardLogo(design)} width="147" alt={instituteName[lang]} />
           <Lang staff {...{ lang, setLang }} />
         </div>
       </header>

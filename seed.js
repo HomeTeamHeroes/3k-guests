@@ -1,5 +1,6 @@
 import photos from './photos.json' with { type: 'json' }
 import { guestbook } from './guestbook.js'
+import { instituteName } from './guideTranslations.js'
 const t = (fi = '', en = fi) => ({ fi, en })
 import facilityLinks from './facilities.json' with { type: 'json' }
 const photoNames = {
@@ -29,11 +30,8 @@ const photoNames = {
   v69: t('Nikula-hallin puinen sali', 'Wooden sports court in Nikula Hall'),
   v73: t('Pajulahden rantasaunan lauteet', 'Lakeside sauna at Pajulahti'),
   8: t('Seurue Pajulahden takkahuoneessa', 'Group by the fireplace at Pajulahti'),
-  21: t('Kisakallion kampus Lohjanjärven rannalla', 'Kisakallio campus on Lake Lohjanjärvi'),
-  22: t(
-    'Pajulahden kampus ja Iso-Kukkanen ilmasta',
-    'Pajulahti campus and Lake Iso-Kukkanen from above',
-  ),
+  21: t('Kisakallion kampus Lohjanjärven rannalla', 'Kisakallio on Lake Lohjanjärvi'),
+  22: t('Pajulahden kampus ja Iso-Kukkanen ilmasta', 'Pajulahti and Lake Iso-Kukkanen from above'),
   24: t('Ravintola Sportin buffet', 'Buffet at Restaurant Sport'),
   30: t('Pelaajat padelkentällä', 'Players on the padel court'),
   31: t('Pajulahden ravintolan buffet', 'Buffet at Pajulahti'),
@@ -258,7 +256,7 @@ function baseGuide(id) {
       ui: { ...shared },
       showStyleBar: true,
       logo: '/images/logo.svg',
-      brand: t('Kolmen kampuksen urheiluopisto', 'Three Campuses Sports Institute'),
+      brand: { ...instituteName },
     }
   const p = id === 'pajulahti'
   const name = p ? 'Pajulahti' : 'Kisakallio',

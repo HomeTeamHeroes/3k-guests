@@ -1,13 +1,13 @@
-import { canSuggest, targets } from './guideTranslations.js'
+import { canSuggest, instituteName, targets } from './guideTranslations.js'
 
 export const defaults = {
   organisation:
-    'Sports and hospitality services in Finland for overnight guests, athletes, families, clubs and conference visitors.',
+    'Sports and hospitality services in Finland for overnight guests, athletes, families, clubs and conference visitors. In English and Swedish use Pajulahti and Kisakallio alone, including in sentences. Never add “campus” to either name. Keep the name printed on facility signs. On first mention, add a short translated description of the facility using only confirmed facts.',
   campus: '',
   english: 'Use natural British English. Be warm, direct and concise. Keep mobile headings short.',
   swedish:
     'Use idiomatic Finland Swedish and familiar Finnish sports and hospitality terms. Avoid literal Finnish syntax.',
-  names: ['Pajulahti', 'Kisakallio', 'Oma Klubi'].map((fi) => ({ fi, en: fi, sv: fi })),
+  names: [instituteName, ...['Pajulahti', 'Kisakallio', 'Oma Klubi'].map((fi) => ({ fi, en: fi, sv: fi }))],
   terms: [],
 }
 export const maxEntries = 60
@@ -89,7 +89,13 @@ function contains(text, term) {
 }
 export function relevantWords(profile, texts) {
   const copy = texts.join('\n')
-  const pick = (rows) => rows.filter((r) => contains(copy, r.fi))
+  const pick = (rows) =>
+    rows.filter(
+      (r) =>
+        contains(copy, r.fi) ||
+        (termKey(r.fi) === termKey(instituteName.fi) &&
+          /\bkolmen kampuksen urheiluopisto(?:n|a|ssa|sta|on|lla|lta|lle|na|ksi)\b/iu.test(copy)),
+    )
   return { ...profile, names: pick(profile.names), terms: pick(profile.terms) }
 }
 
@@ -106,6 +112,13 @@ export function quality(fi, target, lang, words) {
   if (slots(fi) !== slots(target)) flags.push('slots')
   if (fi.split('\n').length !== target.split('\n').length) flags.push('lines')
   if (words?.names.some((r) => !target.includes(r[lang]))) flags.push('names')
+  if (
+    /\b(?:campus(?:et)? (?:Pajulahti|Kisakallio)|(?:Pajulahti|Kisakallio)[ -]campus(?:et)?)\b/iu.test(
+      target,
+    ) &&
+    !flags.includes('names')
+  )
+    flags.push('names')
   if (words?.terms.some((r) => !contains(target, r[lang]))) flags.push('terms')
   return flags
 }

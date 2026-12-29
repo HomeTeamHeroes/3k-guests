@@ -1,5 +1,6 @@
 import React, { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { Action, Photo, Icon, useGuide, guestLink } from './common'
+import CampusWordmark from './CampusWordmark'
 import {
   dayHighlight,
   dayPlan,
@@ -163,7 +164,7 @@ function Welcome({ page, stay, programme }) {
                   onClick={openSelector}
                   aria-label={openSelector ? u('switch') + ' · ' + t(c.name) : undefined}
                 >
-                  <span>{heading}</span>
+                  <CampusWordmark name={heading} />
                   {openSelector && <Icon name="ChevronDown" size={24} strokeWidth={2.25} />}
                 </CampusName>
               </>

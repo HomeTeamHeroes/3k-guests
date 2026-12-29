@@ -275,7 +275,11 @@ The language selector changes the guest copy and local formatting. Both styles u
 
 #### Translation settings and memory
 
-Open **Translations → Translation settings** as an editor. In **Shared content**, set the organisation background, preferred English and Finland Swedish style, official FI/EN/SV names and terminology. Use the same spelling in all three columns for a protected name. The initial names are Pajulahti, Kisakallio and Oma Klubi. Enter confirmed legal and facility names yourself. In each campus guide, add local context and overrides. Blank guidance inherits the shared draft. A local Finnish entry replaces a matching shared entry. The hosted databases are isolated. Maintain the same organisation defaults in each installation.
+Open **Translations → Translation settings** as an editor. In **Shared content**, set the organisation background, preferred English and Finland Swedish style, official FI/EN/SV names and terminology. Use the same spelling in all three columns for a protected name. In each campus guide, add local context and overrides. Blank guidance inherits the shared draft. A local Finnish entry replaces a matching shared entry. The hosted databases are isolated. Maintain the same organisation defaults in each installation.
+
+Use **Three-Campus Sports Institute** in English and **Kolmen kampuksen urheiluopisto** in Finnish and Swedish. Use **Pajulahti** and **Kisakallio** on their own, including in English and Swedish sentences. Keep the sign name for each facility and add a short translated description on first mention.
+
+The [official logos](assets/brand/logos/) include the institute SVGs in Finnish and English and the transparent campus PNGs in white and dark lettering. The guest guide uses the white wordmarks over photos for the campus selector and welcome titles. Custom headings and programme titles stay as text.
 
 Use only public wording. A request sends the selected Finnish text with its scope, field type, short eligible Finnish headings, background, style guidance and matching terms and names. Unsaved settings apply immediately. The contact and code filters are safeguards, not a guarantee. Never enter private notes. **Save draft** keeps settings and memory with the versioned guide. Restoring a published version also restores its settings and memory. Guests and Content API readers never receive them.
 

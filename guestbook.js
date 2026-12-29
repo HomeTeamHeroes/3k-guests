@@ -1,5 +1,6 @@
 // Content for the guest directory. Keep place data for wayfinding, separate from the stay guide.
 import { activityDescriptions, finnishGyms } from './src/activityDescriptions.js'
+import { instituteName } from './guideTranslations.js'
 
 const t = (fi = '', en = fi) => ({ fi, en })
 const site = 'https://www.kolmekampusta.fi/fi'
@@ -641,14 +642,42 @@ const previousEventCopy = {
   conference: '17–19 Mar 2027 · Kisakallio',
 }
 
+const welcomeFi = 'Mukavaa vierailua Kolmen kampuksen urheiluopistossa!'
+const welcomeEn = 'Enjoy your stay at the ' + instituteName.en + '!'
+
+function updateStarterEnglish(copy, fi, previous, next) {
+  if (copy?.fi === fi && copy.en === previous && !copy.needsReview?.includes('en')) copy.en = next
+}
+
 // Upgrade starter content on read, without rewriting stored drafts or history.
 export function upgradeGuestbook(guide) {
+  updateStarterEnglish(guide.brand, instituteName.fi, 'Three Campuses Sports Institute', instituteName.en)
   upgradeArrivalDirections(guide)
   // Only backfill unchanged starter cards. An empty schedule or start date is an intentional edit.
   const campus = guide.name?.fi
   if (['Pajulahti', 'Kisakallio'].includes(campus)) {
     upgradeWifi(guide, campus === 'Pajulahti')
     const home = guide.pages?.find((page) => page.id === 'home')
+    updateStarterEnglish(
+      home?.body,
+      welcomeFi,
+      'Enjoy your stay at the Three Campuses Sports Institute!',
+      welcomeEn,
+    )
+    for (const { title } of guide.media ?? []) {
+      updateStarterEnglish(
+        title,
+        'Kisakallion kampus Lohjanjärven rannalla',
+        'Kisakallio campus on Lake Lohjanjärvi',
+        'Kisakallio on Lake Lohjanjärvi',
+      )
+      updateStarterEnglish(
+        title,
+        'Pajulahden kampus ja Iso-Kukkanen ilmasta',
+        'Pajulahti campus and Lake Iso-Kukkanen from above',
+        'Pajulahti and Lake Iso-Kukkanen from above',
+      )
+    }
     const tab = guide.menu?.find((i) => i.id === 'arrival' && i.target === 'page:arrival')
     if (tab?.title.fi === 'Osoite' && tab.title.en === 'Address') tab.title = arrivalTitle()
     const tile = guide.pages
@@ -1036,10 +1065,7 @@ export function guestbook(guide, id) {
     ],
     'features',
   )
-  home.body = t(
-    'Mukavaa vierailua Kolmen kampuksen urheiluopistossa!',
-    'Enjoy your stay at the Three Campuses Sports Institute!',
-  )
+  home.body = t(welcomeFi, welcomeEn)
   home.sections = [stay, today, tips, activities(p), rooms(p), events(p), club, nearby, feedback]
   const services = find('services')
   const cards = services.sections[0].items

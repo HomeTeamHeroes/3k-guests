@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { guestLanguage, Icon, Lang, request, standardLogo } from './common'
 import { ratings } from './surveyLabels'
+import { instituteName } from '../guideTranslations'
 import './survey.css'
 
 export default function Survey() {
@@ -62,7 +63,7 @@ function SurveyForm({ token }) {
   return (
     <div className="guest-survey">
       <header>
-        <img src={standardLogo()} width="144" alt="Kolmen kampuksen urheiluopisto" />
+        <img src={standardLogo()} width="144" alt={instituteName[lang]} />
         <Lang {...{ lang, setLang }} />
       </header>
       <main>

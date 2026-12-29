@@ -17,6 +17,7 @@ import SurveyAdmin from './SurveyAdmin'
 import { Releases } from './PilotStaff'
 import AssistantEdits, { useSnapshots } from './AssistantEdits'
 import { TranslationReview, translationReport } from './Translations'
+import { instituteName } from '../guideTranslations'
 import { issueText } from './TranslationSettings'
 
 function Login({ setup, onSuccess, a, campus, named, mfa }) {
@@ -638,7 +639,7 @@ export default function Admin() {
       <header>
         <div className="between">
           <a href="/">
-            <img src={standardLogo(design)} width="147" alt="Kolmen kampuksen urheiluopisto" />
+            <img src={standardLogo(design)} width="147" alt={instituteName[lang]} />
           </a>
           <Lang staff {...{ lang, setLang }} />
         </div>

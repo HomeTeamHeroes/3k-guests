@@ -9,7 +9,8 @@ import {
   reviewCopy,
   relevantWords,
 } from '../translationProfile.js'
-import { copyFields } from '../guideTranslations.js'
+import { copyFields, instituteName } from '../guideTranslations.js'
+import { upgradeGuestbook } from '../guestbook.js'
 import { validate, published } from '../model.js'
 import { seed } from '../seed.js'
 import { suggestions, translationHandler } from '../translate.js'
@@ -29,6 +30,38 @@ const row = {
     { id: 'three', title: text },
   ],
 }
+
+test('Official names cover Finnish inflections and short campus names in both languages', () => {
+  assert.equal(instituteName.en, 'Three-Campus Sports Institute')
+  assert.equal(instituteName.sv, 'Kolmen kampuksen urheiluopisto')
+  assert.deepEqual(seed('shared').brand, instituteName)
+  assert.deepEqual(relevantWords(defaults, ['Kolmen kampuksen urheiluopistossa']).names, [instituteName])
+  for (const id of ['pajulahti', 'kisakallio']) {
+    const campus = seed(id)
+    const fi = campus.name.fi
+    assert.deepEqual(reviewCopy({ fi, en: fi, sv: fi }, defaults), { en: [], sv: [] })
+    assert.deepEqual(reviewCopy({ fi, en: fi + ' campus', sv: 'campus ' + fi }, defaults), {
+      en: ['names'],
+      sv: ['names'],
+    })
+  }
+})
+
+test('Only unchanged English starter names are upgraded', () => {
+  const shared = seed('shared')
+  shared.brand.en = 'Three Campuses Sports Institute'
+  shared.brand.needsReview = ['en']
+  upgradeGuestbook(shared)
+  assert.equal(shared.brand.en, 'Three Campuses Sports Institute')
+  delete shared.brand.needsReview
+  upgradeGuestbook(shared)
+  assert.equal(shared.brand.en, instituteName.en)
+  const campus = seed('pajulahti')
+  const home = campus.pages.find((p) => p.id === 'home')
+  home.body.en = 'A custom welcome'
+  upgradeGuestbook(campus)
+  assert.equal(home.body.en, 'A custom welcome')
+})
 
 test('Shared language guidance, local overrides and field context only select public copy', async () => {
   const local = {
