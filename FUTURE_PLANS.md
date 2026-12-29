@@ -12,7 +12,9 @@ Launch the full standalone app, excluding the campus map, at **`opas.kolmekampus
 
 **Prepare both campuses for production together.** The owner reported successful builds and rehearsals. Both sites now have [closed infrastructure and separate packages](ops/PRODUCTION.md#paired-production-preparation). Review the campus-specific installer before installing Kisakallio's schema. Leave Pajulahti's existing installation intact. Neither site has a deployed customer application.
 
-**Then finalise the guides with staff.** Resolve the [33 guide questions](ops/CONTENT_REVIEW.md) in the protected editors. Confirm local facts, translations and image rights separately for each campus. Complete [owner decisions](ops/READINESS.md#decisions-before-customer-use) in parallel and keep access and privacy records private. Technical readiness at both sites leaves the Pajulahti-first pilot order unchanged.
+**Both customer packages passed the [isolated local rehearsal](ops/CUSTOMER_REHEARSAL.md).** The mobile guest pages, private stay programmes, staff MFA, publication and reversal worked with fictional data. A separate hosted rehearsal still needs approval to verify real storage, routing and deployment rollback. Keep the customer projects closed.
+
+**Later, finalise the guides with staff.** Resolve the [33 guide questions](ops/CONTENT_REVIEW.md) in the protected editors. Confirm local facts, translations and image rights separately for each campus. Complete [owner decisions](ops/READINESS.md#decisions-before-customer-use) in parallel and keep access and privacy records private. Technical readiness at both sites leaves the Pajulahti-first pilot order unchanged.
 
 **Operational checks.** Verify [automatic removal of temporary originals](ops/STAGING.md#temporary-upload-expiry) after 00:00 UTC on 30 December for Pajulahti and 31 December for Kisakallio. Measure the same representative week at both sites, including a busy arrival period. Independent external monitoring remains deferred and its launch check stays open.
 

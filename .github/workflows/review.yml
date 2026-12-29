@@ -44,6 +44,10 @@ jobs:
         run: npm run test:pilot-phone
         env:
           GUIDE_TEST_POSTGRES: postgres://postgres:disposable@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
+      - name: Test customer packages and closed fallbacks for both campuses
+        run: node --experimental-test-module-mocks --test --test-concurrency=1 tests/customer-rehearsal.js
+        env:
+          GUIDE_TEST_POSTGRES: postgres://postgres:disposable@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
 
   test:
     name: Guestbook tests
