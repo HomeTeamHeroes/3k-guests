@@ -1,5 +1,10 @@
 import { copyFile, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { pinCampus } from './package-campus.js'
+import { checkProductionCampus } from '../postgres/productionCampus.js'
+
+if (process.argv.length > 3) throw Error('Expected one production campus')
+const campus = checkProductionCampus(process.argv[2] ?? 'pajulahti')
 
 // Two separate, unscheduled Vercel projects. Never copy a checkout, an
 // installer, SQL definitions, a restore command or the staging handlers.
@@ -20,6 +25,7 @@ async function build(service, entry, files, modules) {
     await mkdir(dirname(target), { recursive: true })
     await copyFile(file, target)
   }
+  await pinCampus(root, campus)
   const manifest = {
     name: 'guide-production-' + service,
     private: true,

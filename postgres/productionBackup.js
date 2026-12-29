@@ -4,6 +4,7 @@ import { backupWindow, scheduledBackup } from './backupSchedule.js'
 import { backup } from './recovery.js'
 import { privateImages } from '../imageStorage.js'
 import { verifyProductionImages } from './productionImages.js'
+import { productionCampus } from './productionCampus.js'
 
 const fields = {
   writer: ['GUIDE_BACKUP_URL', 'GUIDE_BACKUP_RECIPIENT', 'GUIDE_BLOB_READ_WRITE_TOKEN', 'GUIDE_BLOB_ORIGIN'],
@@ -37,7 +38,7 @@ export function requireScope(ok) {
   if (!ok) throw Error('Unexpected production recovery scope')
 }
 
-export function recoveryConfig(env, action) {
+export function recoveryConfig(env, action, campus = productionCampus) {
   requireScope(Object.hasOwn(fields, action))
   const required = [...common, ...fields[action]]
   const allowed = new Set([...required, 'GUIDE_PREVIOUS_RELEASE', 'GUIDE_RELEASE_FROM'])
@@ -50,11 +51,11 @@ export function recoveryConfig(env, action) {
       ),
   )
   const { GUIDE_PG_ID: source, GUIDE_SOURCE_PROJECT: project, GUIDE_SOURCE_BRANCH: branch } = env
-  const reader = productionRole(source, 'backup')
+  const reader = productionRole(source, 'backup', campus)
   requireScope(
     env.GUIDE_PG_ENV === 'production' &&
       env.SURVEY_QUEUE_PAUSED === '1' &&
-      env.GUIDE_R2_BUCKET === 'pajulahti-recovery-production' &&
+      env.GUIDE_R2_BUCKET === campus + '-recovery-production' &&
       /^[a-z0-9-]{5,80}$/.test(project) &&
       /^br-[a-z0-9-]{5,80}$/.test(branch),
   )
@@ -77,11 +78,16 @@ export function recoveryConfig(env, action) {
           env.GUIDE_RESTORE_BRANCH !== branch,
       )
   }
-  return { ...backupWindow(env), source, project, branch, key: env.GUIDE_BACKUP_SIGNING_KEY }
+  return { ...backupWindow(env), campus, source, project, branch, key: env.GUIDE_BACKUP_SIGNING_KEY }
 }
 
 export async function writePoint(env, opts, lookup) {
-  const store = productionStore({ url: env.GUIDE_BACKUP_URL, id: opts.source, purpose: 'backup' })
+  const store = productionStore({
+    url: env.GUIDE_BACKUP_URL,
+    id: opts.source,
+    purpose: 'backup',
+    campus: opts.campus,
+  })
   try {
     const source = await store.read((sql) => sql.get('SELECT neon_project,neon_branch FROM identity'))
     requireScope(source.neon_project === opts.project && source.neon_branch === opts.branch)

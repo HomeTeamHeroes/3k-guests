@@ -5,10 +5,12 @@ import { recoveryConfig, writePoint } from '../postgres/productionBackup.js'
 import { recordPoint, restorePoint } from '../postgres/productionRecovery.js'
 
 const env = process.env
-const [action, slot, ...extra] = process.argv.slice(2)
+const args = process.argv.slice(2)
+const campus = args[0] === '--campus' ? args.splice(0, 2)[1] || '' : 'pajulahti'
+const [action, slot, ...extra] = args
 let archive
 try {
-  const config = recoveryConfig(env, action)
+  const config = recoveryConfig(env, action, campus)
   if (extra.length || (action === 'restore') !== (slot !== undefined)) throw Error('Invalid arguments')
   archive = euArchive(env)
   const opts = { ...config, archive, clock: Date.now }

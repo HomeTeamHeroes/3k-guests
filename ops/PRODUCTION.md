@@ -1,8 +1,30 @@
-# Closed Pajulahti production environment
+# Closed production environments
 
 The service owner controls incident response, recovery keys and restart approval. Keep the approved contact details and provider inventory in a private record. Never put secrets, recovery identities, customer exports, connection strings or access codes in Git, CI output, tickets or chat.
 
 ## Production readiness
+
+### Paired production preparation
+
+On 29 December 2026 both campuses had separate guide, outbox and backup projects on the existing Vercel team. All six required Vercel sign-in on every URL, used Node 24 in Frankfurt and had only their default domains. Each had zero deployments, linked repositories, runtime variables, schedules and protection bypass keys. Each campus had an empty private Frankfurt Blob store with no connections and an empty EU Standard R2 bucket with public access disabled.
+
+| Production check | Pajulahti | Kisakallio |
+| --- | --- | --- |
+| Vercel Marketplace Neon | PostgreSQL 18, Frankfurt | PostgreSQL 18, Frankfurt |
+| Compute and recovery history | 0.25 CU, five-minute idle timeout, one day | 0.25 CU, five-minute idle timeout, one day |
+| Provider maintenance window, UTC | 01:00–02:00 | 00:00–01:00 |
+| Database | Schema 8, 18 empty application tables, eight unused sequences and three dormant roles | Verified empty project and branch. No application schema or service credentials yet. |
+
+Keep the provider-assigned windows unchanged. The production restore history is shorter than the seven days on each preview. Record acceptance or agree a change with IT and the privacy owner. Existing-plan usage is metered. Recheck compute and storage costs before enabling scheduled activity.
+
+Run `npm run build:campuses` to produce a separate closed guide, application candidate, outbox and backup writer for each campus. Keep the labelled paths together with the reviewed commit. The builder fixes the campus in each package. The candidate requires the matching Vercel host, Frankfurt project, production login, two guide documents, private image marker and paused queue. It rejects customer domains. A failed storage check returns 503. The closed package never mounts the application. Neither build publishes, connects a store or starts jobs.
+
+1. Follow [the installation checks](#what-is-safe-to-prepare) after the campus changes are approved and merged. Install only on the verified empty Kisakallio target. Pass `campus: 'kisakallio'` explicitly to `productionPlan` or `installProduction`. Preserve the existing Pajulahti installation. Keep both inventories outside Git. Verify nine campus constraints and three dormant roles on each target.
+2. Keep the guides empty until a separate content transfer is approved. Prepare only the shared and matching local documents, publication history and cleared images. Exclude preview staff, stays, access keys and sessions. Use protected editors for final staff changes. Approve both languages of translation against the Finnish original. AI assistance remains confined to previews.
+3. Keep recovery settings and receipt directories separate. For Kisakallio use `node scripts/production-recovery.js --campus kisakallio verify` and the same campus argument before `writer` or `restore`. Use `kisakallio-recovery-production` and the watchdog scope `kisakallio-production`. Use the corresponding Pajulahti names for Pajulahti. The original CLI without a campus argument still targets Pajulahti. A signed preview receipt cannot establish production recovery.
+4. Continue the [customer access checks](#before-opening-customer-access) separately for each campus. Independent monitoring remains deferred. No release, live service credentials, schedules, DNS, customer imports or mail are authorised by the infrastructure setup.
+
+### Earlier Pajulahti review
 
 **Keep the service closed.** On 29 December 2026 a read-only Vercel inventory confirmed that the Pajulahti guide, outbox and backup projects required sign-in on every deployment. Each used Frankfurt (`fra1`) and Node 24, with just its default Vercel domain. None had a promoted deployment, Git connection, environment variables or scheduled jobs. The [database installation record](#frankfurt-installation) is from 28 December. This inventory did not connect to that database. Both previews have their own half-hourly backups. Neither protects production.
 

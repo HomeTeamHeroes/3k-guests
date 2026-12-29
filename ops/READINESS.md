@@ -2,13 +2,14 @@
 
 **29 December 2026 · Keep customer access closed at both campuses.** The physical phone rehearsal passed according to the project owner's report. Pajulahti is first in line for a customer pilot. Kisakallio remains on preview until the Pajulahti results have been reviewed and expansion has been approved. The [roadmap](../FUTURE_PLANS.md#pajulahti-launch-progress) tracks implementation separately from these decisions.
 
-**The next engineering task is a separately reviewed application build for isolated testing.** The [current production entry](../scripts/production-entry.js) deliberately returns HTTP 503 for guest and staff routes even when storage is ready. Keep that closed package available for rollback. Follow the [closed-environment checklist](PRODUCTION.md#before-opening-customer-access) to test guest access, staff permissions, private images, publishing and rollback on fictional data with delivery paused. Do not switch the production entry as part of this review.
+**Both campuses are being prepared together.** The owner reported successful builds and rehearsals. The [paired packages](PRODUCTION.md#paired-production-preparation) keep the [closed entry](../scripts/production-entry.js) available for rollback. The separate [candidate](../scripts/production-candidate.js) is for isolated validation. No package has been deployed to either customer environment. Staff will finalise content after technical preparation.
 
 ## What was verified
 
 | Check | Pajulahti | Kisakallio |
 | --- | --- | --- |
-| Customer environment | Closed Frankfurt projects and database verified below | No separate production stack found in the Vercel and Neon accounts reviewed |
+| Customer environment | Closed Frankfurt projects, schema 8 and dormant service roles | Closed Frankfurt projects and empty database, schema pending review |
+| Production storage | Empty private Frankfurt Blob and EU recovery bucket | Separate empty private Frankfurt Blob and EU recovery bucket |
 | Protected guide | [Readiness dashboard](https://pajulahti-guide-stg-1228.vercel.app/admin/readiness) · `bd818ca` | [Readiness dashboard](https://kisakallio-guide-stg-1228.vercel.app/admin/readiness) · `bd818ca` |
 | Hosted translation rehearsal | Passed at 360 px with the 09:00 example | Passed at 390 px with the original 11:00 example |
 | Preview database | Schema 8, zero enabled staff, zero non-local invitations | Schema 8, zero enabled staff, zero non-local invitations |
@@ -23,7 +24,7 @@ The [hosted tests](https://github.com/HomeTeamHeroes/3k-guests/pull/38) used fic
 
 **Preview settings and recovery.** All six projects passed the [paired comparison](STAGING.md#matching-campus-settings). Both private Frankfurt Blob stores were attached to their own guide and backup projects. Signed backup histories and manifests verified through the 18:00 UTC slot. Both preview databases use PostgreSQL 18, 0.25 CU, a five-minute idle timeout and seven days of restore history. The closed production database reports one day of restore history. IT and the privacy owner should decide whether that window is sufficient alongside off-site recovery. The [different managed maintenance windows](RECOVERY.md#paired-storage-and-renewal-review) remain unchanged. Review preview renewals by 26 February 2027.
 
-The Cloudflare API returned 403. The signed-in dashboard confirmed EU Standard storage on all three recovery buckets, with public development URLs disabled, no custom domains, no CORS policy and no bucket locks. The sole lifecycle rule aborts incomplete uploads after seven days. It does not expire completed backups or the temporary image originals in Blob.
+The Cloudflare API returned 403. The signed-in dashboard confirmed EU Standard storage on all four recovery buckets, with public development URLs disabled, no custom domains, no CORS policy and no bucket locks. The sole lifecycle rule aborts incomplete uploads after seven days. It does not expire completed backups or the temporary image originals in Blob.
 
 **Log sample.** A four-hour request metadata sample from each active guide included 111 requests, 38 of them API calls. Neither sample showed HTTP 5xx responses or matches for the tested email, rehearsal login, credential, query token or survey-answer patterns. This sampling leaves provider retention, redaction, support access and exports unverified.
 

@@ -286,6 +286,10 @@ test('A separate heartbeat probe detects monitor outages, rejected reads, missed
   await assert.rejects(check(opts.clock() + 10 * minute))
   await assert.rejects(check(opts.clock() - 1))
   await assert.rejects(checkHeartbeat(dir, 'kisakallio-staging', opts.clock))
+  await assert.rejects(checkHeartbeat(dir, 'kisakallio-production', opts.clock))
+  await verifyAndReport(dir, 'kisakallio-production', () => checkSchedule(opts), opts.clock)
+  await checkHeartbeat(dir, 'kisakallio-production', opts.clock)
+  await assert.rejects(checkHeartbeat(dir, 'kisakallio-staging', opts.clock))
   await assert.rejects(
     verify({
       ...opts,

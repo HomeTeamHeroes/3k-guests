@@ -3,18 +3,20 @@ import { randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { postgresConfig, statements } from './store.js'
 import { productionRole } from './productionStore.js'
+import { checkProductionCampus, productionCampus } from './productionCampus.js'
 
 // Use the same ordered table definitions as a fresh rehearsal, with no
 // SQLite copy, guest fixtures, initial staff, sample guide or preview keys.
 const definitions = ['schema', 'staff', 'guests', 'worker', 'security', 'coupon-uses', 'roles']
 
-export function productionPlan({ id, project, branch }) {
-  const [app, worker, reader] = ['app', 'worker', 'backup'].map((role) => productionRole(id, role))
+export function productionPlan({ id, project, branch, campus = productionCampus }) {
+  const [app, worker, reader] = ['app', 'worker', 'backup'].map((role) => productionRole(id, role, campus))
   if (!/^[a-z0-9-]{5,80}$/.test(project ?? '') || !/^br-[a-z0-9-]{5,80}$/.test(branch ?? ''))
     throw Error('Pin the intended Neon project and branch')
   const schema = definitions
     .map((name) => readFileSync(new URL('./' + name + '.sql', import.meta.url), 'utf8'))
     .join('\n')
+    .replaceAll("'pajulahti'", pg.escapeLiteral(checkProductionCampus(campus)))
   // One PostgreSQL statement, including role creation. Dynamic identifiers
   // above come only from the validated UUID and fixed service names.
   return `DO $install$
@@ -95,13 +97,13 @@ export function productionPlan({ id, project, branch }) {
 
 // The caller supplies the target project and branch from the independent
 // recovery inventory. Never infer them from an unverified connection string.
-export async function installProduction({ url, project, branch, restore }) {
+export async function installProduction({ url, project, branch, campus = productionCampus, restore }) {
   const id = randomUUID()
   const client = new pg.Client(postgresConfig(url))
   await client.connect()
   try {
     await client.query('BEGIN')
-    await client.query(productionPlan({ id, project, branch }))
+    await client.query(productionPlan({ id, project, branch, campus }))
     const sql = statements(client)
     if (restore) {
       await restore(sql, id, 'production')

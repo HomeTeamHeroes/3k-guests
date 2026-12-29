@@ -11,6 +11,7 @@
     "build:vercel": "node scripts/build-vercel.js",
     "build:staging": "npm run build && node scripts/build-staging.js",
     "build:production": "npm run build && node scripts/build-staging.js --closed-production && node scripts/build-production-jobs.js",
+    "build:campuses": "npm run build && node scripts/build-campuses.js",
     "preview:check": "node scripts/preview.js",
     "preview:publish": "node scripts/preview.js publish",
     "demo:surveys": "npm run build && node server.js --survey-demo",

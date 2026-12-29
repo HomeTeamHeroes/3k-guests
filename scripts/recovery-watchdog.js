@@ -9,7 +9,9 @@ const minute = 60000
 function marker(dir, scope) {
   if (
     !isAbsolute(dir) ||
-    !['pajulahti-production', 'pajulahti-staging', 'kisakallio-staging'].includes(scope)
+    !['pajulahti-production', 'kisakallio-production', 'pajulahti-staging', 'kisakallio-staging'].includes(
+      scope,
+    )
   )
     throw Error('Invalid monitor scope')
   return join(dir, scope + '.json')
@@ -50,9 +52,13 @@ if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
     else if (action === 'verify') {
       await verifyAndReport(dir, scope, () => {
         const { GUIDE_PREVIEW_CAMPUS = 'pajulahti', GUIDE_PG_ENV } = process.env
-        if (scope !== GUIDE_PREVIEW_CAMPUS + '-' + GUIDE_PG_ENV) throw Error()
+        const [campus, environment] = scope.split('-')
+        if (environment !== GUIDE_PG_ENV) throw Error()
+        if (environment === 'staging' && campus !== GUIDE_PREVIEW_CAMPUS) throw Error()
         const [script, ...args] =
-          GUIDE_PG_ENV === 'production' ? ['production-recovery.js', 'verify'] : ['check-offsite.js']
+          environment === 'production'
+            ? ['production-recovery.js', '--campus', campus, 'verify']
+            : ['check-offsite.js']
         execFileSync(process.execPath, [join(import.meta.dirname, script), ...args], {
           stdio: 'ignore',
           timeout: 4 * minute,
