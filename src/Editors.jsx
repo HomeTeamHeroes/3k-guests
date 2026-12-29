@@ -5,6 +5,8 @@ const MapBoard = !pilot && React.lazy(() => import('./Map').then((m) => ({ defau
 import QRCode from 'qrcode'
 import { guestDate, onDate } from './guestDay'
 import { storyPhotos } from './storyPhotos'
+import { TranslationField } from './Translations'
+import { translated } from '../guideTranslations'
 export const EditorContext = createContext()
 export const useEditor = () => useContext(EditorContext)
 const key = () => crypto.randomUUID().slice(0, 12)
@@ -36,28 +38,9 @@ export function Field({ label, value, onChange, options, type = 'text', ...rest 
     </label>
   )
 }
-export function Bi({ label, value = empty(), onChange, long = false }) {
-  const { a } = useEditor(),
-    Tag = long ? 'textarea' : 'input'
-  const missing = !value.fi.trim() !== !value.en.trim()
-  return (
-    <fieldset className="bi">
-      <legend>
-        {label}
-        {missing && <span className="warn">{a('Käännös puuttuu', 'Missing translation')}</span>}
-      </legend>
-      {['fi', 'en'].map((code) => (
-        <label key={code}>
-          <span>{code.toUpperCase()}</span>
-          <Tag
-            lang={code}
-            aria-label={label + ' ' + code.toUpperCase()}
-            {...fieldProps(value[code], (v) => onChange({ ...value, [code]: v }))}
-          />
-        </label>
-      ))}
-    </fieldset>
-  )
+function GuideCopy(props) {
+  const { a, ai, scope, dictionary } = useEditor()
+  return <TranslationField {...{ a, ai, scope, dictionary }} {...props} />
 }
 function ChooseIcon({ value, onChange }) {
   const { a } = useEditor()
@@ -165,7 +148,7 @@ export function Tool({ icon, label, onClick, ...props }) {
   )
 }
 function ItemTools({ values, i, onChange, type, select }) {
-  const { doc, a } = useEditor()
+  const { doc, a, dictionary } = useEditor()
   const current = values[i]
   const move = (delta) => {
     const copy = [...values]
@@ -189,11 +172,16 @@ function ItemTools({ values, i, onChange, type, select }) {
     }
   }
   function copy() {
+    const { sv } = translated(current.title, dictionary)
     const dup = {
       ...structuredClone(current),
       id: key(),
       hidden: true,
-      title: empty(current.title.fi + ' (kopio)', current.title.en + ' (copy)'),
+      title: {
+        ...empty(current.title.fi + ' (kopio)', current.title.en + ' (copy)'),
+        sv: sv ? sv + ' (kopia)' : '',
+        ...(current.title.needsReview && { needsReview: current.title.needsReview }),
+      },
     }
     const rows = [...values]
     rows.splice(i + 1, 0, dup)
@@ -283,7 +271,7 @@ function Exceptions({ row, update }) {
         .sort()
         .map(([day, v]) => (
           <div key={day} className="exception">
-            <Bi
+            <GuideCopy
               label={day}
               value={v}
               onChange={(next) => update({ exceptions: { ...entries, [day]: next } })}
@@ -320,8 +308,10 @@ function CardFields({ row, update, layout, nav, inherited, eventCard, activityCa
     times = row.times || []
   return (
     <>
-      <Bi label={a('Otsikko', 'Title')} value={row.title} onChange={(title) => update({ title })} />
-      {!nav && <Bi label={a('Teksti', 'Text')} value={row.body} onChange={(body) => update({ body })} long />}
+      <GuideCopy label={a('Otsikko', 'Title')} value={row.title} onChange={(title) => update({ title })} />
+      {!nav && (
+        <GuideCopy label={a('Teksti', 'Text')} value={row.body} onChange={(body) => update({ body })} long />
+      )}
       <div className="paired">
         <ChooseIcon value={row.icon} onChange={(icon) => update({ icon })} />
         {!nav && (
@@ -344,7 +334,7 @@ function CardFields({ row, update, layout, nav, inherited, eventCard, activityCa
         <Destination value={row.target} onChange={(target) => update({ target })} />
       )}
       {['carousel', 'features'].includes(layout) && row.target && (
-        <Bi
+        <GuideCopy
           label={a('Painikkeen teksti', 'Button label')}
           value={row.cta}
           onChange={(cta) => update({ cta })}
@@ -421,7 +411,7 @@ function CardFields({ row, update, layout, nav, inherited, eventCard, activityCa
             }
           />
           {times.map((val, i) => (
-            <Bi
+            <GuideCopy
               key={i}
               label={
                 times.length === 1
@@ -514,12 +504,12 @@ function Sections({ row, update }) {
           )}
           {s.layout !== 'map' && (
             <>
-              <Bi
+              <GuideCopy
                 label={a('Osion otsikko', 'Section heading')}
                 value={s.title}
                 onChange={(title) => patch({ title })}
               />
-              <Bi
+              <GuideCopy
                 label={a('Kuvaus', 'Description')}
                 value={s.body}
                 onChange={(body) => patch({ body })}
@@ -553,12 +543,17 @@ export function Pages() {
           >
             <Icon name="ExternalLink" size={16} />/{scope}/{row.id}
           </a>
-          <Bi
+          <GuideCopy
             label={a('Sivun otsikko', 'Page title')}
             value={row.title}
             onChange={(title) => update({ title })}
           />
-          <Bi label={a('Johdanto', 'Intro')} value={row.body} onChange={(body) => update({ body })} long />
+          <GuideCopy
+            label={a('Johdanto', 'Intro')}
+            value={row.body}
+            onChange={(body) => update({ body })}
+            long
+          />
           <ImageField value={row.photo} onChange={(photo) => update({ photo })} />
           <Sections row={row} update={update} />
         </>
@@ -570,8 +565,12 @@ export function Navigation() {
   const { doc, change, a } = useEditor()
   return (
     <>
-      <Bi label={a('Kampuksen nimi', 'Campus name')} value={doc.name} onChange={(name) => change({ name })} />
-      <Bi label={a('Kaupunki', 'City')} value={doc.city} onChange={(city) => change({ city })} />
+      <GuideCopy
+        label={a('Kampuksen nimi', 'Campus name')}
+        value={doc.name}
+        onChange={(name) => change({ name })}
+      />
+      <GuideCopy label={a('Kaupunki', 'City')} value={doc.city} onChange={(city) => change({ city })} />
       <ImageField
         label={a('Kampuksen kansikuva', 'Campus cover photo')}
         value={doc.hero}
@@ -615,7 +614,11 @@ export function Categories() {
     >
       {(row, update) => (
         <>
-          <Bi label={a('Selite', 'Legend label')} value={row.title} onChange={(title) => update({ title })} />
+          <GuideCopy
+            label={a('Selite', 'Legend label')}
+            value={row.title}
+            onChange={(title) => update({ title })}
+          />
           <div className="paired">
             <ChooseIcon value={row.icon} onChange={(icon) => update({ icon })} />
             <Field
@@ -777,7 +780,11 @@ export function Points() {
               <a className="live-link" href={'/' + scope + '/map/' + p.id} target="_blank" rel="noreferrer">
                 <Icon name="ExternalLink" size={16} />/{scope}/map/{p.id}
               </a>
-              <Bi label={a('Nimi', 'Place name')} value={p.title} onChange={(title) => update({ title })} />
+              <GuideCopy
+                label={a('Nimi', 'Place name')}
+                value={p.title}
+                onChange={(title) => update({ title })}
+              />
               <div className="paired">
                 <Field
                   label={a('Numero', 'Number')}
@@ -803,7 +810,7 @@ export function Points() {
                 access: a('Esteettömyys', 'Accessibility'),
                 directions: a('Reittiohjeet', 'Directions'),
               }).map(([k, label]) => (
-                <Bi long key={k} label={label} value={p[k]} onChange={(v) => update({ [k]: v })} />
+                <GuideCopy long key={k} label={label} value={p[k]} onChange={(v) => update({ [k]: v })} />
               ))}
               <Field
                 label={a('Varmistettu GPS-sijainti (lat, lon)', 'Verified GPS (lat, lon)')}
@@ -883,12 +890,12 @@ export function Media() {
               ))}
             </div>
           </div>
-          <Bi
+          <GuideCopy
             label={a('Vaihtoehtoinen teksti', 'Alt text')}
             value={image.title}
             onChange={(title) => patch({ title })}
           />
-          <Bi
+          <GuideCopy
             label={a('Kuvateksti', 'Caption')}
             value={image.caption}
             onChange={(caption) => patch({ caption })}
@@ -1022,13 +1029,13 @@ export function Shared() {
         <img src={doc.logo} width="160" alt="Logo" />
         <Upload label={a('Vaihda logo', 'Replace logo')} done={(logo) => change({ logo })} />
       </div>
-      <Bi
+      <GuideCopy
         label={a('Logon vaihtoehtoinen teksti', 'Logo alt text')}
         value={doc.brand}
         onChange={(brand) => change({ brand })}
       />
       {Object.entries(doc.ui).map(([k, v]) => (
-        <Bi key={k} label={k} value={v} onChange={(val) => change({ ui: { ...doc.ui, [k]: val } })} />
+        <GuideCopy key={k} label={k} value={v} onChange={(val) => change({ ui: { ...doc.ui, [k]: val } })} />
       ))}
     </>
   )

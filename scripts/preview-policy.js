@@ -13,6 +13,68 @@ const allowed = new Set([
   'SURVEY_QUEUE_PAUSED',
 ])
 
+const cronPaths = { guide: null, outbox: '/api/cron', backup: '/api/backup' }
+
+export function checkCampusPair(service, pajulahti, kisakallio) {
+  const path = cronPaths[service]
+  const settings = [pajulahti, kisakallio].map((p, index) => {
+    const campus = index ? 'kisakallio' : 'pajulahti'
+    const name = campus + '-' + service + '-stg-1228'
+    const config = p.resourceConfig
+    const active = p.targets?.production
+    const jobs = p.crons?.definitions ?? []
+    if (
+      !Object.hasOwn(cronPaths, service) ||
+      p.name !== name ||
+      p.link ||
+      p.ssoProtection?.deploymentType !== 'all' ||
+      Object.keys(p.protectionBypass ?? {}).length ||
+      config?.functionDefaultRegions?.join() !== 'fra1' ||
+      p.nodeVersion !== '24.x' ||
+      active?.readyState !== 'READY' ||
+      !/^[a-f0-9]{40}$/.test(active.meta?.rehearsalSha) ||
+      jobs.length !== (path ? 1 : 0) ||
+      (path &&
+        (jobs[0].path !== path ||
+          jobs[0].schedule !== '0,30 * * * *' ||
+          p.crons.disabled ||
+          p.crons.enabled === false))
+    )
+      throw Error('Check runtime, protection and schedule for ' + name)
+
+    // Validate scopes before excluding the campus selector and historical receipt metadata.
+    const keys = new Set(p.env?.map((e) => e.key))
+    if (
+      !keys.size ||
+      keys.size !== p.env.length ||
+      p.env.some(
+        (e) => e.target?.join() !== 'production' || e.gitBranch || e.customEnvironmentIds?.length,
+      ) ||
+      (index && !keys.has('GUIDE_PREVIEW_CAMPUS'))
+    )
+      throw Error('Check environment scopes for ' + name)
+    keys.delete('GUIDE_PREVIEW_CAMPUS')
+    if (service === 'backup') {
+      const previous = keys.delete('GUIDE_PREVIOUS_RELEASE')
+      const transition = keys.delete('GUIDE_RELEASE_FROM')
+      if (previous !== transition) throw Error('Check backup release history for ' + name)
+    }
+    return {
+      team: p.accountId,
+      framework: p.framework,
+      fluid: config.fluid,
+      memory: config.functionDefaultMemoryType,
+      timeout: config.functionDefaultTimeout,
+      environment: [...keys].sort().join(','),
+    }
+  })
+  for (const key of Object.keys(settings[0])) {
+    if (settings[0][key] !== settings[1][key])
+      throw Error('Campus mismatch for ' + service + ' ' + key)
+  }
+  return [pajulahti, kisakallio].map((p) => p.targets.production.meta.rehearsalSha)
+}
+
 export function previewTarget(p, domains, envs) {
   const active = p.targets?.production
   if (

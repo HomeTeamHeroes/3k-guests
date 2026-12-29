@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   appOnly,
+  checkCampusPair,
   host,
   project,
   previewCandidate,
@@ -31,6 +32,45 @@ const variables = [
   'SURVEY_QUEUE_PAUSED',
 ].map((key) => ({ key, target: ['production'] }))
 const domains = [{ name: host }]
+
+test('Campus checks distinguish isolated backup history from operational drift', () => {
+  const backup = {
+    ...p,
+    name: 'pajulahti-backup-stg-1228',
+    crons: { definitions: [{ path: '/api/backup', schedule: '0,30 * * * *' }] },
+    targets: { production: { readyState: 'READY', meta: { rehearsalSha: sha } } },
+    env: ['CRON_SECRET', 'GUIDE_RELEASE', 'GUIDE_PREVIOUS_RELEASE', 'GUIDE_RELEASE_FROM'].map(
+      (key) => ({ key, target: ['production'], value: 'private-a' }),
+    ),
+  }
+  const other = {
+    ...backup,
+    name: 'kisakallio-backup-stg-1228',
+    targets: { production: { readyState: 'READY', meta: { rehearsalSha: merge } } },
+    env: ['GUIDE_PREVIEW_CAMPUS', 'GUIDE_RELEASE', 'CRON_SECRET'].map((key) => ({
+      key,
+      target: ['production'],
+      value: 'private-b',
+    })),
+  }
+  assert.deepEqual(checkCampusPair('backup', backup, other), [sha, merge])
+  for (const change of [
+    { name: 'kisakallio-backup-production' },
+    { crons: {} },
+    { crons: { definitions: [{ path: '/api/backup', schedule: '0 * * * *' }] } },
+    { crons: { ...other.crons, disabled: true } },
+    { ssoProtection: { deploymentType: 'preview' } },
+    { resourceConfig: { ...p.resourceConfig, functionDefaultTimeout: 45 } },
+    { env: other.env.slice(1) },
+    { env: other.env.slice(0, 2) },
+    { env: [...other.env, backup.env[2]] },
+    { env: [{ ...other.env[0], target: ['preview'] }, ...other.env.slice(1)] },
+  ])
+    assert.throws(
+      () => checkCampusPair('backup', backup, { ...other, ...change }),
+      /^Error: (Check|Campus mismatch)[^\n]*$/,
+    )
+})
 
 test('Preview publication is restricted to the protected guide and its isolated environment', () => {
   assert.equal(previewTarget(p, domains, variables).id, p.id)

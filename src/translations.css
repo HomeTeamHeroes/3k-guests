@@ -1,0 +1,129 @@
+.staff .tr-field {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  row-gap: 5px;
+  min-inline-size: 0;
+}
+.tr-field legend,
+.translation-list p {
+  overflow-wrap: anywhere;
+}
+.tr-field .tr-language {
+  min-width: 0;
+}
+.staff .tr-field .warn {
+  display: inline-block;
+  margin: 4px 0 0;
+  font-size: 13px;
+}
+.staff .tr-status {
+  min-height: 28px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: #fff0dc;
+  color: #763c0f;
+  font-size: inherit;
+}
+.draft-button,
+.tr-suggestions,
+.tr-matches {
+  grid-column: 1 / -1;
+}
+.draft-button,
+.tr-review,
+.tr-proposal {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.draft-button small,
+.translation-list p,
+.tr-matches {
+  color: var(--tone);
+  line-height: 1.45;
+}
+.draft-button small {
+  flex: 1 1 220px;
+}
+.staff .draft-link {
+  min-height: 36px;
+  padding: 4px 0;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--blue);
+}
+.staff :is(.draft-link, .tr-status):hover {
+  text-decoration: underline;
+}
+.tr-suggestions {
+  background: #f0f6ff;
+  padding: 8px 14px 14px;
+  border-radius: 12px;
+}
+.tr-proposal {
+  border-top: 1px solid #d5e0f0;
+  padding-top: 10px;
+  margin-top: 8px;
+}
+.tr-proposal p {
+  flex: 1 1 210px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.translation-list {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.translation-list > fieldset {
+  margin-top: 12px;
+}
+.translation-list > fieldset legend {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  margin-bottom: 10px;
+  width: 100%;
+}
+.tr-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-radius: 12px;
+  background: #f1f6fc;
+  padding: 16px;
+  gap: 22px;
+  font-variant-numeric: tabular-nums;
+  color: var(--tone);
+}
+.tr-summary strong {
+  margin-right: 6px;
+  color: var(--ink);
+}
+.tr-summary progress {
+  display: block;
+  width: 100%;
+  accent-color: #12786b;
+  height: 10px;
+  margin-top: 6px;
+}
+.tr-language :is(input, textarea):read-only {
+  background: #f8fafc;
+}
+@media (max-width: 760px) {
+  .staff .tr-field {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .tr-summary {
+    gap: 12px;
+    font-size: 13px;
+    padding: 12px;
+  }
+  .tr-summary strong {
+    display: block;
+  }
+  .preview .languages button {
+    min-width: 35px;
+    padding-inline: 5px;
+  }
+}

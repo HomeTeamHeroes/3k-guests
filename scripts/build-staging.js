@@ -19,6 +19,8 @@ const files = [
   'coupons.js',
   'draftChanges.js',
   'draftSnapshots.js',
+  'guideTranslations.js',
+  'translate.js',
   'guestbook.js',
   'guestRoutes.js',
   'guideDocuments.js',

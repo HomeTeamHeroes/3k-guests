@@ -78,7 +78,7 @@ New guests at Pajulahti and Kisakallio start in Glass in Finnish, English and Sw
 
 Guest links use [reviewed destinations](src/guestLinks.js) in the selected language when available. Swedish falls back to English, then Finnish. An EN or FI badge identifies a different destination language. Check the actual page, campus and product before adding a translation. The [demo photo list](scripts/demo-photos.json) records the sources and translated descriptions of the extra images.
 
-The guest language selector includes FI, EN and SV on the public sample, the Node server and draft previews. The [Swedish dictionary](scripts/sv.json) uses the English sample text as keys. The demo build checks for missing translations. The staff app still edits Finnish and English. New copy on the server falls back to English, then Finnish, until a Swedish translation is added to the dictionary.
+The guest language selector includes FI, EN and SV on the public sample, the Node server and draft previews. The [Swedish dictionary](scripts/sv.json) uses the English sample text as keys. The demo build checks for missing translations. Staff can edit all three languages. An explicit Swedish translation takes precedence over the dictionary. Clearing the Swedish field marks it missing and lets guests see English, then Finnish.
 
 The public demo uses the repository’s sample content and bundled photos. Times and upcoming cards follow the Helsinki calendar. The Services shortcut replaces the map. The demo has no staff screens, map pages, API, database or uploads. External links, calls and email links still go to their real destinations. This is a design preview. Confirm schedules and photo reuse before using it as a production guest guide.
 
@@ -168,7 +168,7 @@ Invoke-RestMethod -Uri "$base/pajulahti/live" -Headers $headers
 | --- | --- | --- |
 | `/scopes` | Active key | `scopes` with the authorised campus ID and permissions |
 | `/pajulahti/live` | `content:read` | `scope` and `live`, matching the guest guide with Swedish fallback and photo restrictions |
-| `/pajulahti/draft` | `draft:read` | `scope`, the editable Finnish and English `draft` and its current integer `version` |
+| `/pajulahti/draft` | `draft:read` | `scope`, the editable FI, EN and optional SV `draft` and its current integer `version` |
 
 ### Edit the saved draft
 
@@ -195,7 +195,7 @@ Read the current draft first. Use its integer `version` and the IDs from the doc
 }
 ```
 
-Use `pageId` for an existing page, add `sectionId` for a section and add both `sectionId` and `itemId` for a card. Text values accept `fi`, `en` or both. Omitted translations stay unchanged. For a new date exception or an optional field, the missing translation starts empty.
+Use `pageId` for an existing page, add `sectionId` for a section and add both `sectionId` and `itemId` for a card. Text values accept any combination of `fi`, `en` and `sv`. Omitted translations stay unchanged. For a new date exception or an optional field, the missing translation starts empty.
 
 | Field | Where it applies | Value |
 | --- | --- | --- |
@@ -258,13 +258,26 @@ The language selector changes the guest copy and local formatting. Both styles u
 
 ## Staff workflow
 
-1. Choose Pajulahti, Kisakallio or shared content. Switch the editor language with FI or EN. Guest copy is edited in paired fields. Missing translations are flagged. The guest app falls back to the available language.
+1. Choose Pajulahti, Kisakallio or shared content. Switch the editor language with FI or EN. Edit FI, EN and SV together. The [translation review](#review-guide-translations) flags missing and outdated translations. The guest app falls back to the available language.
 2. **Pages and cards** contains pages, nested sections, buttons, notices and schedules. Expand a row to edit it. Use the arrows to reorder. Duplicates start hidden. The home and map routes are permanent. The first page is the campus guestbook. Edit the welcome photo and title there. The page description appears as a closing message under the cards.
 3. **Campus and menu** sets the cover image, campus name, city, reception phone and email and bottom navigation. Select the Reception link type for a button that should follow contact changes. **Shared content** controls the common logo and interface labels.
-4. **Map points** lets you add a point by clicking the map, move it by dragging, or pick it from the list. New points are hidden until you use the eye control. Verify the location, both languages, photo and links before showing it. Only enter GPS coordinates confirmed independently, in latitude, longitude order. Pin positions are fractions of the artwork width and height. When changing the artwork, preview the alignment of all pins. **Map legend** edits categories used by the map, directory and filters.
+4. **Map points** lets you add a point by clicking the map, move it by dragging, or pick it from the list. New points are hidden until you use the eye control. Verify the location, all three languages, photo and links before showing it. Only enter GPS coordinates confirmed independently, in latitude, longitude order. Pin positions are fractions of the artwork width and height. When changing the artwork, preview the alignment of all pins. **Map legend** edits categories used by the map, directory and filters.
 5. **Media** accepts JPEG, PNG, WebP and AVIF up to 16 MB. Files are re-encoded as WebP. Focal points and cropping are non-destructive. Replacing an image updates all its references in that campus. Removing or hiding referenced items can remove related links from the guest guide. The editor warns before deletion. Hidden places, sections, pages, menu items and cards are omitted from the public response.
 6. **Save draft** keeps changes private. **Preview** saves pending changes and opens a signed-in preview of the saved drafts in phone or desktop size. Switch languages inside the preview to compare the same page or map point. **Publish** updates only the selected campus or the shared labels. Refresh a guest session to see the result. **History** restores a prior publication to the draft. Publish again to make it live. Concurrent edits are checked using a version number.
 7. **QR codes** generates a PNG for any published page or map point. Use the final HTTPS origin and test on a guest phone before printing. A loopback link only works on the computer running the app. A direct link such as [Pajulahti Hall in English](http://127.0.0.1:4173/pajulahti/map/hall?lang=en) bypasses campus selection. Campus and language preferences are stored on the device.
+
+### Review guide translations
+
+1. In **Translations** (Käännökset) choose a campus or shared content. Each language shows the number of filled fields with no outstanding review flag. Search any language or filter for missing copy and Finnish changes. Optional fields that are blank in all languages are excluded. The list includes hidden drafts.
+2. Editing Finnish flags existing English and Swedish text. Edit each translation or confirm that it still fits. Existing dictionary matches are shown for legacy fields. New guest fallback text never counts as a completed translation.
+3. For public guide copy only, select **Translate with AI** on an individual field or **Draft with AI** on the current results page. The latter requests up to eight visible Finnish texts with missing or outdated translations, up to 8,000 characters in total. Check the names, times and instructions before accepting each suggestion. You can edit or dismiss it. The model cannot save or publish.
+4. Save the draft, open **Preview** and switch between FI, EN and SV. A publisher can inspect the same review list read-only before approving the saved version. Outstanding flags are warnings. Refreshing a guest page shows the last publication.
+
+Try the [phone exercise](https://3k-guests-git-review-jussi-saarinens-projects.vercel.app/demo/app/admin/translations/) with two saved AI responses. It uses no service credentials, sends no requests to a model and resets on reload.
+
+**Configuration.** The [protected campus previews](ops/STAGING.md) use the guide project's [Vercel deployment identity](https://vercel.com/docs/ai-gateway/authentication-and-byok) for OpenAI GPT-4.1 mini through AI Gateway. A local server can use a server-only `AI_GATEWAY_API_KEY`. Never use a Vite variable or commit a key. Translation requests require an editor session and the correct campus. A server instance permits up to ten requests per session per minute. This is a burst limit. Monitor gateway usage and set a project budget before wider use. Closed production, hosted SQLite and the local survey demo have no live translation service.
+
+Each request sends the selected Finnish strings and their positions. Never include personal details, credentials, codes or private information. The filter rejects common contact details, links and long numeric codes, but cannot detect all private text. Keep real data out of rehearsals and review provider handling with the owner before launch. Manual editing works without a provider.
 
 ### Editing the guestbook
 
@@ -276,7 +289,7 @@ The language selector changes the guest copy and local formatting. Both styles u
 - **Events** can appear in the carousel before they happen. Set **Event starts (Today)** to the first actual day and **Show through** to the final day. With only a start, Today lists the event on that day alone. Leave the start blank to keep it out of Today.
 
 The sample activity schedule uses the published [Pajulahti pool](https://www.kolmekampusta.fi/fi/meista/tilat/pajulahden-uimahalli), [Pajulahti saunas](https://www.kolmekampusta.fi/fi/meista/tilat/pajulahden-rantasaunat), [Kisakallio sauna](https://www.kolmekampusta.fi/fi/meista/tilat/kisakallion-rantasauna) and [equipment rental](https://www.kolmekampusta.fi/fi/vapaa-aika/aktiviteetit/valine-ja-kenttavuokraus) information. The demo has no live availability feed. Check seasonal and holiday changes before publishing.
-- **Swipe cards** groups related information such as room amenities or activities. When any currently visible card has a photo, **Automatic** fills the remaining cards using a linked destination, a matching campus photo, the section or campus cover, or the first available photo in the slider. Choose a specific photo to override it. The original card records stay unchanged. Slides without any photos in the group remain text-only. **Feature cards** shows every card in the section at once. Set the icon, photo, bilingual title and text, link and button label for each card. To make a section searchable, add a card under **Services** and choose **Home section** as its link type.
+- **Swipe cards** groups related information such as room amenities or activities. When any currently visible card has a photo, **Automatic** fills the remaining cards using a linked destination, a matching campus photo, the section or campus cover, or the first available photo in the slider. Choose a specific photo to override it. The original card records stay unchanged. Slides without any photos in the group remain text-only. **Feature cards** shows every card in the section at once. Set the icon, photo, three-language title and text, link and button label for each card. To make a section searchable, add a card under **Services** and choose **Home section** as its link type.
 - Use **Show from** and **Show through** to limit the dates of a stay card, notice, event or offer. Both dates are inclusive and use Helsinki time. The display filters apply to published cards already sent to the browser. Keep confidential or unreleased material in a draft.
 - The local upgrade replaces only untouched starter documents at version 1 and retains the previous version in **History**. Existing edited campuses keep their content and can add the new sections using **Pages and cards**.
 

@@ -9,9 +9,9 @@ export const weekdays = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
 const page = { pageId: contentId, sectionId: contentId.optional(), itemId: contentId.optional() }
 const card = { pageId: contentId, sectionId: contentId, itemId: contentId }
 const copy = z
-  .strictObject({ fi: contentText.optional(), en: contentText.optional() })
-  .refine((value) => value.fi !== undefined || value.en !== undefined)
-  .describe('Provide fi, en or both. Omitted translations stay unchanged.')
+  .strictObject({ fi: contentText.optional(), en: contentText.optional(), sv: contentText.optional() })
+  .refine((value) => Object.keys(value).length > 0)
+  .describe('Provide one or more of fi, en and sv. Omitted translations stay unchanged.')
 const change = z.discriminatedUnion('field', [
   z.strictObject({ ...page, field: z.enum(['title', 'body']), value: copy }),
   z.strictObject({ ...card, field: z.literal('cta'), value: copy }),

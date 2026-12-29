@@ -10,6 +10,8 @@ import { privateImages, installUploads, serveUpload } from './imageStorage.js'
 import { seed } from './seed.js'
 import { published, validate } from './model.js'
 import { createGuideDocuments, staffBodyLimit } from './guideDocuments.js'
+import { draftDictionary } from './scripts/localize.js'
+import { translationHandler } from './translate.js'
 import { authenticateContentKey, installContentKeys } from './contentKeys.js'
 import { sqliteStore } from './guideStore.js'
 import { staffAccounts, permits } from './postgres/staff.js'
@@ -387,7 +389,29 @@ installUploads(app, { images, dir: up, fail })
 app.use('/api/docs/:id', (req, res, next) =>
   scopes.includes(req.params.id) ? guard('guide')(req, res, next) : fail(res, 404, 'missing'),
 )
-app.get('/api/docs/:id', async (req, res) => res.json(await documents.staffState(req.params.id)))
+// Only the protected fictional rehearsal can use deployment identity. Never
+// accept client-supplied AI credentials locally or activate this in production.
+function translationCredential(req) {
+  if (demo || hosted || process.env.GUIDE_PG_ENV === 'production') return
+  if (platform) return req.headers['x-vercel-oidc-token'] || process.env.VERCEL_OIDC_TOKEN
+  return process.env.AI_GATEWAY_API_KEY
+}
+function staffResponse(req, res, state) {
+  if (req.query.translations !== '1') return res.json(state)
+  res.json({
+    ...state,
+    dictionary: draftDictionary(state.draft),
+    ai: allowed(req, 'edit') && Boolean(translationCredential(req)),
+  })
+}
+app.get('/api/docs/:id', async (req, res) =>
+  staffResponse(req, res, await documents.staffState(req.params.id)),
+)
+app.post(
+  '/api/docs/:id/translate',
+  guard('edit'),
+  translationHandler({ credential: translationCredential, session: keyOf, fail }),
+)
 if (documents.reviews) {
   const path = '/api/docs/' + campus + '/snapshots'
   app.get(path, async (req, res) => res.json(await documents.reviews.list()))
@@ -399,7 +423,7 @@ if (documents.reviews) {
   app.post(path + '/:snapshot/undo', guard('edit'), async (req, res) => {
     const result = await documents.reviews.undo(req.params.snapshot, req.body, accounts?.authorize(req))
     if (result.error) return fail(res, result.status, result.error)
-    res.json(result.state)
+    staffResponse(req, res, result.state)
   })
 }
 app.post('/api/docs/:id/:action', async (req, res) => {
@@ -408,7 +432,7 @@ app.post('/api/docs/:id/:action', async (req, res) => {
   if (!allowed(req, permission)) return fail(res, 403, 'forbidden')
   const result = await documents.staffEdit(id, action, req.body || {}, accounts?.authorize(req, permission))
   if (result.error) return fail(res, result.status, result.error)
-  res.json(result.state)
+  staffResponse(req, res, result.state)
 })
 app.use('/api', (req, res) => fail(res, 404, 'missing'))
 app.get('/uploads/:name', serveUpload({ images, dir: up, logged: (req) => allowed(req, 'guide'), documents }))

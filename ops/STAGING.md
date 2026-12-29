@@ -2,6 +2,17 @@
 
 **The production domain is out of scope.** The app package accepts only a separate staging database and a pinned project alias ending in `.vercel.app`. No project, database, DNS entry, storage allocation or deployment is created by the build. Use fictional records and a separate private image store. Keep the existing public demo and Neon proof isolated.
 
+## Matching campus settings
+
+Treat the two previews as a pair. Compare each service with its counterpart before and after changing settings. Record any differences and keep the change open until both campuses are verified. Preserve the last working backup schedule throughout. Never copy secrets or records between campuses to resolve a difference.
+
+1. Run `npm run preview:check` with the authenticated Vercel CLI. It checks all six projects for matching runtime settings, protection, environment key scopes and schedules. Workers and backups must run at minutes 00 and 30 UTC. Review the reported build revisions separately. The routine publisher still targets only Pajulahti.
+2. Compare Neon project defaults and active endpoint settings. Both previews use Frankfurt, PostgreSQL 18, 0.25 CU minimum and maximum, a 300-second idle timeout and seven days of restore history. Check both endpoints after any change to the defaults.
+3. Check each private Frankfurt Blob store and EU R2 bucket for matching access, lifecycle and recovery policies. Verify continuous backups, local-only mail handling and the expected campus against each deployment. The CLI check does not compare secret values or validate these provider policies.
+4. Confirm the next scheduled worker runs and independently verify [signed backup receipts](RECOVERY.md#continuous-preview-backups) for both campuses. Compare usage over the same time window. Different traffic and costs alone do not indicate different settings.
+
+Project identifiers, origins, campus selectors, credentials, keys, data and recovery history belong to the individual campus. Pajulahti defaults to its own campus when the selector is absent. A backup writer may need its own previous release and transition time to verify older receipts.
+
 ## Kisakallio
 
 Use the [Kisakallio guide](https://kisakallio-guide-stg-1228.vercel.app/) and [staff preview](https://kisakallio-guide-stg-1228.vercel.app/admin). The two previews share code. Each holds its own copy of the shared document and one campus document. A staff account, API key, photo or backup from one preview must never be copied into the other.
@@ -70,7 +81,7 @@ The second rehearsal on 28 December 2026 used the protected guide and outbox wor
 | Media | A direct upload attempted after the ten-minute permission expired failed and left no object. The abandoned source was present at ten minutes. The separate one-day lifecycle check is pending. A frozen historical image imported to a fresh private namespace, matched on retry and resisted replacement with different bytes. |
 | Recovery and erasure | The [downloaded EU backup](RECOVERY.md#evidence-and-limits) restored in isolation. A changed answer invalidated the erasure preview. Repeating the preview and applying it to the restored fictional stay cleared its invitation, plan, tags and coupon receipt. The other group and separate Klubi membership survived. The membership was then erased separately. |
 
-Temporary credentials issued for these checks were revoked. Both projects redirected anonymous and retired-credential requests to Vercel sign-in. The small runtime log sample did not establish provider-wide redaction. Verify shared campus networks, device enrolment and account recovery with staff, real phones, peak traffic, a worker redeploy interruption, the midnight backup, independent alerting and owner decisions before launch. The restored copy used a disposable local database. No live erasure or customer import was performed.
+Temporary credentials issued for these checks were revoked. Both projects redirected anonymous and retired-credential requests to Vercel sign-in. The small runtime log sample did not establish provider-wide redaction. Verify shared campus networks, device enrolment and account recovery with staff, real phones, peak traffic, a worker redeploy interruption, independent alerting and owner decisions before launch. The restored copy used a disposable local database. No live erasure or customer import was performed.
 
 The [half-hourly staging backup](RECOVERY.md#protected-scheduler-and-s3-checks) produced a signed EU R2 recovery point without manual intervention. The ongoing preview uses the [continuous backup procedure](RECOVERY.md#continuous-preview-backups). No production service or customer backup policy has been activated.
 
