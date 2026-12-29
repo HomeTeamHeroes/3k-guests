@@ -266,6 +266,14 @@ The language selector changes the guest copy and local formatting. Both styles u
 6. **Save draft** keeps changes private. **Preview** saves pending changes and opens a signed-in preview of the saved drafts in phone or desktop size. Switch languages inside the preview to compare the same page or map point. **Publish** updates only the selected campus or the shared labels. Refresh a guest session to see the result. **History** restores a prior publication to the draft. Publish again to make it live. Concurrent edits are checked using a version number.
 7. **QR codes** generates a PNG for any published page or map point. Use the final HTTPS origin and test on a guest phone before printing. A loopback link only works on the computer running the app. A direct link such as [Pajulahti Hall in English](http://127.0.0.1:4173/pajulahti/map/hall?lang=en) bypasses campus selection. Campus and language preferences are stored on the device.
 
+### Check content readiness
+
+Open **Sisällön tarkistus** (Content readiness) in the staff editor or visit `/admin/readiness`. Work on the selected campus or its shared labels. The list includes unsaved changes in this editor. Counts describe tasks, so a single card can appear in more than one category. Search by heading or text, filter by language and open a task to find the affected field. Return to the list to check the result, then save and preview using the usual controls. Publishing remains a separate action. Publishers can review the translations without changing them.
+
+The report uses Helsinki dates and includes each card through its final display day. Check past event starts without an end date, old opening-hour exceptions, missing photos and placeholder references. Cards without a dedicated photo can inherit an image. Language checks include hidden drafts. Other checks consider visible content. The pilot excludes the campus map. The link check covers syntax, visible destinations, reception contacts and event page rules. Staff still need to open external websites, confirm facts and review image rights.
+
+Try the [protected phone exercise](https://3k-guests-git-review-jussi-saarinens-projects.vercel.app/demo/app/admin/readiness/). Enter a fictional reception email for Pajulahti, return to the list, then switch to Kisakallio. Check that the second campus still needs its own email. Select Swedish and open a translation task. Changes stay in this tab until reload.
+
 ### Review guide translations
 
 1. In **Translations** (Käännökset) choose a campus or shared content. Each language shows the number of filled fields with no outstanding review flag. Search any language or filter for missing copy and Finnish changes. Optional fields that are blank in all languages are excluded. The list includes hidden drafts.

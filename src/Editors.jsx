@@ -211,8 +211,15 @@ function ItemTools({ values, i, onChange, type, select }) {
   )
 }
 function Group({ values, onChange, title, type, newItem, children }) {
-  const { a, t } = useEditor()
-  const [expanded, expand] = useState(null)
+  const { a, t, focusTask } = useEditor()
+  const entry = {
+    page: 'page',
+    topic: 'block',
+    section: 'block',
+    card: 'card',
+    nav: 'card',
+  }[type]
+  const [expanded, expand] = useState(focusTask?.[entry] || null)
   return (
     <div className="group">
       <div className="between">
@@ -676,8 +683,8 @@ function Upload({ label, done }) {
   )
 }
 export function Points() {
-  const { doc, change, a, t, scope } = useEditor()
-  const [selected, select] = useState(doc.places[0]?.id),
+  const { doc, change, a, t, scope, focusTask } = useEditor()
+  const [selected, select] = useState(focusTask?.place || doc.places[0]?.id),
     [adding, add] = useState(false)
   const i = doc.places.findIndex((p) => p.id === selected),
     p = doc.places[i]

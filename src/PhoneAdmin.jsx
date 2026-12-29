@@ -4,13 +4,20 @@ import './admin.css'
 import SurveyAdmin from './SurveyAdmin'
 import { TranslationReview, translationReport } from './Translations'
 import { instituteName } from '../guideTranslations'
+import ReadinessDemo from './ReadinessDemo'
 
 // The static phone build can replay these two reviewed gateway responses only.
 const welcome = 'Tervetuloa Pajulahteen!'
 const breakfast = 'Aamiainen on tarjolla kello 7.30–9.00.'
 const examples = new Map([
   [welcome, { en: 'Welcome to Pajulahti!', sv: 'Välkommen till Pajulahti!' }],
-  [breakfast, { en: 'Breakfast is served from 7:30 to 9:00.', sv: 'Frukost serveras kl. 7.30–9.00.' }],
+  [
+    breakfast,
+    {
+      en: 'Breakfast is served from 7:30 to 9:00.',
+      sv: 'Frukost serveras kl. 7.30–9.00.',
+    },
+  ],
 ])
 function PhoneTranslations({ a, lang }) {
   const [doc, change] = useState({
@@ -61,7 +68,9 @@ export default function PhoneAdmin() {
         </div>
       </header>
       <main className="studio" style={{ gridTemplateColumns: 'minmax(0, 1fr)', maxWidth: 1180 }}>
-        {location.pathname.includes('/admin/translations') ? (
+        {location.pathname.includes('/admin/readiness') ? (
+          <ReadinessDemo {...{ a, lang }} />
+        ) : location.pathname.includes('/admin/translations') ? (
           <PhoneTranslations {...{ a, lang }} />
         ) : (
           <SurveyAdmin {...{ a, lang }} scope="pajulahti" campus="Pajulahti" />

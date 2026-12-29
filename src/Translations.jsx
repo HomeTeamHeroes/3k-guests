@@ -315,7 +315,7 @@ export function TranslationField({
   )
 }
 
-function describe(row, t, a) {
+export function describe(row, t, a) {
   const names = {
     title: a('Otsikko', 'Title'),
     body: a('Teksti', 'Text'),
@@ -344,14 +344,17 @@ function describe(row, t, a) {
   return [...row.trail.map((node) => t(node.title) || node.id), label].join(' › ')
 }
 
-export function TranslationReview({ a, ai, scope, dictionary, report, doc, t, change }) {
+export function TranslationReview({ a, ai, scope, dictionary, report, doc, t, change, initialField }) {
   const { fields, missing, stale } = report
-  const [filter, setFilter] = useState(missing.length || stale.length ? 'issues' : 'all')
+  const [filter, setFilter] = useState(
+    initialField ? 'selected' : missing.length || stale.length ? 'issues' : 'all',
+  )
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(0)
   const [editing, setEditing] = useState([])
   const tool = useSuggestions({ a, scope, ai, translations: report })
   const choices = {
+    ...(initialField ? { selected: a('Valittu teksti', 'Selected field') } : {}),
     issues: a('Tarkistettavat', 'Needs attention'),
     missing: a('Puuttuvat', 'Missing'),
     stale: a('Suomi muuttunut', 'Finnish changed'),
@@ -360,6 +363,7 @@ export function TranslationReview({ a, ai, scope, dictionary, report, doc, t, ch
   }
   // Pin rows in the current search while typing so filling a blank cannot move focus.
   const matching = fields.filter((row) => {
+    if (filter === 'selected' && row.id !== initialField) return false
     if (editing.includes(row.id)) return true
     if (
       (filter === 'quality' && !report.warnings.includes(row)) ||

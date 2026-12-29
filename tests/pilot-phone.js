@@ -266,6 +266,12 @@ for (const campus of ['pajulahti', 'kisakallio']) {
     await second.locator('.coupon-wallet').waitFor()
     assert.equal(await second.getByText(eventTitle).count(), 0)
     for (const page of [first, second]) await signOut(page)
+    // Hand the first phone to the other guest, then back. A reload after
+    // logout must not restore the previous guest's programme or wallet.
+    await signIn(first, b, a)
+    assert.equal(await first.getByText(eventTitle).count(), 0)
+    await signOut(first)
+    t.diagnostic('One shared phone switched between programmes without retaining the prior guest offer.')
     await signIn(first, a, b)
     await signIn(second, b, a)
     await release(a.title, false)

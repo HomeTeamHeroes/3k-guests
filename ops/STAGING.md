@@ -13,6 +13,41 @@ Treat the two previews as a pair. Compare each service with its counterpart befo
 
 Project identifiers, origins, campus selectors, credentials, keys, data and recovery history belong to the individual campus. Pajulahti defaults to its own campus when the selector is absent. A backup writer may need its own previous release and transition time to verify older receipts.
 
+## Arrival and outbox checks
+
+Use the [disposable PostgreSQL test setup](../postgres/README.md#run-the-contracts) with `GUIDE_TEST_POSTGRES` on loopback. Run `npm run build`, then `npm run test:arrivals` and `npm run test:pilot-phone`. Never point these tests at shared services.
+
+The arrival test uses 120 fictional stays per campus, three programme groups and a shared network address. Each of 120 public requests fetches or revalidates the guide with 12 requests in flight. Ten concurrent guest flows each sign in, check their programme, sign out and verify the old session no longer works. On 29 December 2026 both campuses passed. Per campus, three concurrent outbox runs released 60 unique local invitations, preserved 20 cancellations and 40 future sends and left no claims. A replay released none.
+
+| Campus | Workstation activity | Public request median / p95 | Four-request guest flow median / p95 |
+| --- | --- | --- | --- |
+| Pajulahti | No concurrent build | 33 ms / 246 ms | 146 ms / 576 ms |
+| Kisakallio | No concurrent build | 15 ms / 234 ms | 117 ms / 269 ms |
+| Pajulahti | Concurrent builds | 441 ms / 1,003 ms | 2,879 ms / 7,006 ms |
+| Kisakallio | Concurrent builds | 92 ms / 934 ms | 1,473 ms / 2,539 ms |
+
+Both local runs passed. The wide variation shows how much the workstation load affects these timings. Use a representative week and a real arrival period to assess hosted performance, shared Wi-Fi and cost.
+
+On 29 December 2026 both protected preview workers ran at 09:00 UTC. A separate process claimed one fictional local invitation on each campus and stopped before release. Both workers were redeployed with unchanged code between scheduled runs. Vercel Cron reached each replacement at 09:30 UTC and received HTTP 200. Pajulahti recovered its invitation at 09:30:45 and Kisakallio at 09:30:49. Both obsolete claims were rejected, neither invitation retained a claim and both signed backup histories verified through that slot. No email was sent. See [PR #37](https://github.com/HomeTeamHeroes/3k-guests/pull/37) for the next scheduled retry and cleanup.
+
+For the same 11 complete hours on both previews (28 December 21:00 through 29 December 08:00 UTC), Neon recorded the following successful compute starts and usage. Timings refer to the database operation alone. The billing API returned a wider window for Vercel, 28 December 08:00 through 29 December 08:00 UTC. Each total covers the named preview guide, outbox and backup projects. The campuses were provisioned at different times and did not receive equivalent traffic. These amounts exclude unassigned services and cannot establish a recurring monthly bill.
+
+| Campus | Compute starts | Median / p95 start | CU-hours | Vercel project charges |
+| --- | ---: | --- | ---: | ---: |
+| Pajulahti | 29 | 522 / 4,553 ms | 0.883 | $0.3660 |
+| Kisakallio | 25 | 551 / 2,448 ms | 0.968 | $0.2465 |
+
+### Temporary upload expiry
+
+The [Blob SDK](https://vercel.com/docs/vercel-blob/using-blob-sdk) applies the one-day TTL at UTC midnight after a full day. Deletion can finish later. Inspect the exact private incoming object with `head` and keep its upload record separate from the historical WebP images. Never delete the test object manually to make the check pass.
+
+| Private original | Upload time (UTC) | Scheduled expiry (UTC) | Deletion |
+| --- | --- | --- | --- |
+| Pajulahti | 28 Dec 2026 09:45:24 | 30 Dec 2026 00:00 | Pending |
+| Kisakallio | 29 Dec 2026 09:16:07 | 31 Dec 2026 00:00 | Pending |
+
+Both original uploads used the preview ticket flow. Kisakallio had no outstanding original, so the rehearsal added a 24 × 24 solid-colour PNG without attaching it to a guide. Both provider timestamps matched the one-day policy. Check the exact paths after expiry. Verify access to the correct store before counting an absent object as a success.
+
 ## Automated phone rehearsal
 
 On 29 December 2026 both campus runs of `npm run test:pilot-phone` passed using the pilot build, Chrome touch emulation at 360, 375 and 390 CSS pixels and separate disposable PostgreSQL 18 databases. Marketing saved and previewed an arrival edit. Only the publisher could release the change and the restored version. Reception imported two fictional guests. The tests checked the guide in three languages, separate programmes, activity choices, Klubi and coupon use, one eligible test invitation, retry behaviour, aggregate results and the export lead's numeric CSV. No mail left the test outbox.
