@@ -26,7 +26,12 @@ function PhoneTranslations({ a, lang }) {
           'Phone demo with saved AI suggestions for two examples. Nothing is sent or published. Reload to reset.',
         )}
       </p>
-      <TranslationReview {...{ a, t, doc, change }} ai={examples} report={translationReport(doc)} />
+      <TranslationReview
+        {...{ a, t, doc, change }}
+        scope="pajulahti"
+        ai={examples}
+        report={translationReport(doc)}
+      />
       <div className="between">
         <h2>{a('Esikatselu', 'Preview')}</h2>
         <Lang lang={preview} setLang={select} />

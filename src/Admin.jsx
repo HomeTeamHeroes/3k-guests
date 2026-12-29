@@ -17,6 +17,7 @@ import SurveyAdmin from './SurveyAdmin'
 import { Releases } from './PilotStaff'
 import AssistantEdits, { useSnapshots } from './AssistantEdits'
 import { TranslationReview, translationReport } from './Translations'
+import { issueText } from './TranslationSettings'
 
 function Login({ setup, onSuccess, a, campus, named, mfa }) {
   const [username, setUsername] = useState('')
@@ -202,7 +203,12 @@ function Studio({
     reload: a('Uusin luonnos ladattu', 'Latest draft loaded'),
   }
   const { ai, dictionary } = state || {}
-  const translations = React.useMemo(() => doc && translationReport(doc, dictionary), [doc, dictionary])
+  const base = state?.translationBase
+  const translations = React.useMemo(
+    () => doc && translationReport(doc, dictionary, scope, base),
+    [doc, dictionary, scope, base],
+  )
+  const qualityCount = translations?.warnings.length || 0
   const missing = translations?.missing.length || 0
   const unchecked = translations?.stale.length || 0
   const t = (v) => v?.[lang] || v?.fi || v?.en || ''
@@ -309,6 +315,11 @@ function Studio({
     }
   }
   async function send(action, rev) {
+    if (action !== 'restore' && translations?.issue) {
+      report(issueText(translations.issue, a))
+      setSection('translations')
+      return
+    }
     if (
       action === 'restore' &&
       !confirm(
@@ -325,6 +336,7 @@ function Studio({
         (pending ? a('Luonnoksessa on avustajan muutoksia. ', 'This draft includes assistant edits. ') : '') +
           (missing ? a('Puuttuvia käännöksiä: ', 'Missing translations: ') + missing + '. ' : '') +
           (unchecked ? a('Tarkistettavia käännöksiä: ', 'Translations to review: ') + unchecked + '. ' : '') +
+          (qualityCount ? a('Laatuvaroituksia: ', 'Translation warnings: ') + qualityCount + '. ' : '') +
           a('Julkaistaanko muutokset vieraille?', 'Publish changes for guests?'),
       )
     )
@@ -391,7 +403,7 @@ function Studio({
   ]
   return (
     <EditorContext.Provider
-      value={{ a, t, doc, change, scope, report, campus, directUploads, ai, dictionary }}
+      value={{ a, t, doc, change, scope, report, campus, directUploads, ai, dictionary, translations }}
     >
       <div className="studio">
         <aside>

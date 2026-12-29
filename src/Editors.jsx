@@ -39,8 +39,8 @@ export function Field({ label, value, onChange, options, type = 'text', ...rest 
   )
 }
 function GuideCopy(props) {
-  const { a, ai, scope, dictionary } = useEditor()
-  return <TranslationField {...{ a, ai, scope, dictionary }} {...props} />
+  const { a, ai, scope, dictionary, translations } = useEditor()
+  return <TranslationField {...{ a, ai, scope, dictionary, translations }} {...props} />
 }
 function ChooseIcon({ value, onChange }) {
   const { a } = useEditor()

@@ -51,7 +51,10 @@ export function copyFields(doc) {
       return
     }
     const parents = node.id ? [...trail, node] : trail
-    for (const [key, child] of Object.entries(node)) visit(child, [...path, key], parents)
+    for (const [key, child] of Object.entries(node)) {
+      if (!path.length && (key === 'translationProfile' || key === 'translationMemory')) continue
+      visit(child, [...path, key], parents)
+    }
   }
   visit(doc, [], [])
   return fields

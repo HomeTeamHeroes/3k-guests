@@ -20,6 +20,7 @@ const files = [
   'draftChanges.js',
   'draftSnapshots.js',
   'guideTranslations.js',
+  'translationProfile.js',
   'translate.js',
   'guestbook.js',
   'guestRoutes.js',

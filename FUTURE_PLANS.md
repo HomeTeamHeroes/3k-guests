@@ -6,6 +6,8 @@ The [isolated Kisakallio preview](ops/STAGING.md#kisakallio) joins the protected
 
 ## Pajulahti launch progress
 
+The [translation settings in PR #37](https://github.com/HomeTeamHeroes/3k-guests/pull/37) are in review for both campuses. [Test the editor](README.md#translation-settings-and-memory) with fictional context, names, terminology, language guidance, approved translations and quality warnings. The phone exercise uses saved examples. Live GPT-6.3 Astra verification still requires paid Gateway access. Confirm the official names and review both languages with staff before rollout.
+
 The [automated phone rehearsal](https://github.com/HomeTeamHeroes/3k-guests/pull/37) passed on both campus configurations with fictional stays. Use [the session guide](ops/PILOT.md) to practise with reception and marketing on real phones at each campus.
 
 The [three-language editor and recovery checks](https://github.com/HomeTeamHeroes/3k-guests/pull/36) have merged. Try [Pajulahti](https://pajulahti-guide-stg-1228.vercel.app/admin/translations) and [Kisakallio](https://kisakallio-guide-stg-1228.vercel.app/admin/translations) with separate staff accounts and fictional guide copy. Confirm that changing Finnish flags the translations, accept or edit a suggestion and check the Swedish preview before publishing.

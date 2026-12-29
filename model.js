@@ -1,5 +1,7 @@
 import { z } from 'zod'
 import { seed } from './seed.js'
+import { canSuggest } from './guideTranslations.js'
+import { maxEntries, memoryLimit, memorySize, profileIssue } from './translationProfile.js'
 import { contentId as key, contentText as text, contentDate as day } from './contentSchema.js'
 const title = z.object({
   fi: text,
@@ -65,7 +67,38 @@ const section = item.extend({
   ]),
   items: list(link),
 })
+const word = z.string().trim().min(1).max(100)
+const entry = z.strictObject({ fi: word, en: word, sv: word })
+const notes = z.string().max(800)
+export const profileSchema = (limit = maxEntries) =>
+  z
+    .strictObject({
+      organisation: notes,
+      campus: notes,
+      english: notes,
+      swedish: notes,
+      names: z.array(entry).max(limit),
+      terms: z.array(entry).max(limit),
+    })
+    .refine((p) => !profileIssue(p))
+const approved = z.string().max(8000).refine(canSuggest)
+const translationData = {
+  translationProfile: profileSchema().optional(),
+  translationMemory: z
+    .array(
+      z.strictObject({
+        key: z.string().min(1).max(1400),
+        fi: approved,
+        en: approved,
+        sv: approved,
+      }),
+    )
+    .max(memoryLimit)
+    .refine((rows) => JSON.stringify(rows).length <= memorySize)
+    .optional(),
+}
 const campus = z.object({
+  ...translationData,
   name: title,
   city: title,
   phone: z.string().regex(/^\+?[0-9 ()-]{3,30}$/),
@@ -116,6 +149,7 @@ const campus = z.object({
   ),
 })
 const shared = z.object({
+  ...translationData,
   ui: z.object(Object.fromEntries(Object.keys(seed('shared').ui).map((k) => [k, title]))),
   showStyleBar: z.boolean().default(true),
   logo: image,
@@ -126,7 +160,11 @@ export function validate(id, data) {
   return (id === 'shared' ? shared : campus).parse(data)
 }
 // Build a separate guest projection. Invisible objects and stale references never reach a guest.
-export function published(doc) {
+export function guideContent({ translationProfile, translationMemory, ...doc }) {
+  return doc
+}
+export function published(raw) {
+  const doc = guideContent(raw)
   if (doc.ui) return doc
   const active = (a) => a.filter((i) => !i.hidden)
   const pages = active(doc.pages),
