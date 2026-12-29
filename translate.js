@@ -34,9 +34,9 @@ export async function suggestions(texts, credential, send = fetch) {
     signal: AbortSignal.timeout(25000),
     headers: { Authorization: 'Bearer ' + credential, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      model: 'openai/gpt-4.1-mini',
-      temperature: 0.1,
-      max_tokens: 8000,
+      model: 'openai/gpt-6.3-astra',
+      reasoning_effort: 'low',
+      max_completion_tokens: 8000,
       messages: [
         {
           role: 'system',
