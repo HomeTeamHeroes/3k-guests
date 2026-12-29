@@ -1,2 +1,2 @@
-// The pilot package copies only approved brand files. No campus artwork or starter photos.
+// The pilot package includes approved brand files and wordmarks, without map artwork or starter photos.
 export default ({ mode }) => (mode === 'pilot' ? { publicDir: false } : {})

@@ -1,5 +1,9 @@
 import React, { createContext, useContext } from 'react'
 import { guestDestination } from './guestLinks'
+import fiWhite from '../assets/brand/logos/kolmen-kampuksen-urheiluopisto-logo-valkoinen.svg'
+import fiColour from '../assets/brand/logos/kolmen-kampuksen-urheiluopisto-logo.svg'
+import enWhite from '../assets/brand/logos/three-campus-sports-institute-logo-white.svg'
+import enColour from '../assets/brand/logos/three-campus-sports-institute-logo.svg'
 import {
   ArrowRight,
   ArrowLeft,
@@ -173,17 +177,32 @@ export function Icon({ name, size = 21, ...props }) {
   return <El aria-hidden="true" size={size} strokeWidth={1.85} {...props} />
 }
 const staffLanguages = { fi: 'FI · Suomi', en: 'EN · English' }
+export function readStaffLanguage() {
+  try {
+    return localStorage.getItem('staff.language') === 'en' ? 'en' : 'fi'
+  } catch {
+    return 'fi'
+  }
+}
 const languages = { ...staffLanguages, sv: 'SV · Svenska' }
 export const guestLanguage = (code) => (Object.hasOwn(languages, code) ? code : 'fi')
 // Both guest styles share the hybrid layout, navigation and language controls.
 export const guestDesign = 'hybrid'
 // The interactive preview shares the read-only guide's published sample assets.
 export const assetBase = import.meta.env.MODE === 'phone' ? '/' : import.meta.env.BASE_URL
-export const standardLogo = (design = guestDesign) =>
-  assetBase + (design === 'paper' ? 'images/logo-color.svg' : 'images/logo.svg')
+// The stored path is the original default. Leave staff-uploaded logos alone.
+export function standardLogo(lang, design = guestDesign) {
+  if (design === 'paper') return lang === 'en' ? enColour : fiColour
+  return lang === 'en' ? enWhite : fiWhite
+}
+export const isStandardLogo = (logo) => logo === '/images/logo.svg' || logo === '/images/logo-color.svg'
 export const Guide = createContext()
 export const useGuide = () => useContext(Guide)
-export function Photo({ image, priority = false, alt, children }) {
+function BlankPhoto({ lang }) {
+  const guide = useGuide()
+  return <img className="blank" src={standardLogo(lang ?? guide?.lang)} alt="" />
+}
+export function Photo({ image, priority = false, alt, children, lang }) {
   return (
     <span className="photo">
       {image ? (
@@ -198,7 +217,7 @@ export function Photo({ image, priority = false, alt, children }) {
           }}
         />
       ) : (
-        <img className="blank" src={standardLogo()} alt="" />
+        <BlankPhoto lang={lang} />
       )}
       {children}
     </span>

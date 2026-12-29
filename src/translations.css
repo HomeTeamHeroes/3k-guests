@@ -1,3 +1,78 @@
+.tr-settings {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin-bottom: 24px;
+}
+.tr-settings details {
+  background: #f3f7fa;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0 16px;
+  overflow-wrap: anywhere;
+}
+.tr-settings details[open] {
+  padding-bottom: 16px;
+}
+.tr-settings summary {
+  font-weight: 650;
+  color: var(--blue);
+  padding: 14px 0;
+  cursor: pointer;
+}
+.tr-settings p {
+  margin: 0 0 10px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--tone);
+}
+.tr-entry,
+.tr-notes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  gap: 12px;
+  align-items: end;
+  margin: 14px 0;
+}
+.tr-notes {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.tr-settings label {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.tr-settings .tr-notes textarea {
+  min-height: 105px;
+  font-weight: 400;
+}
+.tr-settings .tr-notes textarea::placeholder {
+  color: #546272;
+  opacity: 1;
+}
+.tr-memory,
+.tr-words {
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+.tr-words h4 {
+  margin: 0 0 10px;
+}
+.tr-words details {
+  margin-bottom: 10px;
+}
+@media (max-width: 760px) {
+  .tr-notes,
+  .tr-entry {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tr-entry {
+    border-top: 1px solid var(--line);
+    padding-top: 12px;
+  }
+}
 .staff .tr-field {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   row-gap: 5px;

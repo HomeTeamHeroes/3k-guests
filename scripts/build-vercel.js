@@ -30,7 +30,7 @@ if (process.env.VERCEL_ENV !== 'production') {
   await copyFile('scripts/survey-demo/demo.css', join(root, 'demo.css'))
   await copyFile('public/mark.svg', join(outDir, 'mark.svg'))
   const guide = JSON.parse(await readFile('dist-demo/guide.json', 'utf8'))
-  const routes = ['survey', 'admin/surveys', 'admin/surveys/results', 'admin/translations']
+  const routes = ['survey', 'admin/surveys', 'admin/surveys/results', 'admin/translations', 'admin/readiness']
   for (const id of ['pajulahti', 'kisakallio']) {
     for (const page of guide[id].pages) routes.push(page.id === 'home' ? id : join(id, page.id))
   }

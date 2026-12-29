@@ -20,6 +20,7 @@ const files = [
   'draftChanges.js',
   'draftSnapshots.js',
   'guideTranslations.js',
+  'translationProfile.js',
   'translate.js',
   'guestbook.js',
   'guestRoutes.js',
@@ -66,7 +67,10 @@ await copy('dist/pilot/index.html', 'dist/index.html')
 for (const name of ['mark.svg', 'images/logo.svg', 'images/logo-color.svg'])
   await copy('dist/' + name, assets + '/' + name)
 for (const name of await readdir('dist/pilot/assets')) {
-  if (!/^[a-zA-Z0-9._-]+-[a-zA-Z0-9_-]{8}\.(?:js|css|woff2?)$/.test(name))
+  const wordmark = /^(?:pajulahti|kisakallio)-(?:dark|white)-[a-zA-Z0-9_-]{8}\.png$/.test(name)
+  const institute =
+    /^(?:kolmen-kampuksen-urheiluopisto-logo(?:-valkoinen)?|three-campus-sports-institute-logo(?:-white)?)-[a-zA-Z0-9_-]{8}\.svg$/.test(name)
+  if (!wordmark && !institute && !/^[a-zA-Z0-9._-]+-[a-zA-Z0-9_-]{8}\.(?:js|css|woff2?)$/.test(name))
     throw new Error('Unexpected asset in staging build')
   await copy('dist/pilot/assets/' + name, assets + '/assets/' + name)
 }

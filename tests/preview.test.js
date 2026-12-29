@@ -40,7 +40,7 @@ test('Campus checks distinguish isolated backup history from operational drift',
     crons: { definitions: [{ path: '/api/backup', schedule: '0,30 * * * *' }] },
     targets: { production: { readyState: 'READY', meta: { rehearsalSha: sha } } },
     env: ['CRON_SECRET', 'GUIDE_RELEASE', 'GUIDE_PREVIOUS_RELEASE', 'GUIDE_RELEASE_FROM'].map(
-      (key) => ({ key, target: ['production'], value: 'private-a' }),
+      (key) => ({ key, type: 'sensitive', target: ['production'], value: 'private-a' }),
     ),
   }
   const other = {
@@ -49,6 +49,7 @@ test('Campus checks distinguish isolated backup history from operational drift',
     targets: { production: { readyState: 'READY', meta: { rehearsalSha: merge } } },
     env: ['GUIDE_PREVIEW_CAMPUS', 'GUIDE_RELEASE', 'CRON_SECRET'].map((key) => ({
       key,
+      type: 'sensitive',
       target: ['production'],
       value: 'private-b',
     })),
@@ -64,6 +65,7 @@ test('Campus checks distinguish isolated backup history from operational drift',
     { env: other.env.slice(1) },
     { env: other.env.slice(0, 2) },
     { env: [...other.env, backup.env[2]] },
+    { env: other.env.map((entry) => (entry.key === 'CRON_SECRET' ? { ...entry, type: 'encrypted' } : entry)) },
     { env: [{ ...other.env[0], target: ['preview'] }, ...other.env.slice(1)] },
   ])
     assert.throws(

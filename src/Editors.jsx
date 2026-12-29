@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useRef, useEffect } from 'react'
-import { Icon, Photo, icons, request } from './common'
+import { Icon, Photo, icons, request, isStandardLogo, standardLogo } from './common'
 const pilot = import.meta.env.MODE === 'pilot'
 const MapBoard = !pilot && React.lazy(() => import('./Map').then((m) => ({ default: m.MapBoard })))
 import QRCode from 'qrcode'
@@ -39,8 +39,8 @@ export function Field({ label, value, onChange, options, type = 'text', ...rest 
   )
 }
 function GuideCopy(props) {
-  const { a, ai, scope, dictionary } = useEditor()
-  return <TranslationField {...{ a, ai, scope, dictionary }} {...props} />
+  const { a, ai, scope, dictionary, translations } = useEditor()
+  return <TranslationField {...{ a, ai, scope, dictionary, translations }} {...props} />
 }
 function ChooseIcon({ value, onChange }) {
   const { a } = useEditor()
@@ -60,14 +60,14 @@ function ChooseIcon({ value, onChange }) {
   )
 }
 function ImageField({ value, onChange, label, automatic = false, inherited }) {
-  const { doc, a, t } = useEditor()
+  const { doc, a, t, lang } = useEditor()
   const image = doc.media.find((i) => i.id === value) || inherited
   const emptyLabel = automatic
     ? a('Automaattinen', 'Automatic') + (inherited ? ' · ' + t(inherited.title) : '')
     : a('Ei kuvaa', 'No image')
   return (
     <div className="image-select">
-      <Photo image={image} alt={t(image?.title)} />
+      <Photo image={image} alt={t(image?.title)} lang={lang} />
       <Field
         label={label || a('Kuva', 'Photo')}
         value={value}
@@ -211,8 +211,15 @@ function ItemTools({ values, i, onChange, type, select }) {
   )
 }
 function Group({ values, onChange, title, type, newItem, children }) {
-  const { a, t } = useEditor()
-  const [expanded, expand] = useState(null)
+  const { a, t, focusTask } = useEditor()
+  const entry = {
+    page: 'page',
+    topic: 'block',
+    section: 'block',
+    card: 'card',
+    nav: 'card',
+  }[type]
+  const [expanded, expand] = useState(focusTask?.[entry] || null)
   return (
     <div className="group">
       <div className="between">
@@ -676,8 +683,8 @@ function Upload({ label, done }) {
   )
 }
 export function Points() {
-  const { doc, change, a, t, scope } = useEditor()
-  const [selected, select] = useState(doc.places[0]?.id),
+  const { doc, change, a, t, scope, focusTask } = useEditor()
+  const [selected, select] = useState(focusTask?.place || doc.places[0]?.id),
     [adding, add] = useState(false)
   const i = doc.places.findIndex((p) => p.id === selected),
     p = doc.places[i]
@@ -996,7 +1003,7 @@ export function Codes() {
   )
 }
 export function Shared() {
-  const { doc, change, a, campus } = useEditor()
+  const { doc, change, a, t, lang, campus } = useEditor()
   const showStyleBar = doc.showStyleBar !== false
   return (
     <>
@@ -1026,7 +1033,7 @@ export function Shared() {
         <span className="switch-track" aria-hidden="true" />
       </button>
       <div className="logo-edit">
-        <img src={doc.logo} width="160" alt="Logo" />
+        <img src={isStandardLogo(doc.logo) ? standardLogo(lang) : doc.logo} width="160" alt={t(doc.brand)} />
         <Upload label={a('Vaihda logo', 'Replace logo')} done={(logo) => change({ logo })} />
       </div>
       <GuideCopy

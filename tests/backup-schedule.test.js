@@ -10,6 +10,7 @@ import { pathToFileURL } from 'node:url'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { checkHeartbeat, verifyAndReport } from '../scripts/recovery-watchdog.js'
+import { previewBackupImages } from '../postgres/previewBackupImages.js'
 import {
   backupWindow,
   readPoint,
@@ -104,6 +105,121 @@ test('A release change preserves the midnight receipt and pins each half hour to
   assert.equal((await checkSchedule(opts)).latest.release, env.GUIDE_RELEASE)
   await assert.rejects(checkSchedule({ ...opts, previousRelease: 'a'.repeat(40) }))
   await assert.rejects(checkSchedule({ ...opts, releaseFrom: slot + 60 * minute }))
+})
+test('Several same-day releases preserve every earlier receipt and the daily pin', async () => {
+  const { opts } = fixture()
+  const start = '2026-12-28T08:00:00Z'
+  const first = { release: 'a'.repeat(40), until: '2026-12-29T00:00:00Z' }
+  const midnight = { release: opts.release, until: '2026-12-29T05:00:00Z' }
+  const env = {
+    GUIDE_RELEASE: 'd'.repeat(40),
+    GUIDE_RELEASE_FROM: '2026-12-29T07:00:00Z',
+    GUIDE_PREVIOUS_RELEASE: 'c'.repeat(40),
+    GUIDE_BACKUP_START: start,
+    GUIDE_BACKUP_STOP: 'continuous',
+    GUIDE_RELEASE_HISTORY: JSON.stringify([first, midnight]),
+  }
+  for (const history of [
+    [],
+    {},
+    [null],
+    [midnight, first],
+    [first, first],
+    [{ ...first, until: start }],
+    [{ ...first, until: '2026-12-29T01:02:00Z' }],
+    [{ ...first, until: env.GUIDE_RELEASE_FROM }],
+    [{ ...first, release: 'invalid' }],
+    [{ ...first, release: env.GUIDE_PREVIOUS_RELEASE }],
+  ])
+    assert.throws(() => backupWindow({ ...env, GUIDE_RELEASE_HISTORY: JSON.stringify(history) }))
+  assert.throws(() =>
+    backupWindow({ ...env, GUIDE_RELEASE_FROM: undefined, GUIDE_PREVIOUS_RELEASE: undefined }),
+  )
+  const window = backupWindow(env)
+  opts.start = Date.parse(start)
+  for (const [offset, release] of [
+    [-30, first.release],
+    [0, midnight.release],
+    [270, midnight.release],
+    [300, env.GUIDE_PREVIOUS_RELEASE],
+    [390, env.GUIDE_PREVIOUS_RELEASE],
+  ]) {
+    opts.release = release
+    opts.clock = () => slot + (offset + 1) * minute
+    await assert.rejects(scheduledBackup({ ...opts, ...window }))
+    await scheduledBackup(opts)
+    assert.equal((await scheduledBackup({ ...opts, ...window })).status, 'verified')
+  }
+  Object.assign(opts, window)
+  opts.clock = () => slot + 421 * minute
+  const capture = opts.capture
+  opts.capture = async () => ({ ...(await capture()), blobAuth: 'oidc' })
+  assert.equal((await scheduledBackup(opts)).point.blobAuth, 'oidc')
+  assert.equal((await checkSchedule(opts)).latest.release, env.GUIDE_RELEASE)
+  await assert.rejects(checkSchedule({ ...opts, history: window.history.slice(0, 1) }))
+  await assert.rejects(readPoint({ ...opts, previousRelease: first.release }, slot + 390 * minute))
+  assert.equal((await readPoint(opts, slot - 30 * minute)).release, first.release)
+})
+test('A preview writer proves OIDC access on empty and cached runs without passing a static token', async () => {
+  const storeId = 'store_test'
+  const source = randomUUID()
+  const prefix = 'guide/' + source + '/images/'
+  for (const token of ['standby', undefined]) {
+    let checks = 0
+    const sdk = {
+      async list(options) {
+        assert.equal(options.storeId, storeId)
+        assert.equal(options.token, undefined)
+        assert.equal(options.prefix, prefix)
+        assert.equal(options.limit, 1)
+        checks++
+        return { blobs: [] }
+      },
+      async get(path, options) {
+        assert.equal(path, prefix + '1.webp')
+        assert.deepEqual(options, { access: 'private', storeId, useCache: false })
+        return 'image'
+      },
+    }
+    const env = { GUIDE_BLOB_STORE_ID: storeId, GUIDE_BLOB_READ_WRITE_TOKEN: token }
+    const images = await previewBackupImages(env, source, sdk)
+    assert.equal(checks, 1)
+    assert.equal(images.auth, 'oidc')
+    assert.equal(await images.read('1.webp'), 'image')
+    await assert.rejects(previewBackupImages({ ...env, BLOB_READ_WRITE_TOKEN: 'ambiguous' }, source, sdk))
+    await assert.rejects(
+      previewBackupImages(env, source, { list: async () => ({ blobs: [{ pathname: 'other' }] }) }),
+    )
+  }
+})
+test('Fallback is explicit for failed probes and reads, never counted as OIDC', async () => {
+  const env = { GUIDE_BLOB_STORE_ID: 'store_test', GUIDE_BLOB_READ_WRITE_TOKEN: 'standby' }
+  for (const failProbe of [true, false]) {
+    const attempts = []
+    const sdk = {
+      async list({ storeId }) {
+        if (failProbe && storeId) throw Error('unavailable')
+        return { blobs: [] }
+      },
+      async get(path, options) {
+        attempts.push(options.storeId || options.token)
+        if (options.storeId) throw Error('access denied')
+        return 'ok'
+      },
+    }
+    const reader = await previewBackupImages(env, randomUUID(), sdk)
+    assert.equal(await reader.read('1.webp'), 'ok')
+    assert.equal(await reader.read('2.webp'), 'ok')
+    assert.equal(reader.auth, 'fallback')
+    assert.deepEqual(attempts, [...(failProbe ? [] : ['store_test']), 'standby', 'standby'])
+  }
+  const denied = {
+    list: async () => {
+      throw Error('denied')
+    },
+  }
+  await assert.rejects(previewBackupImages(env, randomUUID(), denied))
+  await assert.rejects(previewBackupImages({ GUIDE_BLOB_STORE_ID: 'store_one' }, randomUUID(), denied))
 })
 test('A repeated slot reuses only a verified receipt and the matching encrypted manifest', async () => {
   const { opts, values } = fixture()
@@ -313,7 +429,7 @@ test('A protected backup build omits the application and refuses the wrong proje
     GUIDE_PG_ID: randomUUID(),
     GUIDE_BACKUP_URL: 'unused',
     GUIDE_BACKUP_RECIPIENT: 'unused',
-    GUIDE_BLOB_READ_WRITE_TOKEN: 'unused',
+    GUIDE_BLOB_STORE_ID: 'store_example',
     GUIDE_BACKUP_SIGNING_KEY: randomBytes(32).toString('base64url'),
     GUIDE_RELEASE: 'a'.repeat(40),
     GUIDE_BACKUP_START: '2025-01-01T00:00:00Z',
@@ -324,6 +440,7 @@ test('A protected backup build omits the application and refuses the wrong proje
     { VERCEL_PROJECT_ID: 'other' },
     { VERCEL_ENV: 'preview' },
     { VERCEL_REGION: 'iad1' },
+    { GUIDE_BLOB_STORE_ID: undefined },
     { GUIDE_BACKUP_STOP: '2025-01-09T00:00:00Z' },
     { GUIDE_BACKUP_STOP: 'invalid' },
     { GUIDE_RECOVERY_KEY_FILE: 'key' },

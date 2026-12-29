@@ -49,6 +49,11 @@ export async function installDemo({ app, db, queue, transaction, startSession })
   }
   await reset()
   const directory = fileURLToPath(new URL('./survey-demo/', import.meta.url))
+  // The local launcher runs without Vite. Serve just the two white originals it references.
+  for (const file of ['kolmen-kampuksen-urheiluopisto-logo-valkoinen.svg', 'three-campus-sports-institute-logo-white.svg']) {
+    const path = '/assets/brand/logos/' + file
+    app.get(path, (req, res) => res.sendFile(fileURLToPath(new URL('..' + path, import.meta.url))))
+  }
   app.get('/demo', (req, res) => res.sendFile('index.html', { root: directory }))
   app.use('/demo', express.static(directory))
   app.post('/api/demo/admin', startSession)

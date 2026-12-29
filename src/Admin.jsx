@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Icon, Lang, request, standardLogo } from './common'
+import { Icon, Lang, request, standardLogo, readStaffLanguage } from './common'
 import {
   EditorContext,
   Field,
@@ -17,6 +17,9 @@ import SurveyAdmin from './SurveyAdmin'
 import { Releases } from './PilotStaff'
 import AssistantEdits, { useSnapshots } from './AssistantEdits'
 import { TranslationReview, translationReport } from './Translations'
+import { instituteName } from '../guideTranslations'
+import { issueText } from './TranslationSettings'
+import Readiness from './Readiness'
 
 function Login({ setup, onSuccess, a, campus, named, mfa }) {
   const [username, setUsername] = useState('')
@@ -176,11 +179,13 @@ function Studio({
     [section, setSection] = useState(
       !guide || (surveys && location.pathname.startsWith('/admin/surveys'))
         ? 'surveys'
-        : location.pathname.startsWith('/admin/translations')
-          ? 'translations'
-          : edit
-            ? 'pages'
-            : 'review',
+        : location.pathname.startsWith('/admin/readiness')
+          ? 'readiness'
+          : location.pathname.startsWith('/admin/translations')
+            ? 'translations'
+            : edit
+              ? 'pages'
+              : 'review',
     )
   const [state, setState] = useState(null),
     [dirty, mark] = useState(false),
@@ -189,6 +194,21 @@ function Studio({
     [error, report] = useState(''),
     [preview, showPreview] = useState(false)
   const doc = state?.draft
+  const [focusTask, focusOn] = useState(null)
+  const [filters, setFilters] = useState({})
+  function navigate(section, task = null) {
+    focusOn(task)
+    setSection(section)
+    if (section === 'readiness' || task) {
+      requestAnimationFrame(() => {
+        const editor = document.querySelector('.studio main .editor-body')
+        const rows = editor?.querySelectorAll('.editor-row.expanded > .row-head')
+        const target = task && (rows?.[rows.length - 1] || editor?.querySelector('.translation-list'))
+        const destination = target || editor
+        destination?.scrollIntoView({ block: target ? 'center' : 'start' })
+      })
+    }
+  }
   const canReview = guide && scope === (campus || 'pajulahti') && state?.reviewEnabled
   const reviewing = section === 'assistant'
   const feed = useSnapshots(canReview && section !== 'surveys' && state.version, reviewing, scope)
@@ -202,7 +222,12 @@ function Studio({
     reload: a('Uusin luonnos ladattu', 'Latest draft loaded'),
   }
   const { ai, dictionary } = state || {}
-  const translations = React.useMemo(() => doc && translationReport(doc, dictionary), [doc, dictionary])
+  const base = state?.translationBase
+  const translations = React.useMemo(
+    () => doc && translationReport(doc, dictionary, scope, base),
+    [doc, dictionary, scope, base],
+  )
+  const qualityCount = translations?.warnings.length || 0
   const missing = translations?.missing.length || 0
   const unchecked = translations?.stale.length || 0
   const t = (v) => v?.[lang] || v?.fi || v?.en || ''
@@ -309,6 +334,11 @@ function Studio({
     }
   }
   async function send(action, rev) {
+    if (action !== 'restore' && translations?.issue) {
+      report(issueText(translations.issue, a))
+      setSection('translations')
+      return
+    }
     if (
       action === 'restore' &&
       !confirm(
@@ -325,6 +355,7 @@ function Studio({
         (pending ? a('Luonnoksessa on avustajan muutoksia. ', 'This draft includes assistant edits. ') : '') +
           (missing ? a('Puuttuvia käännöksiä: ', 'Missing translations: ') + missing + '. ' : '') +
           (unchecked ? a('Tarkistettavia käännöksiä: ', 'Translations to review: ') + unchecked + '. ' : '') +
+          (qualityCount ? a('Laatuvaroituksia: ', 'Translation warnings: ') + qualityCount + '. ' : '') +
           a('Julkaistaanko muutokset vieraille?', 'Publish changes for guests?'),
       )
     )
@@ -376,7 +407,12 @@ function Studio({
               ['codes', 'Grid2X2', a('QR-koodit', 'QR codes'), Codes],
               ...(surveys ? [['surveys', 'Mail', a('Osallistujat ja kyselyt', 'Guests and surveys')]] : []),
             ]),
-    ...(guide ? [['translations', 'Languages', a('Käännökset', 'Translations')]] : []),
+    ...(guide
+      ? [
+          ['readiness', 'List', a('Sisällön tarkistus', 'Content readiness')],
+          ['translations', 'Languages', a('Käännökset', 'Translations')],
+        ]
+      : []),
     ...(canReview ? [['assistant', 'SquarePen', a('Avustajan muutokset', 'Assistant edits')]] : []),
     ...(edit ? [['history', 'History', a('Versiohistoria', 'History')]] : []),
   ]
@@ -391,7 +427,21 @@ function Studio({
   ]
   return (
     <EditorContext.Provider
-      value={{ a, t, doc, change, scope, report, campus, directUploads, ai, dictionary }}
+      value={{
+        a,
+        t,
+        lang,
+        doc,
+        change,
+        scope,
+        report,
+        campus,
+        directUploads,
+        ai,
+        dictionary,
+        translations,
+        focusTask,
+      }}
     >
       <div className="studio">
         <aside>
@@ -406,7 +456,17 @@ function Studio({
                   // Clear the old document before rendering a different editor.
                   setState(null)
                   setScope(id)
-                  setSection(!edit ? 'review' : id === 'shared' ? 'shared' : 'pages')
+                  focusOn(null)
+                  setFilters({})
+                  setSection(
+                    section === 'readiness'
+                      ? 'readiness'
+                      : !edit
+                        ? 'review'
+                        : id === 'shared'
+                          ? 'shared'
+                          : 'pages',
+                  )
                 }
               }}
             />
@@ -415,7 +475,7 @@ function Studio({
             {tabs.map(([id, icon, label]) => (
               <button
                 key={id}
-                onClick={() => setSection(id)}
+                onClick={() => navigate(id)}
                 aria-current={current[0] === id ? 'page' : undefined}
               >
                 <Icon name={icon} size={19} />
@@ -550,9 +610,22 @@ function Studio({
               )}
               {doc && (
                 <div inert={busy} className="editor-body" key={scope + section}>
-                  {section === 'translations' ? (
+                  {focusTask && (
+                    <button className="secondary" onClick={() => navigate('readiness')}>
+                      <Icon name="ArrowLeft" size={16} />
+                      {a('Takaisin tarkistukseen', 'Back to readiness')}
+                    </button>
+                  )}
+                  {section === 'readiness' ? (
+                    <Readiness
+                      {...{ a, t, doc, edit, scope, pending, filters, setFilters }}
+                      report={translations}
+                      open={(task) => navigate(task.section, task)}
+                    />
+                  ) : section === 'translations' ? (
                     <TranslationReview
                       key={state.version}
+                      initialField={focusTask?.field}
                       {...{ a, t, doc, ai, dictionary, scope }}
                       report={translations}
                       change={edit ? change : undefined}
@@ -605,7 +678,7 @@ function Studio({
   )
 }
 export default function Admin() {
-  const [lang, setLang] = useState(localStorage.getItem('staff.language') || 'fi')
+  const [lang, setLang] = useState(readStaffLanguage)
   const design = lang === 'en' ? 'paper' : 'glass'
   const [session, setSession] = useState()
   const a = (fi, en) => (lang === 'en' ? en : fi)
@@ -626,7 +699,7 @@ export default function Admin() {
       <header>
         <div className="between">
           <a href="/">
-            <img src={standardLogo(design)} width="147" alt="Kolmen kampuksen urheiluopisto" />
+            <img src={standardLogo(lang, design)} width="147" alt={instituteName[lang]} />
           </a>
           <Lang staff {...{ lang, setLang }} />
         </div>

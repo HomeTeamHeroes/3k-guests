@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto'
 import { postgresStore } from '../postgres/store.js'
-import { privateImages } from '../imageStorage.js'
+import { previewBackupImages } from '../postgres/previewBackupImages.js'
 import { euArchive } from '../postgres/archive.js'
 import { backup } from '../postgres/recovery.js'
 import { backupWindow, scheduledBackup } from '../postgres/backupSchedule.js'
@@ -12,7 +12,7 @@ export async function run(env) {
     GUIDE_BACKUP_RECIPIENT: recipient,
     GUIDE_BACKUP_PROJECT_ID: project,
     GUIDE_BACKUP_SIGNING_KEY: key,
-    GUIDE_BLOB_READ_WRITE_TOKEN: token,
+    GUIDE_BLOB_STORE_ID: storeId,
   } = env
   const window = backupWindow(env)
   if (
@@ -24,7 +24,7 @@ export async function run(env) {
     !source ||
     !url ||
     !recipient ||
-    !token ||
+    !storeId ||
     !key ||
     env.GUIDE_RECOVERY_KEY_FILE ||
     env.GUIDE_RESTORE_URL ||
@@ -47,7 +47,6 @@ export async function run(env) {
   let store
   try {
     store = postgresStore({ url, id: source, environment: 'staging', operator: true })
-    const images = privateImages(token, source)
     const result = await scheduledBackup({
       store,
       archive,
@@ -55,13 +54,18 @@ export async function run(env) {
       ...window,
       key,
       clock: Date.now,
-      capture: () => backup({ store, archive, images, recipient, release: window.release }),
+      capture: async () => {
+        const images = await previewBackupImages(env, source)
+        const point = await backup({ store, archive, images, recipient, release: window.release })
+        return { ...point, blobAuth: images.auth }
+      },
     })
     return {
       status: result.status,
       snapshot: result.point?.snapshot,
       tables: result.point?.tables,
       images: result.point?.images,
+      blobAuth: result.point?.blobAuth,
     }
   } finally {
     archive.close()

@@ -1,5 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, lazy, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
+import { instituteName } from '../guideTranslations'
+import CampusWordmark from './CampusWordmark'
 import '@fontsource/barlow/latin-400.css'
 import '@fontsource/barlow/latin-500.css'
 import '@fontsource/barlow/latin-600.css'
@@ -20,6 +22,8 @@ import {
   guestDesign,
   guestLanguage,
   standardLogo,
+  isStandardLogo,
+  readStaffLanguage,
   assetBase,
 } from './common'
 import { Guestbook, Stay, Stories, Dining } from './Guestbook'
@@ -106,13 +110,13 @@ function Topography() {
   )
 }
 function Brand() {
-  const { data, t } = useGuide()
+  const { data, t, lang, design } = useGuide()
   const { logo, brand } = data.shared
-  const standard = logo === '/images/logo.svg'
+  const standard = isStandardLogo(logo)
   return (
     <img
       className={standard ? 'wordmark' : 'custom-brand'}
-      src={standard ? standardLogo() : logo}
+      src={standard ? standardLogo(lang, design) : logo}
       alt={t(brand)}
     />
   )
@@ -174,7 +178,9 @@ function Selector({ data, choose, back }) {
                 <Photo image={photo} alt={t(photo?.title)} priority />
                 <div className="campus-heading">
                   <div>
-                    <h2>{t(c.name)}</h2>
+                    <h2>
+                      <CampusWordmark name={t(c.name)} dark={design === 'paper'} />
+                    </h2>
                     <span>
                       <Icon name="MapPin" size={19} />
                       {t(c.city)}
@@ -692,10 +698,12 @@ function Guest() {
     </Guide.Provider>
   )
 }
-function Loading() {
+function Loading({ lang }) {
+  const guide = useGuide()
+  const language = lang ?? guide?.lang ?? getLang()
   return (
     <div className="center loading">
-      <img width="66" src={import.meta.env.BASE_URL + 'mark.svg'} alt="Kolmen kampuksen urheiluopisto" />
+      <img width="180" src={standardLogo(language)} alt={instituteName[language]} />
     </div>
   )
 }
@@ -705,7 +713,7 @@ createRoot(document.getElementById('root')).render(
       <Survey />
     </Suspense>
   ) : Admin && appPath.startsWith('/admin') ? (
-    <Suspense fallback={<Loading />}>
+    <Suspense fallback={<Loading lang={readStaffLanguage()} />}>
       <Admin />
     </Suspense>
   ) : (

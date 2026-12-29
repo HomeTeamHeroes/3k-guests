@@ -3,6 +3,11 @@ export const languages = ['fi', 'en', 'sv']
 export const targets = ['en', 'sv']
 export const maxBatch = 8
 export const maxSource = 8000
+export const instituteName = {
+  fi: 'Kolmen kampuksen urheiluopisto',
+  en: 'Three-Campus Sports Institute',
+  sv: 'Kolmen kampuksen urheiluopisto',
+}
 
 // Keep contact details, links and likely codes out of translation requests.
 export function canSuggest(text) {
@@ -51,7 +56,10 @@ export function copyFields(doc) {
       return
     }
     const parents = node.id ? [...trail, node] : trail
-    for (const [key, child] of Object.entries(node)) visit(child, [...path, key], parents)
+    for (const [key, child] of Object.entries(node)) {
+      if (!path.length && (key === 'translationProfile' || key === 'translationMemory')) continue
+      visit(child, [...path, key], parents)
+    }
   }
   visit(doc, [], [])
   return fields

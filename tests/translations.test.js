@@ -64,6 +64,10 @@ test('Gateway requests contain only the selected source texts and reject malform
       assert.equal(options.headers.Authorization, 'Bearer fictional')
       assert.equal(options.redirect, 'error')
       const body = JSON.parse(options.body)
+      assert.equal(body.model, 'openai/gpt-6.3-astra')
+      assert.equal(body.reasoning_effort, 'low')
+      assert.equal(body.max_completion_tokens, 8000)
+      assert.equal('temperature' in body || 'max_tokens' in body, false)
       assert.deepEqual(
         JSON.parse(body.messages[1].content),
         source.map((fi, index) => ({ index, fi })),

@@ -122,10 +122,15 @@ export function Members({ a, data, run, notify }) {
       <form className="editor-body" onSubmit={save} ref={editor}>
         <h2>{form.id ? a('Muokkaa jäsentä', 'Edit member') : a('Uusi Klubi-jäsen', 'New Klubi member')}</h2>
         <p>
-          {a(
-            'Jäsenyys ja sen tunnisteet ovat yhteisiä molemmille kampuksille.',
-            'Membership and its tags apply across both campuses.',
-          )}
+          {data.role
+            ? a(
+                'Jäsenyys ja tunnisteet koskevat vain tätä kampusta.',
+                'Membership and tags apply only to this campus.',
+              )
+            : a(
+                'Jäsenyys ja sen tunnisteet ovat yhteisiä molemmille kampuksille.',
+                'Membership and its tags apply across both campuses.',
+              )}
         </p>
         <div className="paired">
           <Field
@@ -218,7 +223,9 @@ export function Members({ a, data, run, notify }) {
                 onClick={async () => {
                   if (
                     confirm(
-                      a('Poistetaanko jäsen molemmilta kampuksilta?', 'Remove member from both campuses?') +
+                      (data.role
+                        ? a('Poistetaanko jäsen tältä kampukselta?', 'Remove member from this campus?')
+                        : a('Poistetaanko jäsen molemmilta kampuksilta?', 'Remove member from both campuses?')) +
                         ' ' +
                         m.email,
                     ) &&

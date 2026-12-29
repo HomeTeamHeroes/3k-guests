@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { once } from 'node:events'
 import { chromium } from 'playwright'
+import { checkInstituteLogo } from './institute-logo.js'
 import axe from 'axe-core'
 import jsQR from 'jsqr'
 import sharp from 'sharp'
@@ -602,7 +603,9 @@ async function staffSession() {
   const p = await session(1440, 940)
   p.on('dialog', (d) => d.accept())
   await p.goto('/admin')
+  await checkInstituteLogo(p.locator('.staff header img'), 'fi')
   await btn(p, 'EN · English').click()
+  await checkInstituteLogo(p.locator('.staff header img'), 'en', true)
   const tokenPath = join(dir, 'admin-setup.txt')
   const setup = existsSync(tokenPath)
   if (setup) await p.getByLabel('Setup code', { exact: true }).fill(readFileSync(tokenPath, 'utf8').trim())
@@ -790,6 +793,7 @@ test('Staff preview and publish the style bar for the campus picker and both cam
   await btn(guest, 'Classic').tap()
   await guest.locator('.selector[data-style="classic"]').waitFor()
   await p.getByRole('combobox', { name: 'Editing', exact: true }).selectOption('shared')
+  await checkInstituteLogo(p.locator('.logo-edit img'), 'en')
   const toggle = p.getByRole('switch', { name: 'Show style bar' })
   assert.equal(await toggle.getAttribute('aria-checked'), 'true')
   await screen(p, 'staff-style-bar')
@@ -854,6 +858,17 @@ test('Review Finnish changes, accept AI suggestions privately and preview Swedis
   await p.reload()
   await btn(p, 'Welcome to Pajulahti').waitFor()
   await btn(p, 'Translations').click()
+  await p.getByText('Translation settings', { exact: true }).click()
+  await p.getByLabel('Campus and facilities').fill('Fictional hostel for visiting teams')
+  await p.getByRole('button', { name: /Add term/ }).click()
+  for (const [lang, value] of [
+    ['FI', 'tervetulotoivotus'],
+    ['EN', 'welcome'],
+    ['SV', 'välkomnande'],
+  ])
+    await p.getByLabel('Terminology 1 ' + lang).fill(value)
+  await checkWidth(p)
+  await p.getByText('Translation settings', { exact: true }).click()
   await p.getByLabel('Search copy', { exact: true }).fill('Uusi tervetulotoivotus')
   await screen(p, 'translations-before')
   const batch = btn(p, 'Draft with AI · 1')
@@ -861,7 +876,11 @@ test('Review Finnish changes, accept AI suggestions privately and preview Swedis
   await checkWidth(p)
   await batch.click()
   await btn(p, 'Use EN').waitFor()
-  assert.deepEqual(requests, [{ texts: ['Uusi tervetulotoivotus'] }])
+  assert.equal(requests.length, 1)
+  assert.deepEqual(requests[0].texts, ['Uusi tervetulotoivotus'])
+  assert.deepEqual(requests[0].placements, [{ area: 'pages', field: 'title', headings: [] }])
+  assert.equal(requests[0].profile.campus, 'Fictional hostel for visiting teams')
+  assert.equal(requests[0].profile.terms[0].sv, 'välkomnande')
   const sv = p.locator('.translation-list [lang=sv]').first()
   assert.equal(await sv.inputValue(), '')
   await screen(p, 'translations-desktop')
@@ -873,18 +892,33 @@ test('Review Finnish changes, accept AI suggestions privately and preview Swedis
   await btn(p, 'Use SV').click()
   assert.equal(await sv.inputValue(), 'Vårt nya välkomnande')
   await sv.fill('Hej från Pajulahti')
+  const first = p.locator('.translation-list .tr-field').first()
+  await first.getByText('Check · terminology').waitFor()
+  assert.equal(await first.getByRole('button', { name: 'Approve for reuse' }).count(), 0)
+  await sv.fill('Ett varmt välkomnande från Pajulahti')
+  await first.getByRole('button', { name: 'Approve for reuse' }).click()
+  await first.getByText('In translation memory').waitFor()
+  await sv.fill('')
+  await first.getByRole('button', { name: 'Use SV' }).click()
+  assert.equal(await sv.inputValue(), 'Ett varmt välkomnande från Pajulahti')
+  assert.equal(requests.length, 1)
   await btn(p, 'Preview').click()
   await btn(p.getByRole('dialog'), 'SV · Svenska').click()
-  await p.frameLocator('iframe').getByRole('heading', { name: 'Hej från Pajulahti', exact: true }).waitFor()
+  await p
+    .frameLocator('iframe')
+    .getByRole('heading', { name: 'Ett varmt välkomnande från Pajulahti', exact: true })
+    .waitFor()
   await btn(p.getByRole('dialog'), 'Close').click()
   assert.deepEqual(await guide(), before)
   await btn(p, 'Publish').click()
   await p.getByText('Published', { exact: true }).waitFor()
   const live = await guide()
+  assert.equal(live.pajulahti.translationProfile, undefined)
+  assert.equal(live.pajulahti.translationMemory, undefined)
   assert.deepEqual(live.pajulahti.pages[0].title, {
     fi: 'Uusi tervetulotoivotus',
     en: 'Our new welcome',
-    sv: 'Hej från Pajulahti',
+    sv: 'Ett varmt välkomnande från Pajulahti',
   })
   assert.deepEqual(live.kisakallio, before.kisakallio)
   await btn(p, 'History').click()

@@ -264,6 +264,36 @@ async function checkCampus(t, campus) {
   assert.equal((await call('/api/docs/' + other, undefined, staff)).status, 404)
   const key = await createContentKey(target.owner, 'Fictional staging', { draftWrite: true })
   const token = { authorization: 'Bearer ' + key.token }
+  const path = '/api/docs/' + campus
+  const original = JSON.parse((await call(path, undefined, edit)).text)
+  const privateDraft = structuredClone(original.draft)
+  privateDraft.translationProfile = {
+    organisation: 'Fictional organisation',
+    campus: 'Test grounds',
+    english: 'Short headings',
+    swedish: 'Finland Swedish',
+    names: [{ fi: 'Koivu', en: 'Birch Hall', sv: 'Björkhallen' }],
+    terms: [],
+  }
+  privateDraft.translationMemory = [{ key: 'example', fi: 'Tervetuloa', en: 'Welcome', sv: 'Välkommen' }]
+  const update = { version: original.version, draft: privateDraft }
+  assert.equal((await call(path + '/save', update, staff)).status, 403)
+  assert.equal((await call(path + '/publish', update, staff)).status, 403)
+  assert.equal((await call(path + '/save', update, edit)).status, 200)
+  assert.equal((await call(path + '/save', update, edit)).status, 409)
+  const reviewed = JSON.parse((await call(path, undefined, staff)).text)
+  assert.deepEqual(reviewed.draft.translationProfile, privateDraft.translationProfile)
+  assert.deepEqual(reviewed.draft.translationMemory, privateDraft.translationMemory)
+  assert.equal((await call(path + '/publish', { version: reviewed.version }, staff)).status, 200)
+  for (const [uri, auth] of [
+    ['/api/public/guide', {}],
+    ['/api/guide?preview=1', staff],
+    ['/api/content/v1/' + campus + '/draft', token],
+  ]) {
+    const r = await call(uri, undefined, auth)
+    assert.equal(r.status, 200)
+    assert.doesNotMatch(r.text, /translationProfile|translationMemory|Fictional organisation|Birch Hall/)
+  }
   assert.equal((await call('/api/content/v1/' + other + '/draft', undefined, token)).status, 403)
   assert.equal((await call('/api/content/v1/' + campus + '/draft', undefined, token)).status, 200)
   assert.equal((await call('/api/docs/' + campus + '/publish', {}, { ...staff, ...token })).status, 403)

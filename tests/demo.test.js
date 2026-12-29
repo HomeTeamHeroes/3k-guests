@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import express from 'express'
 import { chromium } from 'playwright'
+import { checkInstituteLogo } from './institute-logo.js'
 
 const base = process.env.DEMO_BASE_PATH || '/3k-guests/'
 const campuses = ['pajulahti', 'kisakallio']
@@ -198,6 +199,23 @@ test('Guest icons follow the first line of the label even when a status or descr
   assert.deepEqual(errors, [])
 })
 
+test('Campus wordmarks keep accessible names and fall back to text if unavailable', async (t) => {
+  const { page, site } = await phone(t)
+  await page.goto(site + '?lang=en')
+  for (const id of campuses) {
+    const name = guide[id].name.en
+    const logo = page.getByRole('heading', { name, exact: true }).getByRole('img', { name })
+    await logo.evaluate((img) => img.decode())
+    assert.match(await logo.getAttribute('src'), new RegExp('/' + id + '-white-'))
+  }
+  await page.route('**/pajulahti-white-*.png', (route) => route.abort())
+  await page.goto(site + 'pajulahti/?lang=en')
+  await page.locator('.campus-title span').waitFor()
+  assert.equal(await page.locator('.campus-title').textContent(), 'Pajulahti')
+  await page.locator('.campus-title').tap()
+  await page.locator('.campus-card').first().waitFor()
+})
+
 test(`Phone demos support direct links, switching, events, navigation and refresh under ${base}`, async (t) => {
   const { page, site, errors } = await phone(t)
   const weight = (selector) =>
@@ -210,6 +228,7 @@ test(`Phone demos support direct links, switching, events, navigation and refres
       const home = site + id + '/?lang=' + lang
       await page.goto(home)
       await page.locator('.home-page[data-style="glass"] .welcome').waitFor()
+      await checkInstituteLogo(page.locator('.guest-tools .wordmark'), lang)
       const styles = page.getByRole('group', { name: { fi: 'Ulkoasu', en: 'Style', sv: 'Utseende' }[lang] })
       assert.equal(await styles.locator('.sample-badge').textContent(), 'Demo')
       assert.match(await page.title(), /^Demo · /)
@@ -227,6 +246,10 @@ test(`Phone demos support direct links, switching, events, navigation and refres
       )
       assert.equal(await greeting.evaluate((el) => getComputedStyle(el, '::after').content), 'none')
       assert.equal(await weight('.campus-title'), '700')
+      const mark = page.locator('.campus-title .campus-wordmark')
+      await mark.evaluate((img) => img.decode())
+      assert.equal(await mark.getAttribute('alt'), guide[id].name[lang])
+      assert.match(await mark.getAttribute('src'), new RegExp('/' + id + '-white-'))
       assert.equal(await weight('.dining-head h2'), '600')
       assert.equal(await weight('.stories-title h2'), '600')
       assert.equal(await weight('.story h3'), '600')
@@ -525,7 +548,7 @@ test('Mobile headers fit the full logo, search and language controls without a p
   const { page, site, errors } = await phone(t)
   const checkHeader = async (label) => {
     const header = page.locator('.guest-tools, .select-top')
-    await header.locator('.wordmark').evaluate((img) => img.decode())
+    await checkInstituteLogo(header.locator('.wordmark'), await page.locator('html').getAttribute('lang'))
     assert.equal(await header.locator('.style-picker, .style-palette, .lucide-palette').count(), 0)
     assert.equal(await header.locator('.languages button').count(), 3)
     for (const width of [430, 390, 375, 360, 320]) {

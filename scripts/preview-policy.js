@@ -65,7 +65,11 @@ export function checkCampusPair(service, pajulahti, kisakallio) {
       fluid: config.fluid,
       memory: config.functionDefaultMemoryType,
       timeout: config.functionDefaultTimeout,
-      environment: [...keys].sort().join(','),
+      environment: p.env
+        .filter((entry) => keys.has(entry.key))
+        .map(({ key, type }) => key + ':' + type)
+        .sort()
+        .join(','),
     }
   })
   for (const key of Object.keys(settings[0])) {

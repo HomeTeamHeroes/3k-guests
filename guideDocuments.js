@@ -1,5 +1,5 @@
 import { upgradeGuestbook } from './guestbook.js'
-import { published, ready, validate, validEventLinks } from './model.js'
+import { guideContent, published, ready, validate, validEventLinks } from './model.js'
 import { addSwedish } from './scripts/localize.js'
 import { applyDraftChanges, checkDraft, draftCopies, draftField } from './draftChanges.js'
 import { draftBatch } from './contentSchema.js'
@@ -11,7 +11,7 @@ export const staffBodyLimit = 3 * 1024 * 1024
 
 // Only the guest view gets Swedish fallback text and public photo restrictions.
 function guestDocument(raw, preview, showStarterPhotos) {
-  const record = upgradeGuestbook(JSON.parse(raw))
+  const record = upgradeGuestbook(guideContent(JSON.parse(raw)))
   if (!showStarterPhotos && record.media)
     record.media = record.media.filter((m) => !m.src.startsWith('/images/'))
   const result = preview || !showStarterPhotos ? published(record) : record
@@ -157,8 +157,11 @@ export function createGuideDocuments(store, demo = false, pilot = false) {
   }
 
   async function staffState(sql, id) {
+    const base = id !== 'shared' && (await storedDraft(sql, 'shared'))
+    const translationBase = base && JSON.parse(base.draft).translationProfile
     return {
       ...(await readDraft(sql, id)),
+      ...(translationBase ? { translationBase } : {}),
       ...(!demo && id === campus ? { reviewEnabled: true } : {}),
       history: await sql.all('SELECT rev,created FROM history WHERE doc=? ORDER BY rev DESC', id),
     }
@@ -242,7 +245,11 @@ export function createGuideDocuments(store, demo = false, pilot = false) {
     readGuide,
     publicGuide,
     readLive,
-    readDraft: (id) => store.read((sql) => readDraft(sql, id)),
+    readDraft: (id) =>
+      store.read(async (sql) => {
+        const { draft, version } = await readDraft(sql, id)
+        return { draft: guideContent(draft), version }
+      }),
     editDraft,
     staffState: (id) => store.read((sql) => staffState(sql, id)),
     staffEdit,

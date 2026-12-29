@@ -1,15 +1,23 @@
 import React, { useEffect, useState } from 'react'
-import { Lang, standardLogo } from './common'
+import { Lang, standardLogo, readStaffLanguage } from './common'
 import './admin.css'
 import SurveyAdmin from './SurveyAdmin'
 import { TranslationReview, translationReport } from './Translations'
+import { instituteName } from '../guideTranslations'
+import ReadinessDemo from './ReadinessDemo'
 
 // The static phone build can replay these two reviewed gateway responses only.
 const welcome = 'Tervetuloa Pajulahteen!'
 const breakfast = 'Aamiainen on tarjolla kello 7.30–9.00.'
 const examples = new Map([
   [welcome, { en: 'Welcome to Pajulahti!', sv: 'Välkommen till Pajulahti!' }],
-  [breakfast, { en: 'Breakfast is served from 7:30 to 9:00.', sv: 'Frukost serveras kl. 7.30–9.00.' }],
+  [
+    breakfast,
+    {
+      en: 'Breakfast is served from 7:30 to 9:00.',
+      sv: 'Frukost serveras kl. 7.30–9.00.',
+    },
+  ],
 ])
 function PhoneTranslations({ a, lang }) {
   const [doc, change] = useState({
@@ -26,7 +34,12 @@ function PhoneTranslations({ a, lang }) {
           'Phone demo with saved AI suggestions for two examples. Nothing is sent or published. Reload to reset.',
         )}
       </p>
-      <TranslationReview {...{ a, t, doc, change }} ai={examples} report={translationReport(doc)} />
+      <TranslationReview
+        {...{ a, t, doc, change }}
+        scope="pajulahti"
+        ai={examples}
+        report={translationReport(doc)}
+      />
       <div className="between">
         <h2>{a('Esikatselu', 'Preview')}</h2>
         <Lang lang={preview} setLang={select} />
@@ -40,7 +53,7 @@ function PhoneTranslations({ a, lang }) {
 }
 
 export default function PhoneAdmin() {
-  const [lang, setLang] = useState(localStorage.getItem('staff.language') || 'fi')
+  const [lang, setLang] = useState(readStaffLanguage)
   const design = lang === 'en' ? 'paper' : 'glass'
   const a = (fi, en) => (lang === 'en' ? en : fi)
   useEffect(() => {
@@ -50,12 +63,14 @@ export default function PhoneAdmin() {
     <div className="staff" data-design={design}>
       <header>
         <div className="between">
-          <img src={standardLogo(design)} width="147" alt="Kolmen kampuksen urheiluopisto" />
+          <img src={standardLogo(lang, design)} width="147" alt={instituteName[lang]} />
           <Lang staff {...{ lang, setLang }} />
         </div>
       </header>
       <main className="studio" style={{ gridTemplateColumns: 'minmax(0, 1fr)', maxWidth: 1180 }}>
-        {location.pathname.includes('/admin/translations') ? (
+        {location.pathname.includes('/admin/readiness') ? (
+          <ReadinessDemo {...{ a, lang }} />
+        ) : location.pathname.includes('/admin/translations') ? (
           <PhoneTranslations {...{ a, lang }} />
         ) : (
           <SurveyAdmin {...{ a, lang }} scope="pajulahti" campus="Pajulahti" />
