@@ -256,12 +256,27 @@ for (const campus of ['pajulahti', 'kisakallio']) {
       const src = await disposable(t, campus)
       const source = await installProduction(src.config)
       const { app, worker, backup: reader, backupUrl } = await src.connect(source)
+      const noExport = (reason) =>
+        assert.rejects(
+          backup({
+            store: reader,
+            release: 'a'.repeat(40),
+            archive: { put: assert.fail },
+          }),
+          reason,
+        )
+      await noExport(/Unexpected production identity, role or guide data/)
       const other = campus === 'pajulahti' ? 'kisakallio' : 'pajulahti'
       await assert.rejects(
         src.owner.query("INSERT INTO guide.docs(id,draft,live) VALUES ($1,'{}','{}')", [other]),
         { code: '23514' },
       )
       await populate(src.owner, campus)
+      await src.owner.query("DELETE FROM guide.history WHERE doc='shared'")
+      await noExport(/Recovery verification failed/)
+      await src.owner.query(
+        "INSERT INTO guide.history(doc,created,content) SELECT id,now(),draft FROM guide.docs WHERE id='shared'",
+      )
       assert.equal(app.campus, campus)
       const rows = await app.publications({})
       assert.deepEqual(
@@ -412,6 +427,12 @@ test('A signed production point restores content, media and Klubi receipts witho
   }
   const args = { target: dest.config, opts, identity, dir, slot, imagesFor }
   await assert.rejects(restorePoint({ ...args, target: src.config }))
+  for (const invalid of [
+    slot.replace('T', ' '),
+    slot.replace('.000Z', '.0001Z'),
+    slot.replace('Z', '+00:00'),
+  ])
+    await assert.rejects(restorePoint({ ...args, slot: invalid }), /scope/)
   await assert.rejects(restorePoint({ ...args, slot: new Date(Date.parse(slot) - 1800000).toISOString() }))
   await assert.rejects(restorePoint({ ...args, opts: { ...opts, project: 'wrong-project' } }))
   await assert.rejects(restorePoint({ ...args, identity: await generateIdentity() }))

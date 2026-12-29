@@ -48,8 +48,15 @@ function verify(value) {
 async function capture(store) {
   return store.read(async (sql) => {
     const source = await sql.get('SELECT id,environment,schema_version FROM identity')
-    if (source.environment === 'production')
+    if (source.environment === 'production') {
       Object.assign(source, await sql.get('SELECT neon_project,neon_branch FROM identity'))
+      // The production installer requires both publications. Check this in the
+      // export transaction before writing any part of an unusable recovery set.
+      const docs = await sql.all(
+        'SELECT id FROM docs d WHERE EXISTS (SELECT FROM history h WHERE h.doc=d.id) ORDER BY id',
+      )
+      verify(docs.length === 2 && docs[0].id === store.campus && docs[1].id === 'shared')
+    }
     const { snapshot } = await sql.get('SELECT transaction_timestamp() AS snapshot')
     const schema = await sql.all("SELECT tablename FROM pg_catalog.pg_tables WHERE schemaname='guide'")
     verify(

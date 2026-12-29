@@ -14,6 +14,8 @@ const fields = {
     'GUIDE_RESTORE_URL',
     'GUIDE_RESTORE_PROJECT',
     'GUIDE_RESTORE_BRANCH',
+    'GUIDE_SOURCE_BLOB_ORIGIN',
+    'GUIDE_RESTORE_BLOB_ORIGIN',
     'GUIDE_RESTORE_BLOB_TOKEN',
     'GUIDE_RECOVERY_KEY_FILE',
   ],
@@ -41,7 +43,12 @@ export function requireScope(ok) {
 export function recoveryConfig(env, action, campus = productionCampus) {
   requireScope(Object.hasOwn(fields, action))
   const required = [...common, ...fields[action]]
-  const allowed = new Set([...required, 'GUIDE_PREVIOUS_RELEASE', 'GUIDE_RELEASE_FROM'])
+  const allowed = new Set([
+    ...required,
+    'GUIDE_PREVIOUS_RELEASE',
+    'GUIDE_RELEASE_FROM',
+    'GUIDE_RELEASE_HISTORY',
+  ])
   requireScope(
     required.every((k) => env[k]) &&
       !Object.keys(env).some(
@@ -74,6 +81,12 @@ export function recoveryConfig(env, action, campus = productionCampus) {
     else
       requireScope(
         url.username === 'neondb_owner' &&
+          env.GUIDE_SOURCE_BLOB_ORIGIN !== env.GUIDE_RESTORE_BLOB_ORIGIN &&
+          [env.GUIDE_SOURCE_BLOB_ORIGIN, env.GUIDE_RESTORE_BLOB_ORIGIN].every((origin) =>
+            /^https:\/\/[a-z0-9]+\.private\.blob\.vercel-storage\.com$/.test(origin),
+          ) &&
+          /^[a-z0-9-]{5,80}$/.test(env.GUIDE_RESTORE_PROJECT) &&
+          /^br-[a-z0-9-]{5,80}$/.test(env.GUIDE_RESTORE_BRANCH) &&
           env.GUIDE_RESTORE_PROJECT !== project &&
           env.GUIDE_RESTORE_BRANCH !== branch,
       )

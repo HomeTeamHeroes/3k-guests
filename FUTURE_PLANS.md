@@ -12,7 +12,9 @@ Launch the full standalone app, excluding the campus map, at **`opas.kolmekampus
 
 **Both production databases are installed and closed.** [PR #40](https://github.com/HomeTeamHeroes/3k-guests/pull/40) merged as `b8df0c2` with the approved `f68483d` tree. Both [Frankfurt installations](ops/PRODUCTION.md#paired-production-preparation) passed the same checks for schema 8, empty application tables and disabled service logins. Neither customer environment has a deployed guide.
 
-**Both campuses passed the [protected hosted rehearsal](ops/CUSTOMER_REHEARSAL.md#protected-hosted-verification) with a candidate packaging fix.** The original hosted pages returned HTML but could not load the client script or styles. The corrected test builds served all 37 assets per campus. Guest stays, staff MFA, private image uploads, publication, reversal and deployment rollback passed. Review the fix before any further release.
+**Both campuses passed the [protected hosted rehearsal](ops/CUSTOMER_REHEARSAL.md#protected-hosted-verification).** [PR #41](https://github.com/HomeTeamHeroes/3k-guests/pull/41) merged as `9af2367` with the approved `ddf8996` tree. The corrected test builds served all 37 assets per campus. Guest stays, staff MFA, private image uploads, publication, reversal and deployment rollback passed.
+
+**Both campuses passed isolated recovery and restart drills with disposable keys.** The [recovery checklist](ops/PRODUCTION.md#paired-recovery-safeguards) covers owner custody, retention and proof of unattended recovery. Both production archives are empty. Keep writers off pending approval and keep independent monitoring deferred.
 
 **Later, finalise the guides with staff.** Resolve the [33 guide questions](ops/CONTENT_REVIEW.md) in the protected editors. Confirm local facts, translations and image rights separately for each campus. Complete [owner decisions](ops/READINESS.md#decisions-before-customer-use) in parallel and keep access and privacy records private. Technical readiness at both sites leaves the Pajulahti-first pilot order unchanged.
 
