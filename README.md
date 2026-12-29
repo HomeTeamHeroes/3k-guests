@@ -295,7 +295,9 @@ The sample activity schedule uses the published [Pajulahti pool](https://www.kol
 
 ## Participants and guest surveys
 
-The [PostgreSQL pilot](postgres/README.md#staff-access) uses separate staff accounts, exact-email lookup, publisher approval and aggregate reporting. Only an export lead can download a campaign's numeric ratings. Follow the [Pajulahti exercise](ops/PILOT.md) for the pilot. The local SQLite walkthrough below uses its single development account.
+The [PostgreSQL pilot](postgres/README.md#staff-access) uses separate staff accounts, exact-email lookup, publisher approval and aggregate reporting. Only an export lead can download a campaign's numeric ratings. Follow the [phone exercise for both campuses](ops/PILOT.md). On the day of the session, run `npm run pilot:roster -- pajulahti` or `npm run pilot:roster -- kisakallio` for a separate fictional CSV per group. The local SQLite walkthrough below uses its single development account.
+
+To rehearse with automation, [configure a disposable PostgreSQL 18 cluster](postgres/README.md#run-the-contracts), run `npm run build` and then `npm run test:pilot-phone`. The two campus tests use separate databases and a local test outbox. They cover reception, marketing, publisher approval and export permissions. Staff still need to try their own phones on campus.
 
 On the Node server, choose a campus at [/admin](http://127.0.0.1:4173/admin) and open **Osallistujat ja kyselyt / Guests and surveys**. This workspace saves separately from guide drafts and publication history. The Vercel demo has no access to the server's data. When a participant opens the guide, the front-page hero shows the programme name and the photo of a matching event, falling back to the campus cover.
 

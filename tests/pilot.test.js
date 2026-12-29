@@ -14,16 +14,17 @@ test("Each training roster imports two distinct fictional stays for the current 
   const days = new Set([guestDate()]);
   const emails = new Set();
   const codes = new Set();
-  for (let n = 0; n < 2; n++) {
-    const file = execFileSync(process.execPath, [script], {
+  for (const campus of [undefined, "pajulahti", "kisakallio"]) {
+    const file = execFileSync(process.execPath, campus ? [script, campus] : [script], {
       cwd,
       encoding: "utf8",
     }).trim();
     days.add(guestDate());
     assert.match(
       file,
-      /^tmp[\\/]pajulahti-\d{4}-\d{2}-\d{2}-[a-f0-9]{8}\.csv$/,
+      /^tmp[\\/](pajulahti|kisakallio)-\d{4}-\d{2}-\d{2}-[a-f0-9]{8}\.csv$/,
     );
+    assert.ok(file.includes((campus || "pajulahti") + "-"));
     const { rows } = readStays(readFileSync(join(cwd, file), "utf8"));
     assert.equal(rows.length, 2);
     assert.ok(rows.every((r) => !("name" in r)));
@@ -37,7 +38,9 @@ test("Each training roster imports two distinct fictional stays for the current 
       codes.add(row.code);
     }
   }
-  assert.equal(emails.size, 4);
-  assert.equal(codes.size, 4);
-  assert.equal(readdirSync(join(cwd, "tmp")).length, 2);
+  for (const args of [["../other"], ["kisakallio", "pajulahti"]])
+    assert.throws(() => execFileSync(process.execPath, [script, ...args], { cwd, stdio: "pipe" }));
+  assert.equal(emails.size, 6);
+  assert.equal(codes.size, 6);
+  assert.equal(readdirSync(join(cwd, "tmp")).length, 3);
 });

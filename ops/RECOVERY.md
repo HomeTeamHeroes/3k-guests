@@ -91,6 +91,14 @@ Neon reported different maintenance windows. Pajulahti uses weekday 2 from 03:00
 
 Both EU buckets used Standard storage with public access disabled, no custom domain and no CORS policy. Neither had a retention lock or automatic expiry for completed objects. The sole lifecycle rule aborts incomplete multipart uploads after seven days. The Cloudflare dashboard for 30 November to 29 December reported 5.17 MB, 608 Class A and about 1,250 Class B operations at Pajulahti, and 967.45 kB, 246 Class A and 377 Class B operations at Kisakallio.
 
-Both Frankfurt Blob stores reported private access and unexpired tokens. Only guides and backup jobs had Blob variables, scoped to the stable slot of each preview project. Connection metadata differed. Pajulahti listed the guide in all three scopes. Kisakallio listed the guide and backup in the stable scope only. The backup variable was marked sensitive for Pajulahti and encrypted for Kisakallio. Reconcile these differences before claiming full parity. No settings changed during these checks.
+Both Frankfurt Blob stores reported private access and unexpired tokens. Only guides and backup jobs had Blob variables. The initial review found a broader connection registration for the Pajulahti guide and different protection levels for the backup settings.
+
+### Paired preview follow-up on 29 December 2026
+
+Both guide connections now target only their respective stable preview slots. The five Kisakallio backup settings for the Blob token, recipient, bucket, storage account and database identity are now sensitive, matching Pajulahti. The [six-project check](STAGING.md#matching-campus-settings) compares those classifications without reading the values.
+
+Two provider differences remain. The Pajulahti backup still uses its existing standalone sensitive variable. Kisakallio has a managed Blob connection. The Vercel connection dry run proposed creating a variable at the same name. Preserve the working credential until a supported migration is available. The [Vercel-managed Neon integration](https://neon.com/docs/guides/vercel-managed-integration) exposed no maintenance setting, and Neon rejected the Kisakallio window change. Neither window changed.
+
+Both outboxes and backup jobs returned HTTP 200 on the 05:00 UTC schedule. An independent reader verified all 46 consecutive signed receipts and manifests (28 at Pajulahti, 18 at Kisakallio), including the first sets on `0a7c219`. Keep the prior writer pins for the older sets. Both 05:00 sets restored to separate disposable PostgreSQL 18 databases. Each had 18 data tables, only the expected campus and shared guide, no active sessions, enabled staff, active content keys or delivery claims, and only local invitations. Image counts matched the manifests (one at Pajulahti and zero at Kisakallio).
 
 Production recovery still requires the owner's offline key, approved retention, a pilot-scale drill and an approved restart on a separate host. See the [production procedure](PRODUCTION.md#prepare-independent-recovery).

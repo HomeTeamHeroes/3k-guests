@@ -1,6 +1,13 @@
-# Pajulahden vierasoppaan henkilöstöharjoitus
+# Vierasoppaan puhelinharjoitus Pajulahdessa ja Kisakalliossa
 
-Varaa harjoitukseen 55 minuuttia ja testikutsun odottamiseen enintään 30 minuuttia. Vastaanotto auttaa kahta kuvitteellista vierasta. Markkinointi korjaa ja palauttaa oppaan tekstin. Lopuksi tarkistatte yhdessä, kenelle kysely näkyy ja mitä tuloksiin tallentuu.
+Pidä kummallakin kampuksella oma harjoitus. Varaa ryhmää kohti 55 minuuttia ja testikutsun odottamiseen enintään 30 minuuttia. Vastaanotto auttaa kahta kuvitteellista vierasta. Markkinointi korjaa ja palauttaa oppaan tekstin yhdessä julkaisijan kanssa. Lopuksi tarkistatte, kenelle kysely näkyy ja mitä tuloksiin tallentuu.
+
+| Kampus | Vieraat | Vastaanotto | Markkinointi ja julkaisija | Luo tämän päivän harjoituslista |
+| --- | --- | --- | --- | --- |
+| Pajulahti | [Vierasopas](https://pajulahti-guide-stg-1228.vercel.app/pajulahti) | [Vieraat](https://pajulahti-guide-stg-1228.vercel.app/admin/surveys) | [Sisältö](https://pajulahti-guide-stg-1228.vercel.app/admin) | `npm run pilot:roster -- pajulahti` |
+| Kisakallio | [Vierasopas](https://kisakallio-guide-stg-1228.vercel.app/kisakallio) | [Vieraat](https://kisakallio-guide-stg-1228.vercel.app/admin/surveys) | [Sisältö](https://kisakallio-guide-stg-1228.vercel.app/admin) | `npm run pilot:roster -- kisakallio` |
+
+Tarkista osoitteen alusta kampuksen nimi jokaisella laitteella. Käytä kampuksen omia testitunnuksia, CSV-tiedostoa, ohjelmia ja Klubi-jäsentä. Tietoja ei siirretä kampusten välillä.
 
 **Käyttäkää vain kouluttajan osoittamaa suojattua testiympäristöä.** Oikeat vieraslistat, asiakaspalautteet, sähköpostit ja asiakkaiden QR-koodit eivät kuulu harjoitukseen. Jos ympäristö tai vastaanottaja on epäselvä, keskeyttäkää ja tarkistakaa asia kouluttajalta.
 
@@ -8,17 +15,17 @@ Varaa harjoitukseen 55 minuuttia ja testikutsun odottamiseen enintään 30 minuu
 
 - Varmista [ympäristön suojaus](STAGING.md), ajastetun testijonon toiminta ja se, että sähköpostiyhteys on pois käytöstä. Varaa erilliset selaimet muokkaajalle ja julkaisijalle sekä kaksi puhelinta vieraille. Varmista suojatun sivuston käyttöoikeus jokaisella laitteella.
 - Järjestä [henkilökohtaiset testitunnukset](../postgres/README.md#staff-access) ja tunnistautumissovellus. Vastaanotto hoitaa vieraslistat ja henkilökohtaiset koodit. Markkinointi muokkaa sisältöä ja kampanjoita. Vain nimetty julkaisija saa julkaista ja vain erikseen valtuutettu vastuuhenkilö saa viedä vierastietoja tiedostoon. Vieraspuhelimilla ei saa olla ylläpitoistuntoa.
-- Tarkista ennen harjoitusta, että testiversio erottaa nämä oikeudet. Nykyinen yhteinen kyselyoikeus on liian laaja pilottiin. Kirjaa puuttuvat rajoitukset ja estä asiakaskäyttö, kunnes ne on korjattu. Käytä harjoituksissa ainoastaan kuvitteellisia tietoja.
-- Aja projektin juuressa `npm run pilot:roster` harjoituspäivänä. Komento luo tämän päivän vieraslistan Helsingin ajan mukaan ja tulostaa tiedoston polun. Se ei tuo tietoja palveluun. Luo jokaiselle ryhmälle oma tiedosto. Anna vain kyseisen ryhmän CSV vastaanotolle.
-- Käytä julkaisemiseen yhtä ryhmää kerrallaan. Tarkista, ettei Pajulahden oppaassa ole keskeneräisiä muutoksia. Kirjaa viimeksi julkaistun version numero. Sovi, kuka voi keskeyttää harjoituksen ja kuka palauttaa lähtötilanteen. Pilotin vastuuhenkilö johtaa häiriötilanteiden selvittämistä. Varmista, että vastaanotto tietää, miten hänet tavoittaa.
+- Varmista, että vastaanotto näkee vierashaun, markkinointi ohjelmat ja kampanjat ja julkaisija julkaisuvalinnat. Jos oikeudet poikkeavat, keskeytä ja kirjaa havainto. Vain erikseen nimetty vastuuhenkilö saa ladata kampanjan arvosanat.
+- Aja taulukon kampuskohtainen komento projektin juuressa harjoituspäivänä. Se luo tämän päivän vieraslistan Helsingin ajan mukaan ja tulostaa tiedoston polun. Se ei tuo tietoja palveluun. Luo jokaiselle ryhmälle oma tiedosto. Anna vain kyseisen ryhmän CSV vastaanotolle.
+- Käytä julkaisemiseen yhtä ryhmää kerrallaan samalla kampuksella. Tarkista, ettei kampuksen oppaassa ole keskeneräisiä muutoksia. Kirjaa viimeksi julkaistun version numero. Sovi, kuka voi keskeyttää harjoituksen ja kuka palauttaa lähtötilanteen. Pilotin vastuuhenkilö johtaa häiriötilanteiden selvittämistä. Varmista, että vastaanotto tietää, miten hänet tavoittaa.
 - Valmistele kuvitteellinen Klubi-jäsen, vain jäsenelle tarkoitettu etu ja A-ryhmälle oma kuponki. Käytä neutraaleja ryhmätunnuksia. Harjoituksessa ei käytetä oikeita etuja eikä tehdä ostoksia.
 
 ## 1. Markkinointi korjaa saapumisohjeen · 10 min
 
-1. Avaa ylläpidossa **Pajulahti → Sivut ja kortit** (Pages and cards) ja valitse **Saapuminen**. Lisää suomenkieliseen johdantoon lause ”Harjoitusryhmä kokoontuu aulassa.” Valitse **Tallenna luonnos** (Save draft) ja **Esikatsele** (Preview).
+1. Avaa oman kampuksen ylläpidossa **Sivut ja kortit** (Pages and cards) ja valitse **Saapuminen**. Lisää suomenkieliseen johdantoon lause ”Harjoitusryhmä kokoontuu aulassa.” Tarkista englannin ja ruotsin tarkistusmerkinnät. Valitse **Tallenna luonnos** (Save draft) ja **Esikatsele** (Preview). Avaa esikatselussa **Saapuminen**.
 2. Pyydä vastaanottoa päivittämään vieraspuhelimen näkymä. Lause näkyy esikatselussa. Vieraan versiossa alkuperäinen teksti pysyy ennallaan. Jos toinen muokkaaja on ehtinyt tallentaa, tarkista uusin sisältö yhdessä ennen uutta tallennusta.
 3. Julkaisija avaa ajantasaisen luonnoksen, tarkistaa muutokset ja valitsee **Julkaise** (Publish). Päivitä puhelin ja etsi uusi lause.
-4. Avaa **Versiohistoria** (History). Valitse alussa kirjatun version kohdalta **Palauta luonnokseksi** (Restore to draft). Tarkista, että puhelimessa näkyy yhä harjoituslause. Esikatsele palautettu teksti ja julkaise se. Varmista puhelimella, että lause poistui.
+4. Markkinointi päivittää sivun ja avaa **Versiohistorian** (History). Valitse alussa kirjatun version kohdalta **Palauta luonnokseksi** (Restore to draft). Tarkista, että vieraspuhelimessa näkyy yhä harjoituslause. Julkaisija lataa uusimman luonnoksen, esikatselee palautetun tekstin ja julkaisee sen. Varmista puhelimella, että lause poistui.
 
 ## 2. Vastaanotto auttaa kahta vierasta · 15 min
 
@@ -41,7 +48,7 @@ Varaa harjoitukseen 55 minuuttia ja testikutsun odottamiseen enintään 30 minuu
 3. Avaa **Lähtevät** (Outbox). Kun tilana on **Testi valmis** (Test ready), vastaanotto hakee vieraan koko sähköpostiosoitteella ja valitsee **Hae testikutsu** ja **Avaa kutsu** (Open invitation). Testijono käsitellään puolen tunnin välein tasalta ja puolelta. Jos kutsu puuttuu seuraavan käsittelyn jälkeen, päivitä näkymä ja tarkista rajaukset sekä ajastus kouluttajan kanssa. Älä tee toista kutsua.
 4. Avaa testikysely kouluttajan valvomassa vierasnäkymässä. Varmista, ettei kyselyssä ole avointa tekstikenttää. Jos kenttä näkyy, jätä se tyhjäksi ja kirjaa virhe. Anna kokonaisarvioksi 5 ja suositteluarvioksi 9. Valitse **Lähetä vastaus** (Submit feedback). Avaa sama kysely uudelleen ja varmista, ettei uutta vastausta voi lähettää.
 5. Markkinointi avaa **Tulokset** (Results) ja valitsee A-ryhmän kampanjan. Tarkista, että yhteen kutsuun on tullut yksi vastaus ja että arviot ovat oikein. Eelille ei kuulu kutsua. Yhden harjoitusvastauksen perusteella ei arvioida asiakastyytyväisyyttä.
-6. Tarkista erillisillä harjoitustunnuksilla, ettei vastaanotto tai markkinointi voi viedä vierastietoja tiedostoon. Tarkista vienti erikseen valtuutetulla vastuuhenkilön tunnuksella käyttäen vain harjoitustietoja. Kirjaa mahdolliset poikkeamat.
+6. Tarkista, että vastaanotto ja markkinointi eivät voi viedä arvosanoja tiedostoon. Valtuutettu vastuuhenkilö tarkistaa erillisellä tunnuksella, että vienti sisältää vain valitun kampanjan numeroarviot 5 ja 9 ilman yhteystietoja tai koodeja. Kirjaa mahdolliset poikkeamat.
 
 ## 5. Päätös ja palautus · 10 min
 

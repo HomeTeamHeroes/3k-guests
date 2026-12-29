@@ -40,6 +40,10 @@ jobs:
       - run: npm run test:postgres
         env:
           GUIDE_TEST_POSTGRES: postgres://postgres:disposable@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
+      - name: Rehearse reception and marketing on both campuses
+        run: npm run test:pilot-phone
+        env:
+          GUIDE_TEST_POSTGRES: postgres://postgres:disposable@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
 
   test:
     name: Guestbook tests

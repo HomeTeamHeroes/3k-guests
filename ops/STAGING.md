@@ -6,12 +6,18 @@
 
 Treat the two previews as a pair. Compare each service with its counterpart before and after changing settings. Record any differences and keep the change open until both campuses are verified. Preserve the last working backup schedule throughout. Never copy secrets or records between campuses to resolve a difference.
 
-1. Run `npm run preview:check` with the authenticated Vercel CLI. It checks all six projects for matching runtime settings, protection, environment key scopes and schedules. Workers and backups must run at minutes 00 and 30 UTC. Review the reported build revisions separately. The routine publisher still targets only Pajulahti.
+1. Run `npm run preview:check` with the authenticated Vercel CLI. It checks all six projects for matching runtime settings, protection, environment key scopes, storage types (encrypted or sensitive) and schedules. Workers and backups must run at minutes 00 and 30 UTC. Review the reported build revisions separately. The routine publisher still targets only Pajulahti.
 2. Compare Neon project defaults and active endpoint settings. Both previews use Frankfurt, PostgreSQL 18, 0.25 CU minimum and maximum, a 300-second idle timeout and seven days of restore history. Check both endpoints after any change to the defaults.
 3. Check each private Frankfurt Blob store and EU R2 bucket for matching access, lifecycle and recovery policies. Verify continuous backups, local-only mail handling and the expected campus against each deployment. The CLI check does not compare secret values or validate these provider policies.
 4. Confirm the next scheduled worker runs and independently verify [signed backup receipts](RECOVERY.md#continuous-preview-backups) for both campuses. Compare usage over the same time window. Different traffic and costs alone do not indicate different settings.
 
 Project identifiers, origins, campus selectors, credentials, keys, data and recovery history belong to the individual campus. Pajulahti defaults to its own campus when the selector is absent. A backup writer may need its own previous release and transition time to verify older receipts.
+
+## Automated phone rehearsal
+
+On 29 December 2026 both campus runs of `npm run test:pilot-phone` passed using the pilot build, Chrome touch emulation at 360, 375 and 390 CSS pixels and separate disposable PostgreSQL 18 databases. Marketing saved and previewed an arrival edit. Only the publisher could release the change and the restored version. Reception imported two fictional guests. The tests checked the guide in three languages, separate programmes, activity choices, Klubi and coupon use, one eligible test invitation, retry behaviour, aggregate results and the export lead's numeric CSV. No mail left the test outbox.
+
+For the [staff sessions](PILOT.md), verify the protected links and named accounts with MFA at each campus. Record phone, network, timing and handover issues during the exercise. Only staff can confirm those results.
 
 ## Kisakallio
 
