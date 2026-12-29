@@ -16,6 +16,7 @@ import './admin.css'
 import SurveyAdmin from './SurveyAdmin'
 import { Releases } from './PilotStaff'
 import AssistantEdits, { useSnapshots } from './AssistantEdits'
+import { TranslationReview, translationReport } from './Translations'
 
 function Login({ setup, onSuccess, a, campus, named, mfa }) {
   const [username, setUsername] = useState('')
@@ -122,17 +123,10 @@ function Login({ setup, onSuccess, a, campus, named, mfa }) {
     </div>
   )
 }
-function missingTranslations(doc) {
-  let count = 0
-  JSON.stringify(doc, (k, v) => {
-    if (v?.fi !== undefined && v?.en !== undefined && !!v.fi.trim() !== !!v.en.trim()) count++
-    return v
-  })
-  return count
-}
 function Preview({ scope, a, close, lang }) {
   const ref = useRef()
   const [mobile, setMobile] = useState(true)
+  const [language, select] = useState(lang)
   useEffect(() => {
     const el = ref.current
     el.showModal()
@@ -155,12 +149,13 @@ function Preview({ scope, a, close, lang }) {
             onClick={() => setMobile(false)}
           />
         </div>
+        <Lang lang={language} setLang={select} label={a('Esikatselukieli', 'Preview language')} />
         <Tool icon="X" label={a('Sulje', 'Close')} onClick={close} />
       </div>
       <iframe
         title={a('Luonnos', 'Draft')}
         className={mobile ? 'phone' : ''}
-        src={'/preview/' + (scope === 'shared' ? '' : scope) + '?lang=' + lang}
+        src={'/preview/' + (scope === 'shared' ? '' : scope) + '?lang=' + language}
       />
     </dialog>
   )
@@ -181,9 +176,11 @@ function Studio({
     [section, setSection] = useState(
       !guide || (surveys && location.pathname.startsWith('/admin/surveys'))
         ? 'surveys'
-        : edit
-          ? 'pages'
-          : 'review',
+        : location.pathname.startsWith('/admin/translations')
+          ? 'translations'
+          : edit
+            ? 'pages'
+            : 'review',
     )
   const [state, setState] = useState(null),
     [dirty, mark] = useState(false),
@@ -204,7 +201,10 @@ function Studio({
     undo: a('Muutokset kumottu luonnoksessa', 'Changes undone in the draft'),
     reload: a('Uusin luonnos ladattu', 'Latest draft loaded'),
   }
-  const missing = doc ? missingTranslations(doc) : 0
+  const { ai, dictionary } = state || {}
+  const translations = React.useMemo(() => doc && translationReport(doc, dictionary), [doc, dictionary])
+  const missing = translations?.missing.length || 0
+  const unchecked = translations?.stale.length || 0
   const t = (v) => v?.[lang] || v?.fi || v?.en || ''
   const allowLoss = () =>
     !dirty || confirm(a('Hylätäänkö tallentamattomat muutokset?', 'Discard unsaved changes?'))
@@ -248,7 +248,7 @@ function Studio({
     notify('')
     mark(false)
     if (!guide) return
-    request('docs/' + scope)
+    request('docs/' + scope + '?translations=1')
       .then((r) => {
         if (current) setState(r)
       })
@@ -294,8 +294,10 @@ function Studio({
     notify('')
     try {
       const next = snapshot
-        ? await request('docs/' + scope + '/snapshots/' + snapshot.id + '/undo', { version: state.version })
-        : await request('docs/' + scope)
+        ? await request('docs/' + scope + '/snapshots/' + snapshot.id + '/undo?translations=1', {
+            version: state.version,
+          })
+        : await request('docs/' + scope + '?translations=1')
       setState(next)
       mark(false)
       notify(snapshot ? 'undo' : 'reload')
@@ -322,6 +324,7 @@ function Studio({
       !confirm(
         (pending ? a('Luonnoksessa on avustajan muutoksia. ', 'This draft includes assistant edits. ') : '') +
           (missing ? a('Puuttuvia käännöksiä: ', 'Missing translations: ') + missing + '. ' : '') +
+          (unchecked ? a('Tarkistettavia käännöksiä: ', 'Translations to review: ') + unchecked + '. ' : '') +
           a('Julkaistaanko muutokset vieraille?', 'Publish changes for guests?'),
       )
     )
@@ -330,7 +333,7 @@ function Studio({
     notify('')
     report('')
     try {
-      const next = await request('docs/' + scope + '/' + action, {
+      const next = await request('docs/' + scope + '/' + action + '?translations=1', {
         version: state.version,
         draft: doc,
         rev,
@@ -373,6 +376,7 @@ function Studio({
               ['codes', 'Grid2X2', a('QR-koodit', 'QR codes'), Codes],
               ...(surveys ? [['surveys', 'Mail', a('Osallistujat ja kyselyt', 'Guests and surveys')]] : []),
             ]),
+    ...(guide ? [['translations', 'Languages', a('Käännökset', 'Translations')]] : []),
     ...(canReview ? [['assistant', 'SquarePen', a('Avustajan muutokset', 'Assistant edits')]] : []),
     ...(edit ? [['history', 'History', a('Versiohistoria', 'History')]] : []),
   ]
@@ -386,7 +390,9 @@ function Studio({
     ['shared', a('Yhteinen sisältö', 'Shared content')],
   ]
   return (
-    <EditorContext.Provider value={{ a, t, doc, change, scope, report, campus, directUploads }}>
+    <EditorContext.Provider
+      value={{ a, t, doc, change, scope, report, campus, directUploads, ai, dictionary }}
+    >
       <div className="studio">
         <aside>
           {guide && (
@@ -486,19 +492,26 @@ function Studio({
                   </div>
                 </div>
                 <div className="status" role="status">
-                  {busy ? (
-                    '…'
-                  ) : error ? (
-                    <span role="alert">{error}</span>
-                  ) : dirty ? (
-                    a('Tallentamattomia muutoksia', 'Unsaved changes')
-                  ) : (
-                    messages[status] || a('Luonnos', 'Draft')
-                  )}
+                  <span>
+                    {busy ? (
+                      '…'
+                    ) : error ? (
+                      <span role="alert">{error}</span>
+                    ) : dirty ? (
+                      a('Tallentamattomia muutoksia', 'Unsaved changes')
+                    ) : (
+                      messages[status] || a('Luonnos', 'Draft')
+                    )}
+                  </span>
                   {!!missing && (
-                    <span className="warn">
+                    <button className="warn tr-status" onClick={() => setSection('translations')}>
                       {a('Puuttuvia käännöksiä', 'Missing translations')} · {missing}
-                    </span>
+                    </button>
+                  )}
+                  {!!unchecked && (
+                    <button className="warn tr-status" onClick={() => setSection('translations')}>
+                      {a('Tarkistettavia', 'Needs review')} · {unchecked}
+                    </button>
                   )}
                 </div>
               </div>
@@ -537,7 +550,14 @@ function Studio({
               )}
               {doc && (
                 <div inert={busy} className="editor-body" key={scope + section}>
-                  {!edit && !reviewing ? (
+                  {section === 'translations' ? (
+                    <TranslationReview
+                      key={state.version}
+                      {...{ a, t, doc, ai, dictionary, scope }}
+                      report={translations}
+                      change={edit ? change : undefined}
+                    />
+                  ) : !edit && !reviewing ? (
                     <>
                       <h2>
                         {a('Julkaisun tarkistus', 'Review publication')} · {state.version}

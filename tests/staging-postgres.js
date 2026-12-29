@@ -80,7 +80,7 @@ async function checkCampus(t, campus) {
     if (
       key.startsWith('GUIDE_') ||
       key.startsWith('SURVEY_') ||
-      ['HOST', 'DATA_DIR', 'PHOTO_REUSE_CONFIRMED'].includes(key)
+      ['HOST', 'DATA_DIR', 'PHOTO_REUSE_CONFIRMED', 'VERCEL_OIDC_TOKEN'].includes(key)
     )
       delete process.env[key]
   Object.assign(process.env, config, {
@@ -198,6 +198,9 @@ async function checkCampus(t, campus) {
     /page:map|place:|category:|\"map\"|\"places\"|\"categories\"|opaskartta/,
   )
   assert.equal((await call('/api/guide?preview=1')).status, 401)
+  const translation = '/api/docs/' + campus + '/translate'
+  const copy = { texts: ['Aamiainen'] }
+  assert.equal((await call(translation, copy)).status, 401)
   const { username, code, uri } = await provisionStaff(
     target.owner,
     'add',
@@ -213,6 +216,48 @@ async function checkCampus(t, campus) {
   assert.match(cookie, /^__Host-guide-staging-guide=/)
   for (const part of ['Secure', 'HttpOnly', 'SameSite=Strict', 'Path=/']) assert.ok(cookie.includes(part))
   const staff = { cookie: cookie.split(';')[0] }
+  assert.equal((await call(translation, copy, staff)).status, 403)
+  const editor = await provisionStaff(
+    target.owner,
+    'add',
+    'test.translation',
+    'editor',
+    staffFactor(process.env),
+  )
+  const session = await call('/api/login', {
+    username: editor.username,
+    code: editor.code,
+    password: randomUUID(),
+    otp: URI.parse(editor.uri).generate(),
+  })
+  const edit = { cookie: session.headers['set-cookie'][0].split(';')[0] }
+  assert.equal((await call('/api/docs/' + other + '/translate', copy, edit)).status, 404)
+  assert.equal((await call(translation, copy, { ...edit, origin: 'https://other.invalid' })).status, 403)
+  assert.equal((await call(translation, { texts: ['guest@example.invalid'] }, edit)).status, 422)
+  assert.equal((await call(translation, copy, edit)).status, 503)
+  const previous = globalThis.fetch
+  try {
+    globalThis.fetch = async (url, options) => {
+      assert.equal(url, 'https://ai-gateway.vercel.sh/v1/chat/completions')
+      assert.equal(options.headers.Authorization, 'Bearer fictional-oidc')
+      return Response.json({
+        choices: [
+          {
+            finish_reason: 'stop',
+            message: {
+              content: JSON.stringify({ translations: [{ index: 0, en: 'Breakfast', sv: 'Frukost' }] }),
+            },
+          },
+        ],
+      })
+    }
+    const translated = await call(translation, copy, { ...edit, 'x-vercel-oidc-token': 'fictional-oidc' })
+    assert.equal(translated.status, 200)
+    assert.equal(translated.headers['cache-control'], 'no-store')
+    assert.deepEqual(JSON.parse(translated.text), { suggestions: [{ en: 'Breakfast', sv: 'Frukost' }] })
+  } finally {
+    globalThis.fetch = previous
+  }
   assert.equal((await call('/api/docs/' + campus, undefined, staff)).status, 200)
   assert.equal((await call('/api/surveys/' + campus, undefined, staff)).status, 403)
   assert.equal((await call('/api/docs/' + campus + '/snapshots', undefined, staff)).status, 200)

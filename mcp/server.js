@@ -71,7 +71,8 @@ export async function createContentMcp(origin, token) {
   if (canDraft) {
     tool(
       'get_draft',
-      'Read the saved Finnish and English draft and its version, including hidden content. ' + narrow,
+      'Read the saved Finnish, English and Swedish draft and its version, including hidden content. ' +
+        narrow,
       target,
       async (ids, signal) => selectContent(await api.read('draft', signal), 'draft', ids),
     )

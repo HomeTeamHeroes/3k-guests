@@ -247,7 +247,7 @@ test('No arbitrary requests, other campuses, staff actions, full drafts or malfo
     { changes: [title('X')] },
     { ...batch(state.version, 'X'), publish: true },
     { version: state.version, changes: [{ ...breakfast, field: 'hidden', value: true }] },
-    { version: state.version, changes: [{ ...title('X'), value: { sv: 'Ny text' } }] },
+    { version: state.version, changes: [{ ...title('X'), value: { de: 'Neuer Text' } }] },
   ])
     await denied(claude, 'save_draft_changes', args)
   assert.equal(requests.length, count)
@@ -274,7 +274,7 @@ test('Validation, draft-only edits, schedule search and staff recovery use the s
         ...breakfast,
         field: 'exceptions',
         date,
-        value: { fi: 'Jouluaaton aamiainen', en: 'Christmas Eve buffet' },
+        value: { fi: 'Jouluaaton aamiainen', en: 'Christmas Eve buffet', sv: 'Julaftonsfrukost' },
       },
     ],
   }
@@ -290,6 +290,7 @@ test('Validation, draft-only edits, schedule search and staff recovery use the s
   assert.deepEqual((await asStaff()).history, before.history)
   const other = await run(claude, 'get_draft', breakfast)
   assert.equal(other.draft.exceptions[date].en, 'Christmas Eve buffet')
+  assert.equal(other.draft.exceptions[date].sv, 'Julaftonsfrukost')
   assert.equal(other.version, saved.version)
   const query = { query: 'jouluaaton AAMIAINEN' }
   assert.equal((await run(copilot, 'search_content', query)).total, 0)
@@ -398,6 +399,7 @@ test('A Codex title edit leaves legacy data untouched and one staff undo restore
   assert.deepEqual(saved.changes, [{ pageId: 'home', field: 'title', languages: ['fi'] }])
   assert.equal(saved.version, draft.version + 1)
   home.title.fi = fi
+  home.title.needsReview = ['en']
   assert.deepEqual(JSON.parse(await stored()), legacy)
   const snapshot = (await asStaff('/snapshots')).snapshots[0]
   assert.equal(snapshot.version, saved.version)

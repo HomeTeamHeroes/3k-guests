@@ -1,7 +1,15 @@
 import { z } from 'zod'
 import { seed } from './seed.js'
 import { contentId as key, contentText as text, contentDate as day } from './contentSchema.js'
-const title = z.object({ fi: text, en: text })
+const title = z.object({
+  fi: text,
+  en: text,
+  sv: text.optional(),
+  needsReview: z
+    .array(z.enum(['en', 'sv']))
+    .max(2)
+    .optional(),
+})
 const image = z.string().regex(/^\/(images\/[\w-]+\.(svg|webp)|uploads\/[\da-f-]+\.webp)$/)
 const url = z
   .url({ protocol: /^https?$/ })

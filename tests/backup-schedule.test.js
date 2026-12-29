@@ -1,12 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
+import { checkHeartbeat, verifyAndReport } from '../scripts/recovery-watchdog.js'
 import {
   backupWindow,
   readPoint,
@@ -150,6 +153,76 @@ test('Monitoring fails on a missing daily point or a snapshot at least an hour o
   values.delete(pointKey(opts, slot))
   await assert.rejects(checkSchedule(opts))
   assert.equal((await checkSchedule({ ...opts, start: slot + 30 * minute })).ageMinutes, 9)
+})
+test('A separate heartbeat probe detects monitor outages, rejected reads, missed midnight and stale copies', async (t) => {
+  const dir = await mkdtemp(resolve(tmpdir(), 'guide-watchdog-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const scope = 'pajulahti-production'
+  const { opts, values } = fixture()
+  await scheduledBackup(opts)
+  opts.clock = () => slot + 31 * minute
+  await scheduledBackup(opts)
+  const check = (now = opts.clock()) => checkHeartbeat(dir, scope, () => now)
+  const verify = (config = opts) => verifyAndReport(dir, scope, () => checkSchedule(config), opts.clock)
+  await assert.rejects(check())
+  await verify()
+  await check(opts.clock() + 10 * minute - 1)
+  await assert.rejects(check(opts.clock() + 10 * minute))
+  await assert.rejects(check(opts.clock() - 1))
+  await assert.rejects(checkHeartbeat(dir, 'kisakallio-staging', opts.clock))
+  await assert.rejects(
+    verify({
+      ...opts,
+      archive: {
+        get: async () => {
+          throw Error('denied')
+        },
+      },
+    }),
+    /denied/,
+  )
+  await assert.rejects(check())
+  await verify()
+  await check()
+  const key = pointKey(opts, slot)
+  const receipt = values.get(key)
+  values.delete(key)
+  await assert.rejects(verify())
+  await assert.rejects(check())
+  values.set(key, receipt)
+  await verify()
+  await check()
+  opts.clock = () => slot + 91 * minute
+  await assert.rejects(verify())
+  await assert.rejects(check())
+})
+test('The watchdog CLI reports a failed verifier immediately without copying credentials or logs', async (t) => {
+  const dir = await mkdtemp(resolve(tmpdir(), 'guide-watchdog-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const cli = (action, scope, campus) =>
+    spawnSync(process.execPath, ['scripts/recovery-watchdog.js', action, scope, dir], {
+      env:
+        action === 'check'
+          ? {}
+          : {
+              GUIDE_PG_ENV: 'staging',
+              GUIDE_PREVIEW_CAMPUS: campus,
+              GUIDE_BACKUP_URL: 'forbidden',
+            },
+      encoding: 'utf8',
+    })
+  for (const campus of ['pajulahti', 'kisakallio']) {
+    const scope = campus + '-staging'
+    await verifyAndReport(dir, scope, async () => {})
+    assert.equal(cli('check', scope).status, 0)
+    const result = cli('verify', scope, campus)
+    assert.equal(result.status, 1)
+    assert.equal(result.stdout, '')
+    assert.doesNotMatch(result.stderr, /forbidden/)
+    assert.equal(cli('check', scope).status, 1)
+    const marker = JSON.parse(readFileSync(resolve(dir, scope + '.json')))
+    assert.deepEqual(marker, { scope, ok: false, checked: marker.checked })
+  }
 })
 test('A protected backup build omits the application and refuses the wrong project, secrets or method', async (t) => {
   const dir = execFileSync(process.execPath, ['scripts/build-backup.js'], { encoding: 'utf8' }).trim()

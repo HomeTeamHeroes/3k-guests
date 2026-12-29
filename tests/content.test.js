@@ -305,11 +305,13 @@ test('Validation and targeted edits preserve other fields, publication history a
   const saunas = section('activities').items.find((i) => i.id === 'saunas')
   home.body.en = 'A new introduction for guests'
   section('today').title.fi = 'Päivän ateriat'
+  section('today').title.needsReview = ['en', 'sv']
   breakfast.times[0].en = '07:30–10:00'
   breakfast.exceptions['2027-01-02'].en = 'Brunch only'
   breakfast.exceptions['2027-01-04'] = { fi: 'Suljettu', en: 'Closed' }
   saunas.cta.en = 'Check the sauna schedule'
   saunas.times[2].fi = '17.00–20.00'
+  saunas.times[2].needsReview = ['en', 'sv']
   section('events').items.find((i) => i.id === 'christmas').eventStart = '2026-12-24'
   assert.deepEqual(await staffDoc(), { ...original, draft: expected, version: saved.version })
   const preview = await json(get('/api/guide?preview=1', staff))
@@ -337,7 +339,7 @@ test('Bad inputs, duplicate fields and missing IDs reject the entire batch witho
     { version, changes: [valid, { ...valid, pageId: 'map' }] },
     { version, changes: [valid, { ...meal, field: 'hidden', value: true }] },
     { version, changes: [valid, { ...meal, field: 'target', value: 'https://example.org' }] },
-    { version, changes: [{ ...valid, value: { sv: 'Ny text' } }] },
+    { version, changes: [{ ...valid, value: { de: 'Neuer Text' } }] },
     { version, changes: [{ ...valid, itemId: 'call' }] },
     { version, changes: [pageText('a'.repeat(8001))] },
     { version, changes: [{ ...valid, path: 'pages/0/body' }] },
@@ -497,6 +499,25 @@ test('Legacy display values stay read-only during no-ops, targeted edits and sel
   assert.ok((await stored()) === raw)
 })
 
+test('A Swedish-only draft edit previews privately and undo restores the exact implicit translation', async () => {
+  const before = await staffDoc()
+  const headers = auth(await createContentKey(owner, 'Swedish editor', { draftWrite: true }))
+  const live = await json(get('/api/guide'))
+  const sv = 'En ny hälsning till våra gäster'
+  const changes = [{ pageId: 'home', field: 'title', value: { sv } }]
+  const saved = await json(edit({ version: before.version, changes }, headers))
+  const state = await staffDoc()
+  assert.deepEqual(homePage(state).title, { ...homePage(before).title, sv })
+  const preview = await json(get('/api/guide?preview=1', staff))
+  assert.equal(preview.pajulahti.pages.find((p) => p.id === 'home').title.sv, sv)
+  assert.deepEqual(await json(get('/api/guide')), live)
+  const { id } = (await snapshots()).snapshots[0]
+  assert.deepEqual((await compare(id)).changes[0].values, [
+    { lang: 'sv', before: homePage(before).title.sv ?? null, after: sv },
+  ])
+  assert.deepEqual((await undo(id, saved.version)).draft, before.draft)
+})
+
 test('A snapshot storage failure rolls back the assistant save and version together', async (t) => {
   const headers = auth(await createContentKey(owner, 'Recovery check', { draftWrite: true }))
   const before = await staffDoc()
@@ -642,6 +663,8 @@ test('Undo rejects a stale review, then preserves unrelated staff edits and reor
   assert.equal((await compare(id)).blocked, null)
   const reversed = await undo(id, staffSave.version)
   adjust(before)
+  // The restored English text predates the later Finnish edit.
+  homePage(before).body.needsReview = ['en']
   assert.deepEqual(reversed.draft, before.draft)
   assert.deepEqual(reversed.history, before.history)
   await json(edit({ version: staffSave.version, changes }, headers), 409)

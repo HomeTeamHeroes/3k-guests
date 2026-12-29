@@ -2,6 +2,8 @@ import { isDeepStrictEqual } from 'node:util'
 import { weekdays } from './contentSchema.js'
 import { upgradeGuestbook } from './guestbook.js'
 import { validate } from './model.js'
+import { editCopy } from './guideTranslations.js'
+import { draftDictionary } from './scripts/localize.js'
 
 // Reads fill in old starter content. Keep those defaults out of the stored draft,
 // even when a batch edits a different language of the same field.
@@ -89,8 +91,9 @@ export function applyDraftChanges({ stored, visible }, changes) {
     for (const { target, property, item } of [location, saved]) {
       if (field === 'exceptions') item.exceptions = target
       if (selector.languages) {
-        target[property] ??= { fi: '', en: '' }
-        for (const lang of selector.languages) target[property][lang] = value[lang]
+        const copy = target[property] ?? { fi: '', en: '' }
+        const patch = Object.fromEntries(selector.languages.map((lang) => [lang, value[lang]]))
+        target[property] = editCopy(copy, patch, draftDictionary(copy))
       } else target[property] = value
     }
     summary.push(selector)

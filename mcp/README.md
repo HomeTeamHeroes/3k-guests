@@ -58,7 +58,7 @@ Ask the assistant to **call `list_campuses` and report the permissions without c
 | `list_campuses` | `content:read` | Current campus and grants |
 | `get_published_content` | `content:read` | Live guest content |
 | `search_content` | `content:read` | Matching fields, stable IDs and excerpts from live content or an authorised draft |
-| `get_draft` | `draft:read` | Private Finnish and English content and the current draft version |
+| `get_draft` | `draft:read` | Private FI, EN and optional SV copy and the current draft version |
 | `validate_changes` | `draft:write` | Version and change summary without saving |
 | `save_draft_changes` | `draft:write` | Changed fields, `saved` and the resulting draft version |
 

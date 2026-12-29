@@ -31,6 +31,16 @@ The timings met the one-hour loss and four-hour recovery targets for this small 
 
 After verification, the operator disabled the temporary logins, removed both disposable databases and private stores, revoked the test credentials and removed the unpromoted deployments. All 22 rehearsal objects were matched to the signed backup and removed from the EU bucket. No recovery point from this exercise remains available. The separate preview scheduler continued running.
 
+## Local recovery with the source offline
+
+On 29 December 2026 a disposable loopback PostgreSQL 18 cluster exercised the production schema with 2,000 fictional stays, 2,000 invitations, 1,000 Klubi members, 1,000 coupon uses, 120 history entries, 24 undo records and 27 generated WebP images. The writer captured 18 tables in 4.86 seconds. The 275 archive objects totalled 16.38 MB. The exercise used a disposable key and in-memory storage.
+
+The operator closed the backup reader, blocked connections to the source database and cleared the source images. The selected snapshot was 4.76 seconds old. With read-only access to the archive, verification, fresh database creation, restoration and local checks took **8.33 seconds**. The restore accounted for 6.22 seconds. The Node process peaked at 277 MiB of resident memory during the exercise.
+
+Publication and undo data, stay and campaign relationships, coupon timestamps, all eight sequences and image bytes matched. The new identity had three dormant service roles. Staff credentials, sessions, API access, survey tokens and worker claims stayed disabled or cleared. A temporary application login read both publications and was disabled again. The closed HTTP entry returned 200 for health and 503 for readiness without credentials, guest routes, staff routes and jobs. The test cluster was discarded.
+
+The timing excludes provisioning a new host, network transfer, owner key retrieval, incident response and reopening service. Repeat at representative volume with the owner's offline key, an independent monitor, isolated hosted stores and approved restart procedures before relying on the recovery targets.
+
 ## What is safe to prepare
 
 Use the installation steps below only for a new, empty production target. For a recovery destination, skip initialization and follow the [restore procedure](#restore-into-an-isolated-project) directly.
@@ -85,6 +95,14 @@ All three commands use `GUIDE_PG_ENV=production`, `SURVEY_QUEUE_PAUSED=1`, `GUID
 | `npm run recovery:production -- writer` | On a dedicated writer only, supply `GUIDE_BACKUP_URL` for the direct restricted reader, `GUIDE_BACKUP_RECIPIENT` for the public age recipient, `GUIDE_BLOB_ORIGIN` and `GUIDE_BLOB_READ_WRITE_TOKEN` for the source images. Use bucket-scoped object read/write. After approval, run one scheduler at minutes 00 and 30 UTC. |
 | `npm run recovery:production -- verify` | On a different monitor, supply a private `GUIDE_RECEIPTS` directory and read-only object access. Check every five minutes after activation. Alert on a failure, a missing heartbeat, a missing daily copy or an age of one hour. Retain the verified slot receipts outside the writer and archive accounts. |
 | `npm run recovery:production -- restore <UTC-slot>` | Use a separate recovery host, read-only object access and an independent copy of the receipt directory. Select an exact half-hour ISO UTC slot ending in Z. Supply the recovery-only fields below. |
+
+### Monitor the verifier
+
+The [watchdog](../scripts/recovery-watchdog.js) wraps the existing verifier. It never schedules a backup or sends a notification. Use one private status directory per environment, separate from the receipts, with synchronised clocks and a single writer.
+
+1. On the monitor, run `node scripts/recovery-watchdog.js verify pajulahti-production /private/status` every five minutes after activation. Supply only the verifier environment above. For a preview use `pajulahti-staging` or `kisakallio-staging` with that campus's [staging monitor settings](RECOVERY.md#automated-staging-rehearsal). Set `GUIDE_PREVIEW_CAMPUS=kisakallio` for Kisakallio. The verifier has four minutes to complete. Its status file contains only scope, pass or fail and UTC time in milliseconds.
+2. From a separate failure domain, use a protected read-only copy of that directory and run `node scripts/recovery-watchdog.js check pajulahti-production /private/status` with the matching scope every five minutes. This probe needs no database, archive or recovery credentials. A missing, invalid, failed, future or ten-minute-old status fails the check. Alert on nonzero exit, timeout or loss of the probe itself.
+3. [Local tests](../tests/backup-schedule.test.js) detected a denied archive read, missing midnight copy, hour-old snapshot and stopped verifier. Before relying on the monitor, configure independent scheduling and alert delivery. Rehearse a host outage and confirm that the on-call operator receives and acknowledges the alert. Those external steps remain open.
 
 ## Restore into an isolated project
 

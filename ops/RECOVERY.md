@@ -1,4 +1,4 @@
-# Pajulahti recovery rehearsal
+# Campus preview recovery rehearsals
 
 Use the [closed production recovery procedure](PRODUCTION.md#prepare-independent-recovery) for production. The staging commands below accept only rehearsal data and credentials.
 
@@ -62,10 +62,33 @@ The isolated backup build combined the tested scheduler with the matching stagin
 
 On 28 December 2026 the Frankfurt rehearsal moved from schema 6 to 8. The 12:16 UTC manual baseline preceded the scheduled snapshots at 12:30, 13:00, 13:30, 14:00, 14:30 and 15:00 UTC. A separate EU bucket reader verified each signed receipt and encrypted manifest. The last snapshot before the migration was at 14:00:19 UTC and the first on the new scheduler was at 14:30:19 UTC. The second unattended snapshot on the new scheduler followed at 15:00:23 UTC. No scheduled slot was missed over the change.
 
-The 14:00 backup restored into disposable PostgreSQL 18 with the schema 6 recovery code. Upgrading that copy retained the original coupon timestamp. The 14:30 backup restored with the schema 8 code in 20.17 seconds including retrieval. Both exercises recovered 18 application tables, two guide documents, six history records, one coupon receipt and one image. The image was verified in memory. Neither restored copy had enabled staff, active sessions or outstanding worker claims. A full service restart on a separate host, a midnight receipt and independent alert delivery still need verification.
+The 14:00 backup restored into disposable PostgreSQL 18 with the schema 6 recovery code. Upgrading that copy retained the original coupon timestamp. The 14:30 backup restored with the schema 8 code in 20.17 seconds including retrieval. Both exercises recovered 18 application tables, two guide documents, six history records, one coupon receipt and one image. The image was verified in memory. Neither restored copy had enabled staff, active sessions or outstanding worker claims.
 
 For the next upgrade, keep the old recovery release and its trusted receipts available. Validate the latest restore and practise the migration on a copy. Stage the three protected packages without moving the project aliases. Confirm the existing schedule, a completed backup and an idle worker. Exclude overlapping staff writes and backups while changing the schema. Switch all three aliases between runs, allowing time for recovery before the next slot. Check the first automatic upload with an independent reader and restore it in isolation. If a database migration commits, verify schema compatibility before rolling back any package.
 
 Pin the expected release separately for each side of the change. An earlier slot retains its original receipt and must be checked with its original release. Switch the monitor to the new release once the first new receipt is verified. For a change after an existing daily snapshot, check that snapshot separately with the earlier release and account for the monitor's midnight check. Preserve the existing expiration and never overwrite a signed receipt to make a retry pass.
 
-This exercise measures a small dataset and excludes service cutover. The local operations check depends on the computer being online and runs with the twice-daily budget checks. An independent five-minute alerting service and on-call escalation remain pending. Verify the midnight tier, longer-term costs, retention locks, key custody and service recovery on a separate host before relying on the recovery targets.
+## Paired midnight and half-hour restores
+
+On 29 December 2026 each campus's read-only EU archive credentials verified the signed receipts, expected releases and encrypted manifest digests through the 04:00 UTC slot. All 42 expected slots were present. The longest interval between snapshots was under 30 minutes 5 seconds.
+
+| Preview and recovery release | First slot on 28 December (UTC) | Slots | Midnight snapshot (UTC) | Daily restore | 04:00 restore |
+| --- | --- | ---: | --- | ---: | ---: |
+| Pajulahti `45e06ed` | 15:30, including the preceding release | 26 | 00:00:20 | 5.15 s | 5.92 s |
+| Kisakallio `a78aabc` | 20:30 | 16 | 00:00:41 | 4.87 s | 5.94 s |
+
+Each timing starts with receipt retrieval and ends with a restricted read of both publications on disposable local PostgreSQL 18. All four restores matched 18 application tables, both campus-specific and shared documents, eight sequence states and one coupon receipt. Pajulahti had six history records, two undo records and one WebP verified in memory. Kisakallio had two history records, one undo record and no referenced image. Staff and API credentials stayed disabled, sessions were empty and no worker claims remained. The tests excluded host provisioning, hosted image writes and service restart.
+
+At 04:06 UTC the [watchdog](../scripts/recovery-watchdog.js) verified both previews. Separate processes without credentials accepted fresh status and rejected missing, failed and wrong-campus status. A simulated ten-minute-old heartbeat also failed. The local check depends on the computer being online. An independent five-minute monitor and actual on-call delivery still need a rehearsal.
+
+### Paired storage and renewal review
+
+The [paired checks](STAGING.md#matching-campus-settings) found PostgreSQL 18 in Frankfurt with seven days of restore history, 0.25 CU minimum and maximum and a 300-second idle timeout on both previews. Both restricted guide logins on each campus expire on **28 March 2027 at 08:00 UTC**. Cloudflare listed each campus's separate read-only and read/write tokens as active until **28 March 2027**, each limited to its own EU preview bucket. Review all renewals by **26 February 2027**.
+
+Neon reported different maintenance windows. Pajulahti uses weekday 2 from 03:00 to 04:00 and Kisakallio uses weekday 7 from 02:00 to 03:00. The [paired preview review](https://github.com/HomeTeamHeroes/3k-guests/pull/36) records the managed integration constraint.
+
+Both EU buckets used Standard storage with public access disabled, no custom domain and no CORS policy. Neither had a retention lock or automatic expiry for completed objects. The sole lifecycle rule aborts incomplete multipart uploads after seven days. The Cloudflare dashboard for 30 November to 29 December reported 5.17 MB, 608 Class A and about 1,250 Class B operations at Pajulahti, and 967.45 kB, 246 Class A and 377 Class B operations at Kisakallio.
+
+Both Frankfurt Blob stores reported private access and unexpired tokens. Only guides and backup jobs had Blob variables, scoped to the stable slot of each preview project. Connection metadata differed. Pajulahti listed the guide in all three scopes. Kisakallio listed the guide and backup in the stable scope only. The backup variable was marked sensitive for Pajulahti and encrypted for Kisakallio. Reconcile these differences before claiming full parity. No settings changed during these checks.
+
+Production recovery still requires the owner's offline key, approved retention, a pilot-scale drill and an approved restart on a separate host. See the [production procedure](PRODUCTION.md#prepare-independent-recovery).

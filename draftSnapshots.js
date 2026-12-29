@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import { checkDraft, draftCopies, draftField } from './draftChanges.js'
+import { targets } from './guideTranslations.js'
 
 const metadata = 'id,version,created,author,"changeCount",status,"closedAt","closedVersion"'
 const undoInput = z.strictObject({ version: z.number().int().positive() })
@@ -12,8 +13,21 @@ function reverseField(location, original, selector) {
   const before = original.target[original.property]
   if (selector.languages) {
     const restored = { ...target[property] }
-    for (const lang of selector.languages) restored[lang] = before?.[lang] ?? ''
-    if (before || restored.fi || restored.en) {
+    for (const lang of selector.languages) {
+      if (lang === 'sv' && before?.sv === undefined) delete restored.sv
+      else restored[lang] = before?.[lang] ?? ''
+    }
+    // Keep later work in other languages, including an explicit review.
+    const changedSource = selector.languages.includes('fi')
+    const flags = targets.filter((lang) => {
+      if (changedSource && restored[lang] !== before?.[lang]) return !!restored[lang]
+      if (changedSource || selector.languages.includes(lang))
+        return restored.fi !== before?.fi ? !!restored[lang] : before?.needsReview?.includes(lang)
+      return restored.needsReview?.includes(lang)
+    })
+    if (flags.length) restored.needsReview = flags
+    else delete restored.needsReview
+    if (before || restored.fi || restored.en || restored.sv) {
       target[property] = restored
       return
     }
