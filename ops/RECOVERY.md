@@ -81,6 +81,8 @@ Each timing starts with receipt retrieval and ends with a restricted read of bot
 
 At 04:06 UTC the [watchdog](../scripts/recovery-watchdog.js) verified both previews. Separate processes without credentials accepted fresh status and rejected missing, failed and wrong-campus status. A simulated ten-minute-old heartbeat also failed. The local check depends on the computer being online. An independent five-minute monitor and actual on-call delivery still need a rehearsal.
 
+The [isolated alert exercise](../tests/backup-schedule.test.js) simulated a missed heartbeat and a denied archive read for each campus. A loopback HTTP receiver acknowledged four alarms and four recoveries. A repeated failure produced no duplicate alarm, and each incident stayed with the affected campus. Run `node --test tests/backup-schedule.test.js` to repeat the exercise. The receiver exists only during the test. No external alert was sent. The [separate disposable restart](PRODUCTION.md#local-recovery-with-the-source-offline) kept the source offline and the customer routes closed.
+
 ### Paired storage and renewal review
 
 The [paired checks](STAGING.md#matching-campus-settings) found PostgreSQL 18 in Frankfurt with seven days of restore history, 0.25 CU minimum and maximum and a 300-second idle timeout on both previews. Both restricted guide logins on each campus expire on **28 March 2027 at 08:00 UTC**. Cloudflare listed each campus's separate read-only and read/write tokens as active until **28 March 2027**, each limited to its own EU preview bucket. Review all renewals by **26 February 2027**.

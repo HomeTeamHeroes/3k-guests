@@ -39,7 +39,9 @@ The operator closed the backup reader, blocked connections to the source databas
 
 Publication and undo data, stay and campaign relationships, coupon timestamps, all eight sequences and image bytes matched. The new identity had three dormant service roles. Staff credentials, sessions, API access, survey tokens and worker claims stayed disabled or cleared. A temporary application login read both publications and was disabled again. The closed HTTP entry returned 200 for health and 503 for readiness without credentials, guest routes, staff routes and jobs. The test cluster was discarded.
 
-The timing excludes provisioning a new host, network transfer, owner key retrieval, incident response and reopening service. Repeat at representative volume with the owner's offline key, an independent monitor, isolated hosted stores and approved restart procedures before relying on the recovery targets.
+A second run with a fresh disposable key restored the same fictional volume and verified it in 9.02 seconds. The operator shut down the local Node process and PostgreSQL, confirmed the database refused connections, then started both in fresh processes. Restart and rechecking took **24.79 seconds**. The source database stayed offline. Both publications and the restored data matched, and sessions, claims and staff access remained inactive. The closed HTTP entry still refused guest, staff and job requests. The temporary app role returned to disabled status and the test cluster was discarded.
+
+These timings exclude provisioning a new host, network transfer, owner key retrieval, incident response and reopening service. Repeat at representative volume with the owner's offline key, an independent monitor, isolated hosted stores and approved restart procedures before relying on the recovery targets.
 
 ## What is safe to prepare
 

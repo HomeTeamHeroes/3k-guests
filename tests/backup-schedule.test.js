@@ -224,6 +224,70 @@ test('The watchdog CLI reports a failed verifier immediately without copying cre
     assert.deepEqual(marker, { scope, ok: false, checked: marker.checked })
   }
 })
+test('A loopback receiver acknowledges test alerts and recoveries independently for each campus', async (t) => {
+  const dir = await mkdtemp(resolve(tmpdir(), 'guide-alerts-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const received = []
+  const receiver = createServer(async (req, res) => {
+    let message = ''
+    for await (const chunk of req) message += chunk
+    received.push(JSON.parse(message))
+    res.writeHead(204).end()
+  }).listen(0, '127.0.0.1')
+  await once(receiver, 'listening')
+  t.after(() => receiver.close())
+  const scopes = ['pajulahti-staging', 'kisakallio-staging']
+  const failures = new Set()
+  const poll = async () => {
+    for (const scope of scopes) {
+      const { status } = spawnSync(process.execPath, ['scripts/recovery-watchdog.js', 'check', scope, dir], {
+        env: {},
+      })
+      assert.ok(status === 0 || status === 1)
+      if (failures.has(scope) === (status === 1)) continue
+      const response = await fetch('http://127.0.0.1:' + receiver.address().port, {
+        method: 'POST',
+        body: JSON.stringify({ scope, test: status ? 'alarm' : 'recovered' }),
+        redirect: 'error',
+      })
+      assert.equal(response.status, 204)
+      if (status) failures.add(scope)
+      else failures.delete(scope)
+    }
+  }
+  const healthy = (scope) => verifyAndReport(dir, scope, async () => {})
+  for (const scope of scopes) await healthy(scope)
+  await poll()
+  assert.deepEqual(received, [])
+  for (const scope of scopes) {
+    for (const failure of ['missed heartbeat', 'denied read']) {
+      if (failure === 'missed heartbeat') {
+        await verifyAndReport(
+          dir,
+          scope,
+          async () => {},
+          () => Date.now() - 10 * minute,
+        )
+      } else {
+        await assert.rejects(
+          verifyAndReport(dir, scope, async () => {
+            throw Error('denied')
+          }),
+          /denied/,
+        )
+      }
+      await poll()
+      await poll()
+      assert.deepEqual(received, [{ scope, test: 'alarm' }])
+      await healthy(scope)
+      await poll()
+      assert.deepEqual(received.splice(0), [
+        { scope, test: 'alarm' },
+        { scope, test: 'recovered' },
+      ])
+    }
+  }
+})
 test('A protected backup build omits the application and refuses the wrong project, secrets or method', async (t) => {
   const dir = execFileSync(process.execPath, ['scripts/build-backup.js'], { encoding: 'utf8' }).trim()
   const cfg = JSON.parse(readFileSync(resolve(dir, 'vercel.json')))
