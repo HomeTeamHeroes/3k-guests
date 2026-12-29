@@ -15,6 +15,7 @@ export function backupWindow(env) {
   const release = env.GUIDE_RELEASE
   const previousRelease = env.GUIDE_PREVIOUS_RELEASE
   const from = env.GUIDE_RELEASE_FROM
+  const history = env.GUIDE_RELEASE_HISTORY
   if (
     !Number.isFinite(start) ||
     !Number.isFinite(end) ||
@@ -23,7 +24,8 @@ export function backupWindow(env) {
     !commit.test(release)
   )
     throw Error('Unexpected backup environment')
-  if (previousRelease === undefined && from === undefined) return { start, end, release }
+  if (previousRelease === undefined && from === undefined && history === undefined)
+    return { start, end, release }
   const releaseFrom = Date.parse(from)
   if (
     !commit.test(previousRelease) ||
@@ -34,10 +36,35 @@ export function backupWindow(env) {
     releaseFrom >= end
   )
     throw Error('Unexpected backup environment')
-  return { start, end, release, previousRelease, releaseFrom }
+  const window = { start, end, release, previousRelease, releaseFrom }
+  if (history === undefined) return window
+  // Earlier pins come only from the operator, never from a received manifest.
+  // Each boundary is exclusive and is followed by exactly one other release.
+  const earlier = JSON.parse(history)
+  if (!Array.isArray(earlier) || !earlier.length) throw Error('Invalid backup release history')
+  let last = start
+  window.history = earlier.map((pin, index) => {
+    const until = Date.parse(pin?.until)
+    if (
+      typeof pin?.release !== 'string' ||
+      !commit.test(pin.release) ||
+      pin.release === (index + 1 < earlier.length ? earlier[index + 1]?.release : previousRelease) ||
+      typeof pin.until !== 'string' ||
+      !pin.until.endsWith('Z') ||
+      until !== slot(until) ||
+      until <= last ||
+      until >= releaseFrom
+    )
+      throw Error('Invalid backup release history')
+    last = until
+    return { until, release: pin.release }
+  })
+  return window
 }
 
 function slotRelease(opts, ms) {
+  const earlier = opts.history?.find((pin) => ms < pin.until)
+  if (earlier) return earlier.release
   return ms < opts.releaseFrom ? opts.previousRelease : opts.release
 }
 
@@ -71,6 +98,7 @@ function validate(point, opts, ms) {
       point.tables > 0 &&
       Number.isSafeInteger(point.images) &&
       point.images >= 0 &&
+      (point.blobAuth === undefined || ['oidc', 'fallback'].includes(point.blobAuth)) &&
       /^(daily|frequent)\/[a-f0-9-]{36}\/[a-f0-9]{64}$/.test(point.set) &&
       point.set.startsWith(tier(ms) + '/'),
   )

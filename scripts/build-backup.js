@@ -12,6 +12,7 @@ for (const path of [
   'postgres/backupSchedule.js',
   'postgres/media.js',
   'imageStorage.js',
+  'postgres/previewBackupImages.js',
 ])
   await copyFile(path, join(root, path))
 await copyFile('scripts/backup-cron.js', join(root, 'api/backup.js'))

@@ -21,6 +21,8 @@ async function monitor(env) {
     env.GUIDE_RECOVERY_KEY_FILE ||
     env.GUIDE_RESTORE_URL ||
     env.GUIDE_BLOB_READ_WRITE_TOKEN ||
+    env.BLOB_READ_WRITE_TOKEN ||
+    env.VERCEL_OIDC_TOKEN ||
     env.GUIDE_BACKUP_URL ||
     env.CRON_SECRET
   )
@@ -42,6 +44,7 @@ async function monitor(env) {
       if (error.code !== 'EEXIST' || (await readFile(path, 'utf8')) !== data) throw error
     }
     console.log('Verified off-site checkpoint age in minutes', ageMinutes)
+    if (latest.blobAuth === 'fallback') console.warn('Preview backup used the fallback Blob credential')
   } finally {
     archive.close()
   }
