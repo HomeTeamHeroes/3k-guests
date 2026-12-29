@@ -100,8 +100,63 @@ export function relevantWords(profile, texts) {
 }
 
 const tokens = (s, re) => (s.match(re) || []).sort().join('|')
-const figures = (s) =>
-  tokens(s.replace(/(\d)[:,](?=\d)/g, '$1.').replace(/\b0+(?=\d)/g, ''), /\d+(?:\.\d+)*/g)
+// Consume whole numbers (including dates) before looking for clock cues. In
+// particular, never strip a decimal fraction just because it ends in zeroes.
+function figure(match) {
+  const [raw] = match
+  const start = match.index
+  const end = start + raw.length
+  const before = match.input.slice(0, start)
+  const after = match.input.slice(end)
+  const value = raw.replace(/^0+(?=\d)/, '').replaceAll(',', '.')
+  const time = /^([01]?\d|2[0-3])(?:[.:]([0-5]\d))?$/.exec(raw)
+  if (!time) return { value }
+
+  const period = /^\s*([ap])\.?m\b/i.exec(after)?.[1].toLowerCase()
+  const marked = /\b(?:klo|kello|kl|klockan|at)\.?\s*$/i.test(before)
+  // A following price can start immediately after a schedule, e.g. “09:00 €12.50”.
+  if (!raw.includes(':') && (/[€£$]\s*$/.test(before) || /^\s*(?:[€£$%](?!\d)|eur(?:os?)?\b)/i.test(after)))
+    return { value }
+  const dotted = raw.includes('.')
+  const standalone = dotted && !before.trim() && !after.trim()
+  const clock = marked || !!period || raw.includes(':') || standalone
+  return { value, start, end, clock, dotted, period, hour: Number(time[1]), minute: Number(time[2] ?? 0) }
+}
+
+function figures(s) {
+  const items = Array.from(s.matchAll(/\d+(?:[.,:]\d+)*/g), figure)
+  const times = []
+  const numbers = []
+  for (const [i, item] of items.entries()) {
+    const next = items[i + 1]
+    // Both endpoints share the clock cue in “klo 7.30–9” and “1–3 pm”.
+    if (
+      item.end !== undefined &&
+      next?.start !== undefined &&
+      /^\s*[-–—]\s*$/.test(s.slice(item.end, next.start)) &&
+      (item.clock || next.clock || item.dotted || next.dotted)
+    ) {
+      item.clock = next.clock = true
+      if (item.hour <= next.hour && next.hour < 12) item.period ??= next.period
+    }
+    if (!item.clock) {
+      numbers.push(item.value)
+      continue
+    }
+    let { hour, minute, period } = item
+    if (period) {
+      if (hour < 1 || hour > 12) {
+        times.push('invalid-' + item.value + period)
+        continue
+      }
+      hour = (hour % 12) + (period === 'p' ? 12 : 0)
+    }
+    times.push(hour * 60 + minute)
+  }
+  // Keep the order of times (including overnight ranges) while allowing
+  // quantities to move around them in a translated sentence.
+  return times.join('|') + '/' + numbers.sort().join('|')
+}
 const units = (s) => tokens(s.replace(/\b(?:euros?|euroa|eur)\b/gi, '€'), /[%€$£]/g)
 const slots = (s) => tokens(s, /\{\{?[^{}\n]+\}\}?/g)
 export function quality(fi, target, lang, words) {
