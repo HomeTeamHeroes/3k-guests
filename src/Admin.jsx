@@ -21,7 +21,7 @@ import { instituteName } from '../guideTranslations'
 import { issueText } from './TranslationSettings'
 import Readiness from './Readiness'
 
-function Login({ setup, onSuccess, a, campus, named, mfa }) {
+function Login({ setup, onSuccess, a, campus, named, mfa, sharedStaff }) {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState(''),
     [code, setCode] = useState(''),
@@ -57,10 +57,18 @@ function Login({ setup, onSuccess, a, campus, named, mfa }) {
             ? a('Luo ylläpitotili', 'Set up staff access')
             : a('Ylläpidon kirjautuminen', 'Staff sign in')}
         </h1>
+        {sharedStaff && (
+          <p>
+            {a(
+              'Yksi henkilökuntatunnus ja sama vahvistussovelluksen tili molemmille kampuksille. Käytä joka kerta uutta koodia.',
+              'Use the same staff account and authenticator for both campuses. Enter a fresh code each time.',
+            )}
+          </p>
+        )}
         {named && (
           <>
             <Field
-              label={a('Käyttäjätunnus', 'Username')}
+              label={sharedStaff ? a('Työsähköposti', 'Work email') : a('Käyttäjätunnus', 'Username')}
               autoComplete="username"
               value={username}
               onChange={setUsername}
@@ -405,6 +413,9 @@ function Studio({
                 : []),
               ['media', 'Image', a('Kuvat', 'Media'), Media],
               ['codes', 'Grid2X2', a('QR-koodit', 'QR codes'), Codes],
+              ...(role === 'staging-admin'
+                ? [['releases', 'CalendarDays', a('Ohjelmat ja kupongit', 'Programmes and coupons')]]
+                : []),
               ...(surveys ? [['surveys', 'Mail', a('Osallistujat ja kyselyt', 'Guests and surveys')]] : []),
             ]),
     ...(guide
@@ -727,6 +738,7 @@ export default function Admin() {
           <Login
             a={a}
             named={session.named}
+            sharedStaff={session.sharedStaff}
             mfa={session.mfa}
             setup={session.setup}
             campus={session.campus}

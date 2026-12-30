@@ -14,6 +14,18 @@ const allowed = new Set([
 ])
 
 const cronPaths = { guide: null, outbox: '/api/cron', backup: '/api/backup' }
+const sharedKeys = ['GUIDE_KLUBI_URL', 'GUIDE_KLUBI_MFA_KEY']
+function sharedSettings(envs, service) {
+  const values = envs.filter((e) => sharedKeys.includes(e.key))
+  if (!values.length) return []
+  if (
+    service !== 'guide' ||
+    new Set(values.map((e) => e.key)).size !== sharedKeys.length ||
+    values.some((e) => e.type !== 'sensitive' || e.customEnvironmentIds?.length)
+  )
+    throw Error('Check shared Klubi settings')
+  return sharedKeys
+}
 const mailKeys = ['GUIDE_KLUBI_BREVO_KEY', 'GUIDE_KLUBI_FROM', 'GUIDE_KLUBI_RECIPIENT']
 function mailSettings(envs, service) {
   const configured = envs.filter((e) => mailKeys.includes(e.key))
@@ -57,6 +69,7 @@ export function checkCampusPair(service, pajulahti, kisakallio) {
     // Validate scopes before excluding the campus selector and historical receipt metadata.
     const keys = new Set(p.env?.map((e) => e.key))
     mailSettings(p.env ?? [], service)
+    sharedSettings(p.env ?? [], service)
     if (
       !keys.size ||
       keys.size !== p.env.length ||
@@ -91,7 +104,7 @@ export function checkCampusPair(service, pajulahti, kisakallio) {
 
 export function previewTarget(p, domains, envs) {
   const active = p.targets?.production
-  const expected = new Set([...allowed, ...mailSettings(envs, 'guide')])
+  const expected = new Set([...allowed, ...sharedSettings(envs, 'guide'), ...mailSettings(envs, 'guide')])
   if (
     p.name !== project ||
     !/^prj_[a-zA-Z0-9]+$/.test(p.id) ||

@@ -1,6 +1,6 @@
 # One Klubi membership and one staff sign-in
 
-Pajulahti and Kisakallio use one Klubi database per environment as the source of truth. This is the [project rule](../AGENTS.md#shared-klubi-and-staff-access). The current schema 8 guides still store accounts locally. Changing the rules does not migrate those records or activate staff access.
+Pajulahti and Kisakallio use one Klubi database per environment as the source of truth. This is the [project rule](../AGENTS.md#shared-klubi-and-staff-access). The two protected schema 8 guides keep campus operations local. Each uses its own restricted connection to the independent shared database. The public sample, disposable single-campus fixtures and closed production profile are separate.
 
 ## What follows the person
 
@@ -23,6 +23,16 @@ Assign the designated work identity these permissions **on both campuses**. Keep
 | Edit and preview guide content, publish a reviewed revision | Production, deployment controls, database ownership and secrets |
 
 Existing reception, editor and publisher accounts retain their current permissions. Record the actor, action, campus, timestamp and affected record for changes. Verify that changing the destination in a request cannot switch the authorised campus. Revoking just one campus grant must leave the other campus usable.
+
+## Staging operation
+
+Use the work email at either staff sign-in. On first sign-in only, enter the private setup code, choose a password of at least 12 characters and enter a fresh six-digit authenticator code. The same enrolment works on both hosts. The second sign-in must use a later authenticator code. Leave setup blank after activation. Staff sessions expire after eight hours. A separate private reception code opens the designated test membership without sending real email. Keep it separate from staff access.
+
+The [database definition](../postgres/shared.sql) and [role grants](../postgres/shared-grants.sql) are operator inputs. Provision each campus login without role memberships and bind it to its campus database UUID and environment. Supply GUIDE_KLUBI_URL per campus and the dedicated shared authority's GUIDE_KLUBI_MFA_KEY as sensitive settings on the two protected guide projects only. Keep both values out of the web bundle, logs, jobs and production. Both bindings must be enabled together. Do not copy existing campus MFA rows. Use a single new enrolment with the klubi-staging context, one staff row and a separate grant per campus. Disable an identity centrally to end all staff sessions. Deleting one campus grant cascades to its host sessions only.
+
+Run the [paired test](../tests/shared-postgres.js) against a disposable PostgreSQL cluster after building the guide. The [migration function](../postgres/shared-import.sql) accepts a campus, its bound source UUID, a JSON array of membership rows and an array of member receipts. Keep stay receipts local. Import both frozen sources in one transaction. Repeating unchanged rows must preserve the mapping. A changed identity or duplicate email stops the transaction. Remove the import function after reconciling counts. Keep previous campus member tables inaccessible to the runtime to prevent fallback.
+
+The dedicated staging project has its own recovery history and daily snapshot schedule. Before restoring, fence both guide logins and reconcile any changes to membership or consent. Restore to an isolated branch and verify mappings and receipts. Clear staff and member sessions and login challenges, disable staff and require fresh MFA enrolment before reopening. A campus-only restore must leave shared identities untouched and keep the old local roster fenced.
 
 ## Transition checks
 

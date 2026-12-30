@@ -20,6 +20,8 @@ const grants = {
   'export-lead': ['export', 'dashboard'],
 }
 export function permits(staff, permission) {
+  if (staff?.role === 'staging-admin' && staff.shared === true)
+    return ['guide', 'edit', 'publish', 'reception', 'dashboard'].includes(permission)
   return !!staff && Object.hasOwn(grants, staff.role) && grants[staff.role].includes(permission)
 }
 
@@ -70,10 +72,24 @@ export async function provisionStaff(store, action, name, role, factor = null) {
 }
 
 export function staffAccounts(store, staffCookie, options, fail, factor = null) {
+  const shared = !!store.factor
+  if (shared && factor !== store.factor) throw Error('Shared staff access requires MFA')
   const attempt = loginLimiter('staff', 8)
   const pattern = new RegExp('(?:^|; *)' + staffCookie + '=([a-f0-9]{64})(?:;|$)')
   const keyOf = (req) => digest(req.headers.cookie?.match(pattern)?.[1] || '')
-  function lookup(sql, req, lock = false) {
+  async function lookup(sql, req, lock = false) {
+    if (shared) {
+      const db = sql.accounts ? await sql.accounts() : sql
+      return db.get(
+        `SELECT a.username,g.campus,g.staff_role AS role,true AS shared FROM sessions s
+        JOIN auth a ON a.username=s.username JOIN staff_grants g ON g.username=a.username AND g.campus=s.campus
+        WHERE s.key=? AND s.expires>? AND s.campus=? AND NOT a.disabled AND a.hash IS NOT NULL` +
+          (lock ? ' FOR SHARE OF a,g,s' : ''),
+        keyOf(req),
+        Date.now(),
+        store.campus,
+      )
+    }
     return sql.get(
       `SELECT a.username,a.campus,a.staff_role AS role FROM sessions s JOIN auth a ON a.username=s.username
         WHERE s.key=? AND s.expires>? AND NOT a.disabled AND a.hash IS NOT NULL` +
@@ -92,13 +108,36 @@ export function staffAccounts(store, staffCookie, options, fail, factor = null) 
     async (sql) => {
       const staff = await lookup(sql, req, true)
       if (!staff) return { status: 401, error: 'login' }
-      if (staff.campus !== req.staff?.campus || staff.role !== req.staff?.role || !permits(staff, permission))
+      if (
+        staff.username !== req.staff?.username ||
+        staff.campus !== req.staff?.campus ||
+        staff.role !== req.staff?.role ||
+        !permits(staff, permission)
+      )
         return { status: 403, error: 'forbidden' }
+      if (shared && req.method !== 'GET') {
+        const db = sql.accounts ? await sql.accounts() : sql
+        const action = String(req.route?.path ?? permission)
+        const subject = String(req.params?.id ?? req.body?.id ?? '').slice(0, 80)
+        await db.run(
+          'INSERT INTO activity(actor,campus,action,subject) VALUES(?,?,?,?)',
+          staff.username,
+          staff.campus,
+          action,
+          subject,
+        )
+      }
     }
 
   async function login(req, res) {
     const { password, code, username: name } = req.body || {}
-    const username = normalize(name)
+    const username =
+      shared &&
+      typeof name === 'string' &&
+      name.trim().length <= 254 &&
+      /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(name.trim())
+        ? name.trim().toLowerCase()
+        : normalize(name)
     if (!username || typeof password !== 'string' || password.length < 12 || password.length > 256)
       return fail(res, 400, 'password')
     const now = Date.now()
@@ -107,8 +146,11 @@ export function staffAccounts(store, staffCookie, options, fail, factor = null) 
     const session = secret()
     const success = await store.write(async (sql) => {
       const user = await sql.get(
-        'SELECT setup,setup_expires,hash,salt,mfa_secret,mfa_step FROM auth WHERE username=? AND NOT disabled FOR UPDATE',
+        shared
+          ? 'SELECT setup,setup_expires,hash,salt,mfa_secret,mfa_step FROM auth a JOIN staff_grants g USING(username) WHERE username=? AND NOT disabled AND g.campus=? FOR UPDATE OF a FOR SHARE OF g'
+          : 'SELECT setup,setup_expires,hash,salt,mfa_secret,mfa_step FROM auth WHERE username=? AND NOT disabled FOR UPDATE',
         username,
+        ...(shared ? [store.campus] : []),
       )
       const salt = user?.salt || secret()
       const hash = await derive(
@@ -137,10 +179,13 @@ export function staffAccounts(store, staffCookie, options, fail, factor = null) 
       if (factor) await sql.run('UPDATE auth SET mfa_step=? WHERE username=?', step, username)
       await sql.run('DELETE FROM sessions WHERE expires<=? OR key=?', now, keyOf(req))
       await sql.run(
-        'INSERT INTO sessions(key,username,expires) VALUES(?,?,?)',
+        shared
+          ? 'INSERT INTO sessions(key,username,expires,campus) VALUES(?,?,?,?)'
+          : 'INSERT INTO sessions(key,username,expires) VALUES(?,?,?)',
         digest(session),
         username,
         now + duration,
+        ...(shared ? [store.campus] : []),
       )
       await accepted(sql)
       return true

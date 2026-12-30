@@ -3,7 +3,7 @@
 import { z } from 'zod'
 import { stagingOrigin } from './staging.js'
 export { stagingOrigin as platformOrigin } from './staging.js'
-export { postgresStore as platformStore } from './postgres/store.js'
+export { previewStore as platformStore } from './postgres/shared.js'
 export const sessionPrefix = '__Host-guide-staging-'
 export const assetsDirectory = 'public'
 
@@ -60,6 +60,7 @@ export function klubiMail(env) {
   if (!['test', 'staging'].includes(env.GUIDE_PG_ENV)) return null
   return {
     real: brevo(env),
+    shared: !!env.GUIDE_KLUBI_URL,
     accepts: (email) => /^test-[a-f0-9]{24}@klubi\.example\.invalid$/.test(email),
     send({ text }, res, { nonce, challenge, options, lifetime }) {
       // The simulated inbox only needs the plain fallback. Keep HTML out of cookies.

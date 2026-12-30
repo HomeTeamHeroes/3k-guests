@@ -1,6 +1,6 @@
 # Klubi preview
 
-Use fictional records except for the single approved verification inbox described below. The customer deployment has no simulated mail or membership import. The public sample has browser-local data. The deployed guides still store accounts locally. The [shared database transition](SHARED_KLUBI.md) replaces the two rosters with one membership and one staff sign-in across campuses. Anyone with preview access and an exact test address can retrieve a simulated code for that address.
+Use fictional records except for the privately provisioned staging identities and any approved verification inbox described below. The customer deployment has no simulated mail or membership import. The public sample has browser-local data. Both guides use [shared Klubi and staff accounts](SHARED_KLUBI.md). Sign in separately on each host using the same account. The privately provisioned test customer uses **Use a reception code** on either campus. The browser test inbox never issues a code for that address. No marketing permission or mailbox verification is inferred from provisioning. Anyone with preview access and an exact test address can retrieve a simulated code for that address.
 
 ## Verification email templates
 

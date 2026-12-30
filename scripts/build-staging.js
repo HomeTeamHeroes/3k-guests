@@ -74,7 +74,7 @@ if (production) {
   await copy(candidate ? 'scripts/production-candidate.js' : 'scripts/production-entry.js', 'server.js')
   await copy('scripts/production-profile.js', 'deployment.js')
 } else {
-  for (const file of ['server.js', 'staging.js', 'deployment.js']) await copy(file)
+  for (const file of ['server.js', 'staging.js', 'deployment.js', 'postgres/shared.js']) await copy(file)
 }
 await copy('dist/pilot/index.html', 'dist/index.html')
 for (const name of ['mark.svg', 'images/logo.svg', 'images/logo-color.svg'])

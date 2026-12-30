@@ -274,6 +274,7 @@ export function MemberProfile({ m, a, run, scope, lang, notify }) {
         </summary>
         {m.receipts.map((r, i) => (
           <p key={i}>
+            {r.campus && (r.campus === 'pajulahti' ? 'Pajulahti · ' : 'Kisakallio · ')}
             {r.title[lang] || r.title.fi} · {date(r.usedAt)}
           </p>
         ))}

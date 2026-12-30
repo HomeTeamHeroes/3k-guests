@@ -4,7 +4,7 @@ A Finnish, English and Swedish guest guide for Pajulahti and Kisakallio. The pub
 
 ## Test a feature on Vercel
 
-Sign in to Vercel to open either full preview. The [shared account rules](ops/SHARED_KLUBI.md) specify one Klubi database and one staff identity with MFA across both campuses. The current previews still use separate Neon databases and campus logins pending migration. Each campus keeps its private images, test outbox and encrypted backups. Use fictional data for the exercises below. The customer environment is closed.
+Sign in to Vercel to open either full preview. The [shared account rules](ops/SHARED_KLUBI.md) specify one Klubi database and one staff identity with MFA across both campuses. The protected guides use separate Neon databases for campus operations and a dedicated shared database for Klubi and staff access. Sign in on each host with the same identity and a fresh code. Each campus keeps its private images, test outbox and encrypted backups. Use fictional data for the exercises below. The customer environment is closed.
 
 | Campus | Guest preview | Staff preview |
 | --- | --- | --- |
@@ -40,7 +40,7 @@ The separate demos still keep public receipts in the browser. Earlier anonymous 
 | Event participants | Guests signed into a visible programme during their stay, optionally restricted to one event and stay tags |
 | Tagged members or participants | A signed-in member or current participant with any selected tag |
 
-Until the [shared database transition](ops/SHARED_KLUBI.md#transition-checks), test each protected campus with its own fictional records. In **Klubi**, staff can add a member and edit their tags. Give the personal code privately to its member. Use **Sign in or join Klubi → Use a reception code** for these memberships. **Replace code** ends their sessions. The local two-campus demo uses a shared fictional roster.
+Test one fictional member on both protected guides using the [shared account checks](ops/SHARED_KLUBI.md#phone-acceptance). In **Klubi**, staff can add a member and edit their tags. Give the personal code privately to its member. Use **Sign in or join Klubi → Use a reception code** for these memberships. **Replace code** ends their sessions. The local two-campus demo uses a shared fictional roster.
 
 #### Self-service phone review
 

@@ -21,7 +21,7 @@
     "test:pilot-phone": "node --test --test-concurrency=1 tests/pilot-phone.js",
     "test:arrivals": "node --test --test-concurrency=1 tests/arrival-postgres.js",
     "test:arrival-load": "node --experimental-test-module-mocks --test --test-concurrency=1 tests/arrival-load.js",
-    "test:postgres": "node --test --test-concurrency=1 tests/postgres.js tests/staff-postgres.js tests/staff-privacy.js tests/content.test.js tests/assistant-edits.test.js tests/mcp.test.js tests/surveys.test.js tests/coupons.test.js tests/blob-postgres.js tests/outbox-postgres.js tests/arrival-postgres.js tests/public.test.js tests/recovery-postgres.js tests/security-postgres.js tests/staging-postgres.js tests/production-runtime.js tests/production-postgres.js",
+    "test:postgres": "node --test --test-concurrency=1 tests/postgres.js tests/staff-postgres.js tests/shared-postgres.js tests/staff-privacy.js tests/content.test.js tests/assistant-edits.test.js tests/mcp.test.js tests/surveys.test.js tests/coupons.test.js tests/blob-postgres.js tests/outbox-postgres.js tests/arrival-postgres.js tests/public.test.js tests/recovery-postgres.js tests/security-postgres.js tests/staging-postgres.js tests/production-runtime.js tests/production-postgres.js",
     "backup": "node scripts/recovery.js backup",
     "backup:check": "node scripts/recovery.js check",
     "restore": "node scripts/recovery.js restore",

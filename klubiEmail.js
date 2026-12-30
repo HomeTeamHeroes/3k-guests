@@ -81,7 +81,13 @@ export function installKlubiEmail({
     // Send only after commit, never while holding a database connection.
     return async (res) => {
       try {
-        const purpose = Array.isArray(intent) ? 'change' : intent === 'recover' ? 'recover' : member ? 'login' : 'join'
+        const purpose = Array.isArray(intent)
+          ? 'change'
+          : intent === 'recover'
+            ? 'recover'
+            : member
+              ? 'login'
+              : 'join'
         const message = klubiMessage({ lang, campus, email, code, intent: purpose })
         if (real) {
           await mail.real.send(message)
@@ -182,7 +188,7 @@ export function installKlubiEmail({
     await sql.run('DELETE FROM klubi_sessions WHERE key=? OR expires<=?', session(req), now)
     const token = secret()
     const duration = remember ? 90 * day : day
-    await sql.run('INSERT INTO klubi_sessions VALUES(?,?,?)', digest(token), id, now + duration)
+    await sql.run('INSERT INTO klubi_sessions VALUES(?,?,?)', session(req, token), id, now + duration)
     return (res) => {
       clear(res)
       res.cookie(cookie, token, remember ? { ...options, maxAge: duration } : options).json({ ok: true })
