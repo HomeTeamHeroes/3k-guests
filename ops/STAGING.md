@@ -4,14 +4,14 @@
 
 ## Matching campus settings
 
-Treat the two previews as a pair. Compare each service with its counterpart before and after changing settings. Record any differences and keep the change open until both campuses are verified. Preserve the last working backup schedule throughout. Never copy secrets or records between campuses to resolve a difference.
+Treat the two previews as a pair. Follow the [shared account rules](SHARED_KLUBI.md) for Klubi and staff access. The steps below describe the current campus deployments. Compare each service with its counterpart before and after changing settings. Record any differences and keep the change open until both campuses are verified. Preserve the last working backup schedule throughout. Never copy secrets or records between campuses to resolve a difference.
 
 1. Run `npm run preview:check` with the authenticated Vercel CLI. It checks all six projects for matching runtime settings, protection, environment key scopes, storage types (encrypted or sensitive) and schedules. Workers and backups must run at minutes 00 and 30 UTC. Review the reported build revisions separately. The routine publisher still targets only Pajulahti.
 2. Compare Neon project defaults and active endpoint settings. Both previews use Frankfurt, PostgreSQL 18, 0.25 CU minimum and maximum, a 300-second idle timeout and seven days of restore history. Check both endpoints after any change to the defaults.
 3. Check each private Frankfurt Blob store and EU R2 bucket for matching access, lifecycle and recovery policies. Verify continuous backups, local-only mail handling and the expected campus against each deployment. The CLI check does not compare secret values or validate these provider policies.
 4. Confirm the next scheduled worker runs and independently verify [signed backup receipts](RECOVERY.md#continuous-preview-backups) for both campuses. Compare usage over the same time window. Different traffic and costs alone do not indicate different settings.
 
-Project identifiers, origins, campus selectors, credentials, keys, data and recovery history belong to the individual campus. Pajulahti defaults to its own campus when the selector is absent. A backup writer may need its own previous release and transition time to verify older receipts.
+Project identifiers, origins, campus selectors, service credentials, keys, campus records and campus recovery history belong to the individual campus. Back up the shared Klubi database and staff identity records independently. Pajulahti defaults to its own campus when the selector is absent. A backup writer may need its own previous release and transition time to verify older receipts.
 
 ## Arrival and outbox checks
 
@@ -68,7 +68,7 @@ For the [staff sessions](PILOT.md), verify the protected links and named account
 
 ## Kisakallio
 
-Use the [Kisakallio guide](https://kisakallio-guide-stg-1228.vercel.app/) and [staff preview](https://kisakallio-guide-stg-1228.vercel.app/admin). The two previews share code. Each holds its own copy of the shared document and one campus document. A staff account, API key, photo or backup from one preview must never be copied into the other.
+Use the [Kisakallio guide](https://kisakallio-guide-stg-1228.vercel.app/) and [staff preview](https://kisakallio-guide-stg-1228.vercel.app/admin). The two previews share code. Each holds its own copy of the shared document and one campus document. Use a single staff identity with explicit campus grants after migration. Never copy credential rows, API keys, photos or backups from one preview into the other.
 
 Use `GUIDE_PREVIEW_CAMPUS=kisakallio` for the fresh sample migration, app, operator commands, outbox, backup and isolated restore. The existing Pajulahti preview defaults to `pajulahti`. Each database enforces its campus with SQL constraints. The server checks its campus on startup, for each transaction and when reading public content. A mismatched deployment must fail closed. SQLite import and legacy upgrades remain Pajulahti-only.
 

@@ -9,4 +9,11 @@
 
 ## Campus settings
 
-Keep Pajulahti and Kisakallio configured identically within the same environment. Plan, apply and verify settings changes for both campuses together. Follow the [paired preview checks](ops/STAGING.md#matching-campus-settings) before and after each change. Keep identities, data, credentials, storage and recovery history separate. Report any mismatch or unverified setting. This rule never authorizes a production change.
+Keep Pajulahti and Kisakallio configured identically within the same environment. Plan, apply and verify settings changes for both campuses together. Follow the [paired preview checks](ops/STAGING.md#matching-campus-settings) before and after each change. Report any mismatch or unverified setting. This rule never authorizes a production change.
+
+### Shared Klubi and staff access
+
+- Use **one Klubi database per environment** for both campuses. Each customer has one stable membership ID, verified email, profile, optional marketing preference and history. Registration, API import, backup CSV import, email changes and withdrawal must use the same records from either campus. Keep the originating campus on coupons, redemptions, purchases, rewards and event links. Respect each offer's eligibility and redemption rules.
+- Use one personal staff identity and one MFA enrollment per person across both campuses. Authorize each campus and capability on the server. The designated staging administrator may manage reception and Klubi, edit content and publish at both campuses. This grant does not extend to other staff, exports, infrastructure administration or production. Keep personal addresses, setup codes and MFA material out of Git.
+- Keep campus content, stays, survey responses, service credentials, private files and campus recovery histories separate. Protect and back up shared records independently. Never copy passwords or MFA seeds between campus databases. Keep test, staging and production isolated.
+- During migration, preserve existing records and receipts. Reconcile campus-local IDs explicitly and review conflicting accounts before linking them. Verify one registration, repeat import, consent withdrawal, email change, session revocation and staff permissions from both campuses before switching over. Follow the [transition checks](ops/SHARED_KLUBI.md#transition-checks).

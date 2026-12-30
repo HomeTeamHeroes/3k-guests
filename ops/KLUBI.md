@@ -1,6 +1,12 @@
 # Klubi preview
 
-Use fictional records except for the single approved verification inbox described below. The customer deployment has no simulated mail or membership import. The public sample has browser-local data. Each protected preview has its own database. Anyone with preview access and an exact test address can retrieve a simulated code for that address.
+Use fictional records except for the single approved verification inbox described below. The customer deployment has no simulated mail or membership import. The public sample has browser-local data. The deployed guides still store accounts locally. The [shared database transition](SHARED_KLUBI.md) replaces the two rosters with one membership and one staff sign-in across campuses. Anyone with preview access and an exact test address can retrieve a simulated code for that address.
+
+## Verification email templates
+
+Open the [protected email gallery](https://3k-guests-git-review-jussi-saarinens-projects.vercel.app/klubi-emails/) to compare signup, sign-in, recovery and reception address changes in Finnish, English and Swedish. The sample code has no access to the app. Previewing a message sends no email.
+
+The app renders [HTML and plain text](../klubiTemplates.js) together. The same guest form selects signup for a new address and sign-in for an existing member. Recovery has its own instructions. Reception address changes remain simulated. The official white logo is a PNG rendered from the supplied SVG. Use an immutable public image URL without recipient details so email readers can fetch it without Vercel sign-in.
 
 ## Brevo phone test
 
@@ -8,8 +14,8 @@ The two protected guide projects can deliver verification codes to one approved 
 
 1. Follow the [paired checks](STAGING.md#matching-campus-settings). Use the same verified Brevo sender and approved test recipient on both campuses. Generate a separate expiring API key for each staging guide.
 2. In each protected guide project's stable environment, set all three variables as **Sensitive**. Use `GUIDE_KLUBI_BREVO_KEY` for the campus API key, `GUIDE_KLUBI_FROM` for the verified sender address and `GUIDE_KLUBI_RECIPIENT` for the sole approved recipient. No display names or address lists. Partial configuration fails closed.
-3. Check both projects and stage the same reviewed package on both. Confirm the protected wallet reports `klubiMail: "pilot"` and the other campus returns 404. Request one code from each guide, use the matching inbox message in the original browser, and finish with fictional names. Sign out and sign back in. Check that the account and coupons stay separate.
-4. Real codes go to Brevo only. Generated addresses still use the simulated inbox. Imports and reception email changes remain fictional. The app does not subscribe the tester to marketing, send surveys or sync with another membership service. The real address and membership are stored in the campus database and backups. Brevo processes the verification message.
+3. Check both projects and stage the same reviewed package on both. Confirm the protected wallet reports `klubiMail: "pilot"` and the other campus returns 404. Request one code from each guide, use the matching inbox message in the original browser, and finish with fictional names. Sign out and sign back in. Before migration, expect separate accounts. After migration, verify the same membership ID and apply each offer’s eligibility and use limits.
+4. Real codes go to Brevo only. Generated addresses still use the simulated inbox. Imports and reception email changes remain fictional. The app does not subscribe the tester to marketing, send surveys or sync with another membership service. The real address and membership are stored in the membership database and its backups. Brevo processes the verification message.
 5. To end the test, revoke both dedicated keys, remove all three settings on both guides and redeploy the checked package. Verify simulated-only mode and follow the campus erasure procedure for the test accounts. Do not restore an older deployment with live credentials.
 
 ## Reception rehearsal

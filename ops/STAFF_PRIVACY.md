@@ -1,6 +1,6 @@
 # Staff access and privacy rehearsal
 
-**Pajulahti and Kisakallio remain closed.** Use one private roster and decision log per campus. Keep the two sets of accounts, approvals, exports and recovery records separate. The exercise below used fictional people and disposable keys. No production staff accounts were created.
+**Pajulahti and Kisakallio remain closed.** Use [one named staff identity with explicit campus grants](SHARED_KLUBI.md#staging-administrator). Keep campus approvals, exports and operational recovery records separate. The exercise below describes the earlier campus-local model. The exercise below used fictional people and disposable keys. No production staff accounts were created.
 
 ## Results on 30 December 2026
 
@@ -19,7 +19,7 @@ Each case started with three stays. Reception removed one, leaving its detached 
 
 ## Private roster template
 
-Copy this blank row into the organisation's controlled system before entering names. Use one row per named account and one role per account. Keep setup codes, passwords, enrolment images and authenticator secrets out of the roster.
+Copy this blank row into the organisation's controlled system before entering names. Record one row per identity and campus grant. Reference the same identity for both campuses. Record the approved actions for the designated staging administrator. Keep setup codes, passwords, enrolment images and authenticator secrets out of the roster.
 
 | Campus and environment | Named person and account | Role and business need | Approver and date | MFA enrolment and access test | Review or end date | Reset or revocation evidence |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -34,7 +34,7 @@ Copy this blank row into the organisation's controlled system before entering na
 | Export lead | Export numeric ratings for one campaign | Email fields, guest lookup, campaign changes and publishing |
 
 1. The staff lead confirms the purpose of each grant and names publishers and export leads separately. Record the approved campaign, destination and disposal date for each export. A lead can select a campaign by ID. The role itself does not enforce a separate allowlist of campaigns per person.
-2. IT verifies the person's identity privately before enrolment or a reset. Agree who performs that check and how to escalate a lost phone. Deliver enrolment material individually. Follow the [staff procedure](../postgres/README.md#staff-access) in a rehearsal environment.
+2. IT verifies the person's identity privately before enrolment or a reset. Agree who performs that check and how to escalate a lost phone. Deliver enrolment material individually. The [campus-local staff procedure](../postgres/README.md#staff-access) applies only to the existing isolated rehearsal. Do not use it to create duplicate identities for shared access.
 3. Before access approval, staff and IT check the permitted action, a denied request, sign-out on a shared device and a reset. Confirm that old sessions fail. Check the campus network with several staff signing in together. Record exceptions and results without guest details.
 4. On departure or role change, revoke the old grant. Check an already-open session, outstanding exports and the account's status. Record who verified the result and when.
 

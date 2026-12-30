@@ -7,7 +7,7 @@ Pidä kummallakin kampuksella oma harjoitus. Varaa ryhmää kohti 55 minuuttia j
 | Pajulahti | [Vierasopas](https://pajulahti-guide-stg-1228.vercel.app/pajulahti) | [Vieraat](https://pajulahti-guide-stg-1228.vercel.app/admin/surveys) | [Sisältö](https://pajulahti-guide-stg-1228.vercel.app/admin) | `npm run pilot:roster -- pajulahti` |
 | Kisakallio | [Vierasopas](https://kisakallio-guide-stg-1228.vercel.app/kisakallio) | [Vieraat](https://kisakallio-guide-stg-1228.vercel.app/admin/surveys) | [Sisältö](https://kisakallio-guide-stg-1228.vercel.app/admin) | `npm run pilot:roster -- kisakallio` |
 
-Tarkista osoitteen alusta kampuksen nimi jokaisella laitteella. Käytä kampuksen omia testitunnuksia, CSV-tiedostoa, ohjelmia ja Klubi-jäsentä. Tietoja ei siirretä kampusten välillä.
+Tarkista osoitteen alusta kampuksen nimi jokaisella laitteella. Nykyisessä harjoituksessa kummallakin kampuksella on vielä omat testitunnukset ja Klubi-jäsenet. [Yhteiseen Klubi-tietokantaan siirtymisen jälkeen](SHARED_KLUBI.md#phone-acceptance) käytä samaa jäsentä ja yhtä henkilökohtaista henkilökuntatunnusta molemmilla kampuksilla. Pidä majoitustiedot, vieraslistat ja ohjelmat kampuskohtaisina.
 
 **Käyttäkää vain kouluttajan osoittamaa suojattua testiympäristöä.** Oikeat vieraslistat, asiakaspalautteet, sähköpostit ja asiakkaiden QR-koodit eivät kuulu harjoitukseen. Jos ympäristö tai vastaanottaja on epäselvä, keskeyttäkää ja tarkistakaa asia kouluttajalta.
 

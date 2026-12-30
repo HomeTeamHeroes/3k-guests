@@ -4,6 +4,8 @@ import { z } from 'zod'
 import { rejected } from './guestRoutes.js'
 import { loginLimiter } from './loginLimits.js'
 import { digest, secret } from './surveyQueue.js'
+import { klubiMessage } from './klubiTemplates.js'
+export { klubiMessage }
 
 const lifetime = 10 * 60000
 const day = 86400000
@@ -16,29 +18,6 @@ const submitted = input.extend({
   code: z.string().regex(/^\d{6}$/),
   remember: z.boolean(),
 })
-
-export function klubiMessage({ lang, campus, email, code }) {
-  const site = campus === 'pajulahti' ? 'Pajulahti' : 'Kisakallio'
-  const [title, body] = {
-    fi: [
-      'Klubi-koodi',
-      'Koodi on voimassa 10 minuuttia. Älä jaa sitä. Jos et pyytänyt koodia, voit jättää viestin huomiotta.',
-    ],
-    en: [
-      'Klubi code',
-      'Your code expires in 10 minutes. Do not share it. If you did not request it, ignore this message.',
-    ],
-    sv: [
-      'Klubbkod',
-      'Koden gäller i 10 minuter. Dela den inte. Om du inte bad om en kod kan du bortse från meddelandet.',
-    ],
-  }[lang]
-  return {
-    to: email,
-    subject: site + ' · ' + title,
-    text: site + ' · ' + title + '\n\n' + code + '\n\n' + body,
-  }
-}
 
 // Inject a dedicated transaction-only transport after sender approval.
 // Never expose a browser inbox or send an OTP to a reserved test address.
@@ -102,7 +81,8 @@ export function installKlubiEmail({
     // Send only after commit, never while holding a database connection.
     return async (res) => {
       try {
-        const message = klubiMessage({ lang, campus, email, code })
+        const purpose = Array.isArray(intent) ? 'change' : intent === 'recover' ? 'recover' : member ? 'login' : 'join'
+        const message = klubiMessage({ lang, campus, email, code, intent: purpose })
         if (real) {
           await mail.real.send(message)
           mail.clear(res, challenge, options)
