@@ -52,8 +52,14 @@ export async function runOutbox(store, clock = () => new Date()) {
   const { claim, count } = await store.write(async (sql) => {
     const now = clock()
     const time = now.getTime()
-    for (const table of ['visit_sessions', 'klubi_sessions', 'sessions', 'login_limits'])
-      await sql.run('DELETE FROM ' + table + ' WHERE expires<=?', time)
+    // The campus worker has no access to retired accounts or the shared database.
+    const { retired } = await sql.get(
+      `SELECT EXISTS (SELECT FROM pg_constraint WHERE conrelid='guide.coupon_uses'::regclass
+       AND conname='member_receipts_retired' AND contype='c') AS retired`,
+    )
+    const tables = ['visit_sessions', 'login_limits']
+    if (!retired) tables.push('klubi_sessions', 'sessions')
+    for (const table of tables) await sql.run('DELETE FROM ' + table + ' WHERE expires<=?', time)
     await sql.run('UPDATE invitations SET token=NULL WHERE token IS NOT NULL AND expires<=?', time)
     return claimDue(sql, now)
   })

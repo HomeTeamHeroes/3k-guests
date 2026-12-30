@@ -39,6 +39,22 @@ async function fixture(t, n = 1, due = '2026-03-29T03:30') {
 const skipped = () => new Date('2026-03-29T01:00Z')
 const later = () => new Date('2026-03-29T01:03Z')
 
+test('Campus invitations still run after local member and staff sessions are retired', async (t) => {
+  const { target, store } = await fixture(t)
+  await target.owner.write(async (sql) => {
+    await sql.run(
+      'ALTER TABLE guide.coupon_uses ADD CONSTRAINT member_receipts_retired CHECK (member IS NULL) NOT VALID',
+    )
+    await sql.run(`REVOKE ALL ON guide.klubi_sessions, guide.sessions FROM "${target.name}"`)
+  })
+  await assert.rejects(
+    store.read((sql) => sql.all('SELECT * FROM klubi_sessions')),
+    /permission denied/,
+  )
+  assert.equal((await runOutbox(store, skipped)).released, 1)
+  assert.equal((await runOutbox(store, skipped)).pending, 0)
+})
+
 test('Concurrent triggers catch up a missed Helsinki hour in bounded batches without changing released tokens', async (t) => {
   const { store, rows } = await fixture(t, 1101)
   assert.equal((await runOutbox(store, () => new Date('2026-03-29T00:59Z'))).released, 0)

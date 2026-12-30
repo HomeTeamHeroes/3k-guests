@@ -34,6 +34,8 @@ Run the [paired test](../tests/shared-postgres.js) against a disposable PostgreS
 
 The dedicated staging project has its own recovery history and daily snapshot schedule. Before restoring, fence both guide logins and reconcile any changes to membership or consent. Restore to an isolated branch and verify mappings and receipts. Clear staff and member sessions and login challenges, disable staff and require fresh MFA enrolment before reopening. A campus-only restore must leave shared identities untouched and keep the old local roster fenced.
 
+Before revoking access to local identities, deploy the paired outbox workers that recognise the retirement constraint. In the same transaction as the revocation, expire local sessions and add `ALTER TABLE guide.coupon_uses ADD CONSTRAINT member_receipts_retired CHECK (member IS NULL) NOT VALID` to each campus. This preserves historical receipts and blocks new local member receipts. Workers then skip retired session tables while continuing to process local invitations and visit sessions. Verify both jobs without granting workers shared account access.
+
 ## Transition checks
 
 1. **Inventory both sources.** Use the [paired checks](STAGING.md#matching-campus-settings). Take independent recoverable checkpoints and reconcile member, receipt and active staff counts. Test the migration on disposable copies first. Keep real contacts, MFA material and record-level reconciliation outside Git.
