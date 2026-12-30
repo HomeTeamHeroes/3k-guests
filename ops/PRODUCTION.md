@@ -11,7 +11,7 @@ On 29 December 2026 both campuses had separate guide, outbox and backup projects
 | Production check | Pajulahti | Kisakallio |
 | --- | --- | --- |
 | Vercel Marketplace Neon | PostgreSQL 18, Frankfurt | PostgreSQL 18, Frankfurt |
-| Compute and recovery history | 0.25 CU, five-minute idle timeout, one day | 0.25 CU, five-minute idle timeout, one day |
+| Active compute and recovery history on 30 December | 0.25 CU, five-minute idle timeout, seven days | 0.25 CU, five-minute idle timeout, seven days |
 | Provider maintenance window, UTC | 01:00–02:00 | 00:00–01:00 |
 | Database | Schema 8, 18 empty application tables, eight unused sequences and three dormant roles | Schema 8, 18 empty application tables, eight unused sequences and three dormant roles |
 
@@ -19,7 +19,7 @@ After [PR #40](https://github.com/HomeTeamHeroes/3k-guests/pull/40) merged on 29
 
 Independent reads of both databases confirmed their project and branch bindings, all nine campus checks, four production constraints and the table counts above. The app, outbox and reader permissions passed positive and negative checks, including access to staff roles, invitation tokens, survey answers and session expiry. No service passwords were created. Anonymous HTTPS requests to the actual customer guide, admin and public guide API paths returned 404 on both undeployed sites.
 
-Keep the provider-assigned windows unchanged. The production restore history is shorter than the seven days on each preview. Record acceptance or agree a change with IT and the privacy owner. Existing-plan usage is metered. Recheck compute and storage costs before enabling scheduled activity.
+Keep the provider-assigned maintenance windows unchanged. Both production endpoints match the active preview compute settings. The production defaults for **new** endpoints remain 1 CU with an idle timeout of zero. Check the actual compute limits and suspend timeout on a recovery branch before use. Recheck metered compute and storage costs before enabling scheduled activity.
 
 Run `npm run build:campuses` to produce a separate closed guide, application candidate, outbox and backup writer for each campus. Keep the labelled paths together with the reviewed commit. The builder fixes the campus in each package. The candidate requires the matching Vercel host, Frankfurt project, production login, two guide documents, private image marker and paused queue. It rejects customer domains. A failed storage check returns 503. The closed package never mounts the application. Neither build publishes, connects a store or starts jobs.
 
@@ -131,7 +131,23 @@ Keep all three projects closed. For an approved private drill, check Vercel sign
 
 ## Paired recovery safeguards
 
-On 29 December 2026 both Frankfurt PostgreSQL 18 projects reported **one day** of restore history. A read of each production R2 bucket confirmed EU Standard storage, zero objects, no public development address, custom domain, CORS rule or bucket lock. The only lifecycle rule aborts incomplete multipart uploads after seven days. It neither protects nor expires completed backups. The private image stores were empty and unconnected. Both customer stacks remained undeployed.
+On 30 December 2026 both Frankfurt PostgreSQL 18 projects moved from one day to **seven days** of [Neon history](https://neon.com/docs/postgres/backup-restore/history-window). Separate reads confirmed 604800 seconds on each. Older discarded history cannot be recovered by extending the window. Verify the earliest available restore time before selecting a point.
+
+### Production archive policy
+
+The approved settings apply to each campus's separate EU Standard bucket. On 30 December the Cloudflare dashboard applied these settings and the API returned identical enabled rules. Both buckets were still empty with public access disabled, no custom domains and no CORS policy. All six production projects remained undeployed. No production backup ran and no owner key was issued during this change.
+
+| Prefix | [Deletion and overwrite lock](https://developers.cloudflare.com/r2/buckets/bucket-locks/) | [Lifecycle expiry](https://developers.cloudflare.com/r2/buckets/object-lifecycles/) |
+| --- | --- | --- |
+| `frequent/` including `frequent/receipts/` | 7 days from object creation | 7 days |
+| `daily/` including `daily/receipts/` | 30 days from object creation | 30 days |
+| `media/` including shared image receipts | Indefinite pending reference review | No age-based deletion |
+
+The midnight UTC slot is daily. The other half-hour slots are frequent. The existing seven-day incomplete multipart upload rule remains separate. Expiry is asynchronous. Once writes begin, record the first successful protected copies and verify actual removal after each deadline. Retain the independent receipts outside the bucket for the corresponding recovery window. Confirm remote expiry and any holds before disposing of local receipts. Keep release pins and older identities until all dependent copies are retired.
+
+**Shared images.** A new snapshot can reuse an older image. During the monthly restore exercise, check all retained manifests for each campus and key version before proposing disposal. Include retained history, undo data, outstanding holds and image receipts. If any manifest is unavailable or a reference is uncertain, keep the image protected. Record candidates for the privacy owner. Any lock change or deletion requires separate authorisation and protection for every still-referenced object. Never lift the whole media lock to clear one image. Keep administration separate from the bucket-scoped writer.
+
+**What was tested.** In an isolated EU test bucket, the dashboard disabled deletion of a zero-byte `frequent/` object with the seven-day rule enabled. Removal became available after the test rule was removed. The test object and bucket were removed. This verified the dashboard control. A denied API write or deletion and real time-based expiry still need observation on disposable data. No production object was used. Reconcile erasure requests before reopening a restored copy.
 
 ### Paired offline drills
 
@@ -156,9 +172,9 @@ The full rerun with a longer local timeout passed for both campuses. Pajulahti v
 
 | Decision or proof | Responsible party | Evidence before relying on recovery |
 | --- | --- | --- |
-| Source history | IT and privacy owner | Approve the seven-day Neon target and cost or document the exception. Restore an earlier fictional edit into an isolated branch. Reject inherited application credentials and confirm the original stays untouched. |
-| Archive retention | Privacy owner and storage administrator | Approve lock and expiry periods for `frequent/` and `daily/`. Keep `media/` protected for the lifetime of every referencing copy. Test deletion denial and eventual disposal on disposable data before applying an approved policy. |
-| Offline key | Service owner and alternate custodian | Generate a distinct offline age identity per campus. Rehearse retrieval when the primary custodian is unavailable and decrypt a test object. Record only the public recipient and custody evidence in the inventory. Preserve old keys through retention. |
+| Source history | IT and privacy owner | Verify available history, restore an earlier fictional edit into an isolated branch, reject inherited application credentials and confirm the original stays untouched. |
+| Archive retention | Privacy owner and storage administrator | Record the configured periods, prove deletion denial and eventual disposal, and review shared media references. |
+| Offline key | Service owner and alternate custodian | Complete the [offline custody procedure](OFFLINE_CUSTODY.md) independently for each campus. Demonstrate retrieval without the primary custodian. |
 | First writer | Release owner and operator | Authorise the restricted reader, store marker, scoped credentials, reviewed release and one scheduler. Require the campus and shared publications with history. Verify a manual run and retry, two consecutive automated half-hour slots and the midnight UTC copy with separate read-only access. Preserve signed receipts independently. |
 | Recovery and restart | Incident lead and service owner | Use the exact verified slot on a fresh isolated target, time owner response and provisioning, inspect the restored data and authorise a test restart. Confirm a fresh backup chain for any replacement identity. No guest traffic or mail during the exercise. |
 
@@ -166,7 +182,7 @@ If any check fails, keep access closed and preserve the original source, receipt
 
 ## Prepare independent recovery
 
-Plan for at most one hour of lost changes and restoration within four hours. Those targets require an end-to-end timed rehearsal. Keep the preview scheduler independent. No production timer or retention policy is activated by these instructions.
+Plan for at most one hour of lost changes and restoration within four hours. Those targets require an end-to-end timed rehearsal. Keep the preview scheduler independent. The [archive rules](#production-archive-policy) are configured. The production timers remain disabled.
 
 Use the reviewed commit and matching Node dependencies on isolated operator hosts. Pin the source UUID, Neon project and branch, backup release, trusted UTC slot, private Blob store and EU bucket in the recovery inventory. Agree on operator access, key handover, retention and incident exceptions with the owner. Establish an offline age identity and test recovery of that key before the first production backup.
 
