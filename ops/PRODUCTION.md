@@ -192,14 +192,33 @@ The updated writer also checks for publication history for each document before 
 
 The full rerun with a longer local timeout passed for both campuses. Pajulahti verified the restore in 9.09 seconds and restarted and rechecked in 81.90 seconds. Kisakallio took 8.14 and 84.16 seconds respectively. The sources stayed offline and both replacement services remained closed. The drills used simulated storage. Separate tests exercised the private destination marker with simulated metadata. Repeat that check against real isolated stores during the owner exercise.
 
+### Neon point-in-time rehearsal
+
+On 30 December 2026 both Frankfurt projects reported a seven-day recovery setting. The operator requested each campus's 07:00 UTC state in a separate temporary branch. The two documents and two original publications matched the [transfer checksums](#closed-content-transfer). Each temporary endpoint used 0.25 CU with a 300-second idle timeout.
+
+On each copy only, the operator saved fictional draft version 2, checked the committed content and then saved version 3. A second branch per campus used the intermediate timestamp. No write targeted either original database.
+
+| UTC on 30 December | Pajulahti | Kisakallio |
+| --- | --- | --- |
+| Initial restore time reported by Neon for 07:00 | 06:53:16 | 06:53:12 |
+| Fictional version 2 saved | 09:47:15 | 09:47:11 |
+| Requested intermediate point | 09:47:35 | 09:47:35 |
+| Intermediate point reported by Neon | 09:47:24 | 09:47:21 |
+| Fictional version 3 saved | 09:47:48 | 09:47:44 |
+| Restored draft / unchanged test parent / original | 2 / 3 / 1 | 2 / 3 / 1 |
+
+Neon reported earlier points than requested. The restored hashes, including unchanged live documents and histories, confirmed the expected state in each case. Each hosted copy had zero service roles able to log in. The stored source branch differed from the actual branch, so the [application identity check](../postgres/productionStore.js) could not pass. No hosted password was issued or used. The [loopback tests](../tests/production-postgres.js) separately verified rejection of existing app, worker and reader logins, cached publication reads and backup export after a branch mismatch at both campuses.
+
+All four temporary branches expired. A fresh inventory found only the original branch in each project. Both originals still matched their transfer checksums, sequence positions, empty operational tables and disabled roles. This proves a recent recovery point. Neither project was seven days old, so the full history window remains to be demonstrated. This exercise did not use an off-site archive or the owner's key.
+
 ### Activation decisions
 
 **Leave both writers off.** Record the following separately in each campus's private recovery inventory. A successful preview backup or a local test cannot satisfy these checks.
 
 | Decision or proof | Responsible party | Evidence before relying on recovery |
 | --- | --- | --- |
-| Source history | IT and privacy owner | Verify available history, restore an earlier fictional edit into an isolated branch, reject inherited application credentials and confirm the original stays untouched. |
-| Archive retention | Privacy owner and storage administrator | Record the configured periods, prove deletion denial and eventual disposal, and review shared media references. |
+| Source history | IT and privacy owner | [Recent points passed](#neon-point-in-time-rehearsal). Verify the oldest available point after both projects have accumulated seven days of history. |
+| Archive retention | Privacy owner and storage administrator | [Short test locks passed](STAGING.md#archive-retention-checks). Verify actual seven-day and 30-day automatic disposal and review shared media references. |
 | Offline key | Service owner and alternate custodian | Complete the [offline custody procedure](OFFLINE_CUSTODY.md) independently for each campus. Demonstrate retrieval without the primary custodian. |
 | First writer | Release owner and operator | Authorise the restricted reader, store marker, scoped credentials, reviewed release and one scheduler. Require the campus and shared publications with history. Verify a manual run and retry, two consecutive automated half-hour slots and the midnight UTC copy with separate read-only access. Preserve signed receipts independently. |
 | Recovery and restart | Incident lead and service owner | Use the exact verified slot on a fresh isolated target, time owner response and provisioning, inspect the restored data and authorise a test restart. Confirm a fresh backup chain for any replacement identity. No guest traffic or mail during the exercise. |

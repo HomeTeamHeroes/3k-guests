@@ -286,6 +286,15 @@ for (const campus of ['pajulahti', 'kisakallio']) {
       const revisions = Object.fromEntries(rows.map((row) => [row.id, row.rev]))
       assert.ok((await app.publications(revisions)).every((row) => row.doc === null))
       assert.equal((await runProductionOutbox(worker)).released, 0)
+      // Reuse the same three logins against a mismatched branch binding.
+      // Even a cached publication and an already-open pool must fail closed.
+      await src.owner.query("UPDATE guide.identity SET neon_branch='br-copied'")
+      for (const store of [app, worker, reader])
+        await assert.rejects(store.read(assert.fail), /Unexpected production identity/)
+      await assert.rejects(app.publications(revisions), /Unexpected public database identity/)
+      await noExport(/Unexpected production identity/)
+      await src.owner.query('UPDATE guide.identity SET neon_branch=$1', [src.config.branch])
+      assert.deepEqual(await app.publications({}), rows)
       const identity = await generateIdentity()
       const env = {
         GUIDE_PG_ID: source,
