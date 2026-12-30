@@ -1,65 +1,95 @@
 // Local and preview builds have no production profile. The closed production
 // builder substitutes a different module at packaging time.
-import { z } from 'zod'
+import { getVercelOidcTokenSync } from '@vercel/oidc'
+import { createHash } from 'node:crypto'
 import { stagingOrigin } from './staging.js'
 export { stagingOrigin as platformOrigin } from './staging.js'
 export { previewStore as platformStore } from './postgres/shared.js'
 export const sessionPrefix = '__Host-guide-staging-'
 export const assetsDirectory = 'public'
 
-// Only the protected guide can contact Brevo. One approved recipient per campus.
-// The customer package substitutes its own deployment module.
-function brevo(env) {
-  const key = env.GUIDE_KLUBI_BREVO_KEY
-  const sender = env.GUIDE_KLUBI_FROM
-  const recipient = env.GUIDE_KLUBI_RECIPIENT?.trim().toLowerCase()
-  if ([key, sender, recipient].every((v) => v === undefined)) return null
-  const address = z
-    .string()
-    .email()
-    .max(254)
-    .refine((s) => !s.toLowerCase().endsWith('.invalid'))
+// No Brevo credentials or destination addresses in the campus configuration.
+// The service authenticates the requesting deployment and selects its campus.
+const endpoint = 'https://klubi-mail-stg-1228.vercel.app/api/klubi'
+const addressHash = (email) => createHash('sha256').update(email).digest('hex')
+
+function centralMail(env) {
+  if (
+    ['GUIDE_KLUBI_BREVO_API', 'GUIDE_KLUBI_BREVO_KEY', 'GUIDE_KLUBI_RECIPIENT', 'GUIDE_KLUBI_FROM'].some(
+      (k) => env[k] !== undefined,
+    )
+  )
+    throw Error('Remove direct mail settings from staging guides')
   const campus = env.GUIDE_PREVIEW_CAMPUS ?? 'pajulahti'
+  const host = campus + '-guide-stg-1228.vercel.app'
   if (
     env.GUIDE_PG_ENV !== 'staging' ||
     !['pajulahti', 'kisakallio'].includes(campus) ||
-    stagingOrigin(env) !== 'https://' + campus + '-guide-stg-1228.vercel.app' ||
-    !address.safeParse(sender).success ||
-    !address.safeParse(recipient).success ||
-    !key ||
-    !/^\S{20,512}$/.test(key)
+    env.VERCEL_PROJECT_PRODUCTION_URL !== host
   )
-    throw Error('Invalid staging verification mail configuration')
-  const name = campus === 'pajulahti' ? 'Pajulahti Klubi' : 'Kisakallio Klubi'
-  return {
-    accepts: (email) => email === recipient,
-    async send({ to, subject, text, html }) {
-      if (to !== recipient) throw Error('Unapproved staging recipient')
-      const response = await fetch('https://api.brevo.com/v3/smtp/email', {
-        method: 'POST',
-        redirect: 'error',
-        signal: AbortSignal.timeout(10000),
-        headers: { 'api-key': key, 'content-type': 'application/json', accept: 'application/json' },
-        body: JSON.stringify({
-          sender: { email: sender, name },
-          to: [{ email: recipient }],
-          subject: '[TEST] ' + subject,
-          textContent: text,
-          htmlContent: html,
-        }),
-      })
-      if (response.status !== 201 || !(await response.json()).messageId)
-        throw Error('Verification delivery failed')
-    },
+    return { real: null }
+  if (stagingOrigin(env) !== 'https://' + host) throw Error('Invalid staging guide')
+
+  async function call(input) {
+    const token = getVercelOidcTokenSync()
+    const result = await fetch(endpoint, {
+      method: 'POST',
+      redirect: 'error',
+      signal: AbortSignal.timeout(input.action === 'status' ? 5000 : 12500),
+      headers: {
+        authorization: 'Bearer ' + token,
+        'x-vercel-trusted-oidc-idp-token': token,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify(input),
+    })
+    if (result.status !== 200) throw Error('Mail service unavailable')
+    const body = await result.json()
+    if (body.campus !== campus) throw Error('Wrong mail service campus')
+    return body
   }
+
+  let expires = 0
+  let pending
+  const mail = { real: null, service: 'unavailable', refresh }
+  async function check() {
+    try {
+      const status = await call({ action: 'status' })
+      if (status.ready === false) {
+        mail.real = null
+        mail.service = 'pending'
+      } else {
+        const { recipientHash } = status
+        if (status.ready !== true || !/^[a-f0-9]{64}$/.test(recipientHash)) throw Error('Invalid mail status')
+        mail.real = {
+          accepts: (email) => addressHash(email) === recipientHash,
+          async send({ email, lang, intent, code }) {
+            if (addressHash(email) !== recipientHash) throw Error('Unapproved staging recipient')
+            const result = await call({ action: 'send', recipientHash, lang, intent, code })
+            if (result.sent !== true) throw Error('Delivery failed')
+          },
+        }
+        mail.service = 'ready'
+      }
+    } catch {
+      mail.real = null
+      mail.service = 'unavailable'
+    } finally {
+      expires = Date.now() + (mail.real ? 60000 : 15000)
+      pending = undefined
+    }
+  }
+  function refresh() {
+    if (Date.now() >= expires) return (pending ??= check())
+  }
+  return mail
 }
 
 // Simulated mail exists only in disposable tests and protected previews.
 // The inbox follows the requesting browser and expires with its challenge.
 export function klubiMail(env) {
   if (!['test', 'staging'].includes(env.GUIDE_PG_ENV)) return null
-  return {
-    real: brevo(env),
+  return Object.assign(centralMail(env), {
     shared: !!env.GUIDE_KLUBI_URL,
     accepts: (email) => /^test-[a-f0-9]{24}@klubi\.example\.invalid$/.test(email),
     send({ text }, res, { nonce, challenge, options, lifetime }) {
@@ -83,5 +113,5 @@ export function klubiMail(env) {
       }
     },
     clear: (res, challenge, options) => res.clearCookie(challenge + '-mail', options),
-  }
+  })
 }

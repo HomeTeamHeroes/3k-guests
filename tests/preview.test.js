@@ -76,10 +76,10 @@ test('Campus checks distinguish isolated backup history from operational drift',
 
 test('Preview publication is restricted to the protected guide and its isolated environment', () => {
   assert.equal(previewTarget(p, domains, variables).id, p.id)
-  const mail = ['GUIDE_KLUBI_BREVO_KEY', 'GUIDE_KLUBI_FROM', 'GUIDE_KLUBI_RECIPIENT'].map(
+  const mail = ['GUIDE_KLUBI_BREVO_API', 'GUIDE_KLUBI_BREVO_KEY', 'GUIDE_KLUBI_FROM', 'GUIDE_KLUBI_RECIPIENT'].map(
     (key) => ({ key, target: ['production'], type: 'sensitive' }),
   )
-  assert.equal(previewTarget(p, domains, [...variables, ...mail]).id, p.id)
+  assert.throws(() => previewTarget(p, domains, [...variables, ...mail]), /mail project/)
   assert.throws(() => previewTarget(p, domains, [...variables, mail[0]]))
   assert.throws(() => previewTarget(p, domains, [...variables, ...mail.map((e) => ({ ...e, type: 'plain' }))]))
   for (const change of [

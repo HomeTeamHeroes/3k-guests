@@ -14,6 +14,7 @@ import { provisionStaff } from '../postgres/staff.js'
 import { createContentKey } from '../contentKeys.js'
 import { postgresStore, previewCampus } from '../postgres/store.js'
 import { stagingOrigin } from '../staging.js'
+import { deliver } from '../scripts/klubi-mail.js'
 import { klubiMail } from '../deployment.js'
 import { klubiMessage, transactionalKlubiMail } from '../klubiEmail.js'
 import { createTransport } from 'nodemailer'
@@ -72,29 +73,11 @@ test('Only the configured staging project and alias can use the rehearsal packag
     assert.throws(() => stagingOrigin({ ...config, ...override }), /staging/)
 })
 
-test('Brevo needs all settings and the correct staging project and campus', async () => {
-  const host = 'kisakallio-guide-stg-1228.vercel.app'
-  const env = {
-    ...config,
-    GUIDE_PREVIEW_CAMPUS: 'kisakallio',
-    VERCEL_PROJECT_PRODUCTION_URL: host,
-    GUIDE_STAGING_ORIGIN: 'https://' + host,
-    GUIDE_KLUBI_BREVO_KEY: randomUUID(),
-    GUIDE_KLUBI_FROM: 'verified@example.org',
-    GUIDE_KLUBI_RECIPIENT: 'tester@example.org',
-  }
+test('Guides reject direct Brevo configuration and never enable email in production', () => {
   assert.equal(klubiMail(config).real, null)
-  assert.equal(klubiMail({ ...env, GUIDE_PG_ENV: 'production' }), null)
-  for (const change of [
-    { GUIDE_PREVIEW_CAMPUS: 'pajulahti' },
-    { GUIDE_PG_ENV: 'test' },
-    { GUIDE_KLUBI_BREVO_KEY: '' },
-    { GUIDE_KLUBI_FROM: undefined },
-    { GUIDE_KLUBI_RECIPIENT: 'demo@klubi.example.invalid' },
-  ]) assert.throws(() => klubiMail({ ...env, ...change }), /Invalid staging/)
-  const mail = klubiMail(env)
-  assert.equal(mail.accepts(env.GUIDE_KLUBI_RECIPIENT), false)
-  await assert.rejects(mail.real.send({ to: 'someone@example.org' }), /Unapproved/)
+  assert.equal(klubiMail({ ...config, GUIDE_PG_ENV: 'production' }), null)
+  for (const key of ['GUIDE_KLUBI_BREVO_API', 'GUIDE_KLUBI_BREVO_KEY', 'GUIDE_KLUBI_FROM', 'GUIDE_KLUBI_RECIPIENT'])
+    assert.throws(() => klubiMail({ ...config, [key]: randomUUID() }), /Remove direct/)
 })
 
 test('Unknown preview campuses fail closed', () => {
@@ -113,7 +96,8 @@ async function checkCampus(t, campus) {
   const mailKey = randomUUID()
   const messages = []
   let outage = false
-  t.mock.method(globalThis, 'fetch', async (url, opts) => {
+  const identity = randomUUID()
+  const provider = async (url, opts) => {
     assert.equal(url, 'https://api.brevo.com/v3/smtp/email')
     assert.equal(opts.headers['api-key'], mailKey)
     assert.equal(opts.redirect, 'error')
@@ -124,6 +108,17 @@ async function checkCampus(t, campus) {
     if (outage) return new Response('private failure', { status: 401 })
     messages.push(message)
     return Response.json({ messageId: randomUUID() }, { status: 201 })
+  }
+  t.mock.method(globalThis, 'fetch', async (url, opts) => {
+    assert.equal(url, 'https://klubi-mail-stg-1228.vercel.app/api/klubi')
+    assert.equal(opts.headers.authorization, 'Bearer ' + identity)
+    assert.equal(opts.headers['x-vercel-trusted-oidc-idp-token'], identity)
+    assert.equal(opts.redirect, 'error')
+    assert.ok(!opts.body.includes(recipient) && !opts.body.includes(sender))
+    const result = await deliver(JSON.parse(opts.body), campus, {
+      GUIDE_KLUBI_BREVO_API: mailKey, GUIDE_KLUBI_FROM: sender, GUIDE_KLUBI_RECIPIENT: recipient,
+    }, provider)
+    return Response.json(result)
   })
   const other = campus === 'kisakallio' ? 'pajulahti' : 'kisakallio'
   const target = await freshPostgres(null, false, undefined, 'staging', campus)
@@ -149,9 +144,6 @@ async function checkCampus(t, campus) {
   Object.assign(process.env, config, {
     GUIDE_STAGING_ORIGIN: origin,
     VERCEL_PROJECT_PRODUCTION_URL: host,
-    GUIDE_KLUBI_BREVO_KEY: mailKey,
-    GUIDE_KLUBI_FROM: sender,
-    GUIDE_KLUBI_RECIPIENT: recipient,
     GUIDE_PREVIEW_CAMPUS: campus,
     GUIDE_PG_URL: target.runtime,
     GUIDE_PG_ID: target.id,
@@ -227,9 +219,14 @@ async function checkCampus(t, campus) {
       req.end(data && JSON.stringify(data))
     })
   assert.equal((await call('/readyz')).status, 200)
-  await checkKlubi(call, campus, other, target.owner)
-  assert.equal(messages.length, 0)
-  await checkDelivery(call, campus, recipient, messages, () => { outage = true })
+  process.env.VERCEL_OIDC_TOKEN = identity
+  try {
+    await checkKlubi(call, campus, other, target.owner)
+    assert.equal(messages.length, 0)
+    await checkDelivery(call, campus, recipient, messages, () => { outage = true })
+  } finally {
+    delete process.env.VERCEL_OIDC_TOKEN
+  }
   assert.equal((await call('/readyz', undefined, { host: 'other.vercel.app' })).status, 403)
   assert.equal((await call('/admin', undefined, { 'x-forwarded-proto': 'http' })).status, 403)
   for (const path of [

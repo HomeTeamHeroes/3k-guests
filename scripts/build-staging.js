@@ -92,7 +92,7 @@ for (const name of await readdir('dist/pilot/assets')) {
 const pkg = JSON.parse(await readFile('package.json', 'utf8'))
 const lock = JSON.parse(await readFile('package-lock.json', 'utf8'))
 const dependencies = Object.fromEntries(
-  ['@vercel/blob', 'csv-parse', 'express', 'nodemailer', 'otpauth', 'pg', 'sharp', 'zod'].map((name) => [
+  ['@vercel/blob', ...(production ? [] : ['@vercel/oidc']), 'csv-parse', 'express', 'nodemailer', 'otpauth', 'pg', 'sharp', 'zod'].map((name) => [
     name,
     pkg.dependencies[name],
   ]),

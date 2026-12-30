@@ -49,6 +49,11 @@ export function installCoupons({ app, db, staff, currentVisit, campusOnly, cooki
       tags: JSON.parse(row.tags),
     }))
   const path = '/api/offers/:campus'
+  // Refresh outside transactions, including on cold starts during verification.
+  if (mail?.refresh) app.use(path, campusOnly, async (_req, _res, next) => {
+    await mail.refresh()
+    next()
+  })
   const cookie = cookies.prefix + 'klubi'
   const options = cookies.options
   const pattern = new RegExp('(?:^|; *)' + cookie + '=([a-f0-9]{64})')
@@ -121,6 +126,7 @@ export function installCoupons({ app, db, staff, currentVisit, campusOnly, cooki
         result.clubEnabled = true
         if (sql.accounts) result.sharedKlubi = true
         result.klubiMail = mail.real ? 'pilot' : 'test'
+        if (mail.service) result.klubiMailService = mail.service
         if (
           member &&
           mail.inbox &&
