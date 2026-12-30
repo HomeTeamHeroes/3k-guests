@@ -4,6 +4,8 @@ import { pooledLogin, productionOrigin } from './postgres/productionHost.js'
 
 export const sessionPrefix = '__Host-guide-production-'
 export const assetsDirectory = 'private-assets'
+// Live transactional delivery requires separate approval and configuration.
+export const klubiMail = () => null
 const settings = new Set([
   'GUIDE_PRODUCTION_PROJECT_ID',
   'GUIDE_PG_ENV',

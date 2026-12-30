@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { Icon, request, useGuide } from './common'
 import { CouponDialog, UsedCoupons, couponTime } from './CouponUse'
 import './couponWallet.css'
+import KlubiAccess from './KlubiAccess'
 
 const phone = import.meta.env.MODE === 'phone'
 
@@ -90,11 +91,11 @@ export function useWallet(revision = 0) {
       tick((n) => n + 1)
     }
   }
-  async function session(credentials) {
+  async function session(credentials, action = credentials ? 'login' : 'logout') {
     lock(true)
     report('')
     try {
-      await request(path + (credentials ? '/login' : '/logout'), credentials || {})
+      await request(path + '/' + action, credentials || {})
       setData(null)
       tick((n) => n + 1)
     } catch (err) {
@@ -103,7 +104,7 @@ export function useWallet(revision = 0) {
       lock(false)
     }
   }
-  return { data, session, redeem, busy, error }
+  return { data, session, redeem, busy, error, clearError: () => report('') }
 }
 
 export default function CouponWallet({ wallet, club = false }) {
@@ -112,6 +113,12 @@ export default function CouponWallet({ wallet, club = false }) {
   const l = (fi, en, sv) => ({ fi, en, sv })[lang]
   const [selected, open] = useState(null)
   const [login, toggle] = useState(club)
+  const [panel, setPanel] = useState('')
+  const emailLogin = data?.klubiMail
+  const show = (step) => {
+    wallet.clearError()
+    setPanel(step)
+  }
   const positioned = useRef(false)
   const email = useRef(null)
   const member = data?.member
@@ -127,6 +134,7 @@ export default function CouponWallet({ wallet, club = false }) {
   }, [offer?.id])
   useEffect(() => {
     if (member) toggle(false)
+    setPanel('')
   }, [!!member])
   useEffect(() => {
     if (!data || positioned.current || location.hash !== '#coupons') return
@@ -138,17 +146,19 @@ export default function CouponWallet({ wallet, club = false }) {
   }, [data])
   if (!data || (!club && !data.offers.length && !data.clubEnabled && !history.length)) return null
   function showLogin() {
+    if (emailLogin) show('login')
     toggle(true)
     requestAnimationFrame(() => email.current?.focus())
   }
   return (
     <section className="book-slot coupon-wallet" id="topic-coupons" tabIndex="-1" aria-label={heading}>
+      {emailLogin && <KlubiAccess {...{ wallet, panel, show, email }} />}
       <div className="coupon-heading">
         <h2>
           <Icon name="Ticket" size={25} />
           {heading}
         </h2>
-        {data.clubEnabled && (
+        {data.clubEnabled && !emailLogin && (
           <button aria-expanded={login} onClick={() => toggle(!login)}>
             <Icon name="Star" size={17} />
             {member ? member.name : l('Klubi-kirjautuminen', 'Klubi sign-in', 'Klubbinloggning')}
@@ -156,7 +166,7 @@ export default function CouponWallet({ wallet, club = false }) {
           </button>
         )}
       </div>
-      {data.clubEnabled && login && (
+      {data.clubEnabled && !emailLogin && login && (
         <div className="coupon-login">
           {member ? (
             <button className="secondary" disabled={busy} onClick={() => session()}>

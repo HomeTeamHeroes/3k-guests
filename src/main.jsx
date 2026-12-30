@@ -626,7 +626,9 @@ function Guest() {
   }
   const home = page === 'home',
     isMap = CampusMap && page === 'map'
-  const activeTopic = home && c?.menu.find((i) => i.target === 'topic:' + topic.split('/')[0])
+  const menuTarget = (i) =>
+    import.meta.env.MODE === 'pilot' && i.target === 'topic:club' ? 'topic:coupons' : i.target
+  const activeTopic = home && c?.menu.find((i) => menuTarget(i) === 'topic:' + topic.split('/')[0])
   const activeTab = activeTopic || c?.menu.find((i) => i.target === 'page:' + page)
   return (
     <Guide.Provider value={context}>
@@ -684,7 +686,7 @@ function Guest() {
                 <Action
                   key={i.id}
                   className="tab"
-                  target={i.target}
+                  target={menuTarget(i)}
                   aria-current={i === activeTab ? (activeTopic ? 'location' : 'page') : undefined}
                 >
                   <Icon name={i.icon} size={23} />

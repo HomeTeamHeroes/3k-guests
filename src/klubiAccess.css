@@ -1,0 +1,208 @@
+.klubi-access {
+  --klubi: #134961;
+  border-radius: 22px;
+  overflow: hidden;
+  color: #123952;
+  background: white;
+  box-shadow: 0 5px 18px #07264216;
+  margin-bottom: 6px;
+}
+.klubi-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: clamp(18px, 4vw, 26px);
+  background: linear-gradient(118deg, #102d52 5%, #125571 74%, #107a79);
+  color: #fff;
+}
+[data-campus='kisakallio'] .klubi-card {
+  background: linear-gradient(118deg, #123354, #105b62 75%, #188471);
+}
+.klubi-card::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  width: 440px;
+  height: 330px;
+  right: -230px;
+  top: -162px;
+  transform: rotate(-24deg);
+  background: repeating-radial-gradient(ellipse at center, transparent 0 10px, #bff1d925 11px 12px);
+  border-radius: 50%;
+  mask-image: radial-gradient(ellipse at center, black 45%, transparent 70%);
+}
+.klubi-card .klubi-campus {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #b5eee5;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  font-weight: 700;
+}
+.klubi-card .klubi-campus svg {
+  fill: currentColor;
+}
+.klubi-access .klubi-card h2 {
+  font: 700 33px/1.1 var(--head);
+  color: white;
+  margin: 9px 0 5px;
+}
+.klubi-access .klubi-card p {
+  color: #e4f6fd;
+  font-size: 16px;
+  max-width: 42ch;
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  line-height: 1.35;
+}
+.klubi-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 17px;
+}
+.klubi-actions button {
+  padding: 9px 13px;
+  font-size: 15px;
+  border: 1px solid #ffffff85;
+  color: white;
+  border-radius: 13px;
+  flex: auto;
+}
+.klubi-actions button:first-child {
+  background: #fff;
+  color: #123952;
+}
+.klubi-actions button:first-child[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.klubi-actions button:focus-visible {
+  outline-color: white;
+}
+.klubi-panel,
+.klubi-panel fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+.klubi-panel {
+  padding: 14px clamp(15px, 4vw, 25px) 20px;
+  overflow-wrap: anywhere;
+}
+.klubi-panel fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.klubi-heading,
+.klubi-options {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+.klubi-heading button {
+  width: 44px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: #eef4f7;
+}
+.klubi-panel label {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 16px;
+  min-width: 0;
+}
+.klubi-panel input:not([type='checkbox']) {
+  min-height: 48px;
+  width: 100%;
+  border: 1px solid #93adbb;
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 16px;
+  color: #123952;
+  font-weight: 500;
+  background: white;
+}
+.klubi-panel input[name='code'] {
+  font: 600 24px/1.2 var(--head);
+  letter-spacing: 0.27em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.klubi-panel .klubi-remember {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 42px;
+}
+.klubi-remember input {
+  width: 21px;
+  height: 21px;
+  margin: 0;
+  flex-shrink: 0;
+  accent-color: var(--klubi);
+}
+.klubi-panel small {
+  font-size: 14px;
+  color: #47667b;
+  margin-top: -10px;
+}
+.klubi-panel .primary {
+  width: 100%;
+  min-height: 48px;
+  background: var(--klubi);
+  color: white;
+  border-radius: 12px;
+}
+.klubi-link {
+  color: #135b73;
+  font-size: 15px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.klubi-test {
+  padding: 12px 14px;
+  border-radius: 13px;
+  background: #e9f6f4;
+  color: #0a524f;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.klubi-panel .klubi-test p {
+  color: #244e59;
+  font-size: 15px;
+}
+.klubi-test strong {
+  display: block;
+  margin: 3px 0;
+  user-select: text;
+}
+.klubi-test button {
+  color: #075952;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.klubi-test [role='status'] {
+  border-top: 1px solid #afd4ce;
+  padding-top: 10px;
+}
+.klubi-panel [role='alert'] {
+  color: #952140;
+  font-weight: 600;
+}
+@media (min-width: 650px) {
+  .klubi-panel {
+    max-width: 530px;
+    margin: auto;
+  }
+  .klubi-actions {
+    max-width: 440px;
+  }
+}

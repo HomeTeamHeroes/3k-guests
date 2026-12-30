@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { digest, secret } from './surveyQueue.js'
 import { couponInput, memberInput, tags } from './couponModel.js'
 import { availableCoupon, wallet } from './couponRules.js'
+import { installKlubiEmail } from './klubiEmail.js'
 
 export function installCouponTables(db) {
   db.exec(`
@@ -33,7 +34,7 @@ export function installCouponTables(db) {
   `)
 }
 
-export function installCoupons({ app, db, staff, currentVisit, campusOnly, cookies, routes, demo }) {
+export function installCoupons({ app, db, staff, currentVisit, campusOnly, cookies, routes, demo, mail }) {
   const { read, write, update } = routes
   if (db) installCouponTables(db)
 
@@ -52,11 +53,12 @@ export function installCoupons({ app, db, staff, currentVisit, campusOnly, cooki
   const pattern = new RegExp('(?:^|; *)' + cookie + '=([a-f0-9]{64})')
   const session = (req) => digest(req.headers.cookie?.match(pattern)?.[1] || '')
   const attempt = loginLimiter('klubi')
+  if (mail) installKlubiEmail({ app, path, campusOnly, write, read, cookie, options, session, mail })
   async function viewer(sql, req) {
     const member =
       pattern.test(req.headers.cookie || '') &&
       (await sql.get(
-        "SELECT m.id,'Klubi' AS name,m.tags FROM klubi_members m JOIN klubi_sessions s ON m.id=s.member WHERE s.key=? AND s.expires>?",
+        "SELECT m.id,'Klubi' AS name,m.tags,m.email FROM klubi_members m JOIN klubi_sessions s ON m.id=s.member WHERE s.key=? AND s.expires>?",
         session(req),
         Date.now(),
       ))
@@ -100,6 +102,11 @@ export function installCoupons({ app, db, staff, currentVisit, campusOnly, cooki
         { demo },
       )
       if (demo) result.demo = true
+      if (mail) {
+        result.clubEnabled = true
+        result.klubiMail = mail.inbox ? 'test' : 'email'
+        if (member && mail.inbox && mail.accepts(member.email)) result.testAddress = member.email
+      }
       return result
     }),
   )
@@ -168,6 +175,16 @@ export function installCoupons({ app, db, staff, currentVisit, campusOnly, cooki
       await sql.run('DELETE FROM klubi_sessions WHERE expires<=? OR key=?', now, session(req))
       await sql.run('INSERT INTO klubi_sessions VALUES(?,?,?)', digest(key), member.id, now + duration)
       return (res) => res.cookie(cookie, key, { ...options, maxAge: duration }).json({ ok: true })
+    }),
+  )
+  app.post(
+    path + '/logout-all',
+    campusOnly,
+    write(async (sql, req) => {
+      const { member } = await viewer(sql, req)
+      if (!member) return rejected(401, 'unavailable')
+      await sql.run('DELETE FROM klubi_sessions WHERE member=?', member.id)
+      return (res) => res.clearCookie(cookie, options).json({ ok: true })
     }),
   )
   app.post(
