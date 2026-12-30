@@ -59,6 +59,8 @@ See the [independent recovery runbook](../ops/RECOVERY.md) for the staging backu
 
 ## Staff access
 
+These commands operate on **one existing campus database**. They cannot create a shared sign-in or grant the combined staging administrator permissions. For the new model, use the [shared identity rules and transition checks](../ops/SHARED_KLUBI.md).
+
 Fresh installations and the protected rehearsal use schema version 8. Version 6 adds `coupon_uses` for timestamped member and stay receipts. Deleting a member or stay removes their receipts. Version 7 has staff roles without receipts. Combining both features requires version 8. Upgrading legacy staff accounts revokes their sessions and discards the old survey flag.
 
 For staging on versions 1 to 7, back up with the current release and test the upgrade on a restored copy. Quiesce the app and worker between backup runs. Use the original migration shell with the expected `GUIDE_PG_ID` and run `npm run guide:migrate -- --upgrade` from the new release. The migration checks the identity, environment, role and original version. Deploy the matching app, worker and backup scheduler together. Follow the [backup continuity checks](../ops/RECOVERY.md#backup-continuity-across-the-staff-role-upgrade) before retiring the old monitor configuration.
