@@ -1,6 +1,11 @@
 // Runs in the isolated mail service build, never in the browser or a guide.
 // Brevo validates these requests but drops the messages before delivery.
+import { mkdir, writeFile } from 'node:fs/promises'
 import { deliver } from './api/klubi.js'
+
+// Keep the build output separate from the server code.
+await mkdir('public', { recursive: true })
+await writeFile('public/robots.txt', 'User-agent: *\nDisallow: /\n')
 
 try {
   if (
