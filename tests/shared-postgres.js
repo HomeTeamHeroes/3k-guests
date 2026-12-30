@@ -18,6 +18,70 @@ const file = (f) => readFileSync('postgres/' + f + '.sql', 'utf8')
 const campuses = ['pajulahti', 'kisakallio']
 const email = () => 'test-' + randomBytes(12).toString('hex') + '@klubi.example.invalid'
 
+async function checkReimport(source, other, format) {
+  const row = {
+    externalId: 'withdrawal-' + format,
+    email: email(),
+    firstName: 'Test',
+    lastName: 'Member',
+    marketing: 'granted',
+    marketingAt: '2025-01-01T10:00:00Z',
+    wording: 'sample',
+  }
+  const batches = {
+    api: { rows: [row] },
+    csv: { csv: Object.keys(row).join(',') + '\n' + Object.values(row).join(',') },
+  }
+  const lookup = async ({ api, admin }) => (await api(admin + 'lookup', { email: row.email })).members
+  const path = source.admin + 'import'
+  const batch = batches[format]
+  const { version, ...initial } = await source.api(path, batch)
+  assert.deepEqual(initial, { add: 1, skipped: 0, errors: [] })
+  const first = { ...batch, confirm: version }
+  assert.deepEqual(await source.api(path, first), { add: 1, skipped: 0, errors: [], committed: true })
+  const [{ id }] = await lookup(source)
+  assert.ok(Number.isSafeInteger(id) && id > 0)
+  for (const client of [source, other]) {
+    await client.sign(row.email)
+    const { account } = await client.api(client.offers)
+    assert.equal(account.id, id)
+    assert.equal(account.marketing, true)
+  }
+
+  await other.api(other.offers + '/marketing', { lang: 'fi', marketing: false })
+  const [withdrawn] = await lookup(source)
+  assert.equal(withdrawn.id, id)
+  assert.equal(withdrawn.profile.marketing, false)
+  assert.deepEqual(
+    withdrawn.profile.consents.map(({ granted, source }) => [granted, source]),
+    [
+      [true, format],
+      [false, 'account'],
+    ],
+  )
+
+  // The original add preview is stale. Fresh confirmations must skip the old grant.
+  assert.deepEqual(await source.api(path, first, 409), { error: 'changed' })
+  assert.deepEqual(await lookup(source), [withdrawn])
+  const alternate = format === 'api' ? batches.csv : batches.api
+  for (const [client, input] of [
+    [other, alternate],
+    [source, batch],
+  ]) {
+    const route = client.admin + 'import'
+    const { version: confirm, ...preview } = await client.api(route, input)
+    assert.deepEqual(preview, { add: 0, skipped: 1, errors: [] })
+    const result = await client.api(route, { ...input, confirm })
+    assert.deepEqual(result, { add: 0, skipped: 1, errors: [], committed: true })
+    for (const host of [source, other]) {
+      assert.deepEqual(await lookup(host), [withdrawn])
+      const { account } = await host.api(host.offers)
+      assert.equal(account.id, id)
+      assert.equal(account.marketing, false)
+    }
+  }
+}
+
 test('One protected roster and staff MFA with two independent campus guides', async (t) => {
   const before = { ...process.env },
     cleanup = []
@@ -26,6 +90,8 @@ test('One protected roster and staff MFA with two independent campus guides', as
     for (const k in process.env) if (!(k in before)) delete process.env[k]
     Object.assign(process.env, before)
   })
+  // The simulated hosts must never use a developer's identity to contact staging mail.
+  delete process.env.VERCEL_OIDC_TOKEN
   const central = await freshPostgres()
   cleanup.push(() => central.close())
   const db = new pg.Client(postgresConfig(central.url))
@@ -287,6 +353,12 @@ test('One protected roster and staff MFA with two independent campus guides', as
   for (const c of clients) assert.ok(!(await c.api(c.offers)).account)
   await a.sign(change.email)
   assert.equal((await a.api(a.offers)).account.id, id)
+  await t.test('Pajulahti API import preserves a Kisakallio withdrawal on CSV and API replay', () =>
+    checkReimport(a, b, 'api'),
+  )
+  await t.test('Kisakallio CSV import preserves a Pajulahti withdrawal on API and CSV replay', () =>
+    checkReimport(b, a, 'csv'),
+  )
   await db.query("DELETE FROM klubi.staff_grants WHERE campus='pajulahti'")
   assert.equal((await a.api('session')).logged, false)
   assert.ok((await b.api('session')).logged)
