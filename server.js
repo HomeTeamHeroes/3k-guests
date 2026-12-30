@@ -299,17 +299,21 @@ app.get('/api/public/guide', async (req, res) => {
   res.send(body)
 })
 if (accounts) app.use('/api', accounts.identify)
+const pairedAdmin =
+  !!guideStore.accounts && platform === 'https://' + campus + '-guide-stg-1228.vercel.app'
+if (pairedAdmin) app.post('/api/admin-switch/:step', accounts.switchCampus)
 app.get('/api/guide', async (req, res) => {
   const preview = req.query.preview === '1'
   if (preview && !logged(req)) return fail(res, 401, 'login')
   if (preview && !allowed(req, 'guide')) return fail(res, 403, 'forbidden')
   res.json(await documents.readGuide(preview, allowPhotos(req)))
 })
-app.get('/api/session', (req, res) =>
+app.get('/api/session', async (req, res) =>
   res.json({
     logged: logged(req),
     ...(factor && { mfa: true }),
     ...(guideStore.accounts && { sharedStaff: true }),
+    ...(pairedAdmin && (await accounts.canSwitch(req)) && { campusSwitch: true }),
     ...(images && allowed(req, 'edit') && { directUploads: true }),
     setup: !pgMode && !!get('SELECT setup FROM auth').setup,
     ...(pgMode && {

@@ -94,6 +94,7 @@ test('One protected roster and staff MFA with two independent campus guides', as
   }
   assert.equal((await db.query('SELECT DISTINCT member FROM klubi.coupon_uses')).rowCount, 2)
   await db.query('UPDATE klubi.binding SET enabled=true')
+  await db.query(file('admin-switch'))
   const clients = []
   for (const { campus, target, sharedUrl } of entries) {
     const host = campus + '-guide-stg-1228.vercel.app',
@@ -170,6 +171,9 @@ test('One protected roster and staff MFA with two independent campus guides', as
     clients.push({ api, offers, admin, sign, cookies })
   }
   const [a, b] = clients
+  const offer = 'admin-switch/offer', accept = 'admin-switch/accept'
+  const verifier = () => randomBytes(32).toString('hex')
+  await a.api(offer, { challenge: verifier() }, 403)
   const token = totp.generate()
   await a.api('login', { username, password, code }, 401)
   await a.api('login', { username, password, code, otp: token })
@@ -177,6 +181,39 @@ test('One protected roster and staff MFA with two independent campus guides', as
   // Exercise an adjacent authenticator step without delaying the test.
   const next = totp.generate({ timestamp: Date.now() + 30000 })
   await b.api('login', { username, password, otp: next })
+  const initial = await a.api('session')
+  assert.equal(initial.campusSwitch, true)
+  const expiry = async (campus) =>
+    (await db.query('SELECT expires FROM klubi.sessions WHERE campus=$1', [campus])).rows[0].expires
+  const original = await expiry('pajulahti')
+  const proof = verifier()
+  await a.api(offer, { challenge: digest(proof) })
+  await a.api(accept, { verifier: proof }, 403)
+  await b.api(accept, { verifier: verifier() }, 403)
+  await db.query("UPDATE klubi.admin_switch SET deadline=now()-interval '1 second'")
+  await b.api(accept, { verifier: proof }, 403)
+  assert.ok((await a.api('session')).logged)
+  for (const [source, dest] of [[a, b], [b, a]]) {
+    const v = verifier()
+    await source.api(offer, { challenge: digest(v) })
+    await dest.api(accept, { verifier: v })
+    await dest.api(accept, { verifier: v }, 403)
+    assert.equal((await source.api('session')).logged, false)
+    const session = await dest.api('session')
+    assert.equal(session.campusSwitch, true)
+    assert.equal(await expiry(session.campus), original)
+    await dest.api('docs/' + session.campus)
+  }
+  const revoked = verifier()
+  await a.api(offer, { challenge: digest(revoked) })
+  await db.query("UPDATE klubi.staff_grants SET staff_role='reception' WHERE campus='kisakallio'")
+  assert.equal((await a.api('session')).campusSwitch, undefined)
+  await b.api(accept, { verifier: revoked }, 403)
+  await a.api(offer, { challenge: verifier() }, 403)
+  await db.query("UPDATE klubi.staff_grants SET staff_role='staging-admin' WHERE campus='kisakallio'")
+  // Restore an independent host session for the remaining revocation tests.
+  await db.query('UPDATE klubi.auth SET mfa_step=NULL')
+  await b.api('login', { username, password, otp: totp.generate() })
   for (const { api, admin } of clients) {
     const session = await api('session')
     assert.ok(session.logged && session.publish && session.edit && session.surveys)

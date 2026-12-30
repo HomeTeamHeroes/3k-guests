@@ -198,5 +198,35 @@ export function staffAccounts(store, staffCookie, options, fail, factor = null) 
     await store.write((sql) => sql.run('DELETE FROM sessions WHERE key=?', keyOf(req)))
     res.clearCookie(staffCookie, options).json({ ok: true })
   }
-  return { identify, authorize, login, logout }
+  // Only protected paired previews mount these handlers. No cookie, MFA
+  // material or plaintext verifier is passed from one host to the other.
+  async function canSwitch(req) {
+    if (!shared || req.staff?.role !== 'staging-admin') return false
+    return store.read(async (sql) => {
+      const { expires } = await sql.get("SELECT switch_admin('check',?,NULL) AS expires", keyOf(req))
+      return !!expires
+    })
+  }
+  async function switchCampus(req, res) {
+    const accept = req.params.step === 'accept'
+    if (!shared || (!accept && req.params.step !== 'offer')) return fail(res, 404, 'missing')
+    if (!accept && req.staff?.role !== 'staging-admin') return fail(res, 403, 'forbidden')
+    const value = req.body?.[accept ? 'verifier' : 'challenge']
+    if (typeof value !== 'string' || !/^[a-f0-9]{64}$/.test(value)) return fail(res, 400, 'invalid')
+    const session = accept ? secret() : null
+    const expires = await store.write(async (sql) => {
+      const row = await sql.get(
+        'SELECT switch_admin(?,?,?) AS expires',
+        req.params.step,
+        accept ? digest(session) : keyOf(req),
+        digest(accept ? digest(value) : value),
+      )
+      if (row.expires && accept) await sql.run('DELETE FROM sessions WHERE key=?', keyOf(req))
+      return row.expires
+    })
+    if (!expires) return fail(res, 403, 'forbidden')
+    if (accept) res.cookie(staffCookie, session, { ...options, maxAge: expires - Date.now() })
+    res.json({ ok: true })
+  }
+  return { identify, authorize, login, logout, canSwitch, switchCampus }
 }
