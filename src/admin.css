@@ -94,6 +94,32 @@
   border-block: 1px solid var(--line);
   padding: 14px 0;
 }
+.campus-picker {
+  margin-bottom: 12px;
+}
+.campus-picker select {
+  font-weight: 700;
+}
+@media (max-width: 960px) {
+  .studio aside:has(.campus-picker) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .studio aside:has(.campus-picker) .field {
+    grid-column: auto;
+    min-width: 0;
+  }
+  .studio aside:has(.campus-picker) select {
+    width: 100%;
+    min-width: 0;
+  }
+  .studio aside:has(.campus-picker) nav {
+    grid-row: 3;
+  }
+  .campus-picker {
+    margin-bottom: 0;
+    min-width: 0;
+  }
+}
 .studio aside button,
 .live-link {
   display: flex;

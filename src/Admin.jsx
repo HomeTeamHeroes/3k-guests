@@ -20,6 +20,7 @@ import { TranslationReview, translationReport } from './Translations'
 import { instituteName } from '../guideTranslations'
 import { issueText } from './TranslationSettings'
 import Readiness from './Readiness'
+import { chooseCampus, continueSwitch } from './adminSwitch'
 
 function Login({ setup, onSuccess, a, campus, named, mfa, sharedStaff }) {
   const [username, setUsername] = useState('')
@@ -176,6 +177,7 @@ function Studio({
   lang,
   expired,
   campus,
+  campusSwitch,
   publish = true,
   edit = true,
   guide = true,
@@ -429,13 +431,15 @@ function Studio({
   ]
   const current = tabs.find((i) => i[0] === section) || tabs[0],
     Panel = current[3]
+  const campuses = [
+    ['pajulahti', 'Pajulahti'],
+    ['kisakallio', 'Kisakallio'],
+  ]
   const scopeList = [
-    ...[
-      ['pajulahti', 'Pajulahti'],
-      ['kisakallio', 'Kisakallio'],
-    ].filter(([id]) => !campus || campus === id),
+    ...campuses.filter(([id]) => !campus || campus === id),
     ['shared', a('Yhteinen sisältö', 'Shared content')],
   ]
+  const [switchError, setSwitchError] = useState(false)
   return (
     <EditorContext.Provider
       value={{
@@ -456,11 +460,31 @@ function Studio({
     >
       <div className="studio">
         <aside>
+          {campusSwitch && (
+            <div className="campus-picker">
+              <Field
+                label={a('Kampus', 'Campus')}
+                value={campus}
+                options={campuses}
+                disabled={busy}
+                onChange={(id) => {
+                  if (id === campus || busy) return
+                  // Let the existing beforeunload guard protect unsaved changes.
+                  try {
+                    chooseCampus(id, lang, section)
+                  } catch {
+                    setSwitchError(true)
+                  }
+                }}
+              />
+              {switchError && <p role="alert">{a('Kampuksen vaihto epäonnistui.', 'Unable to switch campus.')}</p>}
+            </div>
+          )}
           {guide && (
             <Field
               label={a('Muokattava sisältö', 'Editing')}
               value={scope}
-              options={scopeList}
+              options={campusSwitch ? [[campus, a('Kampuksen sisältö', 'Campus content')], scopeList[1]] : scopeList}
               disabled={busy}
               onChange={(id) => {
                 if (id !== scope && allowLoss()) {
@@ -692,13 +716,22 @@ export default function Admin() {
   const [lang, setLang] = useState(readStaffLanguage)
   const design = lang === 'en' ? 'paper' : 'glass'
   const [session, setSession] = useState()
+  const [switching, setSwitching] = useState(location.hash.startsWith('#switch-'))
   const a = (fi, en) => (lang === 'en' ? en : fi)
   const reload = () =>
     request('session')
       .then(setSession)
       .catch(() => setSession({ failed: true }))
   useEffect(() => {
-    reload()
+    continueSwitch(request).then((result) => {
+      if (result?.navigating) return
+      if (result?.lang) setLang(result.lang)
+      setSwitching(false)
+      reload()
+    }).catch(() => {
+      setSwitching(false)
+      setSession({ failed: true, switchError: true })
+    })
   }, [])
   useEffect(() => {
     localStorage.setItem('staff.language', lang)
@@ -715,8 +748,11 @@ export default function Admin() {
           <Lang staff {...{ lang, setLang }} />
         </div>
       </header>
-      {session?.failed ? (
+      {switching ? (
+        <p className="center" role="status">{a('Vaihdetaan kampusta…', 'Switching campus…')}</p>
+      ) : session?.failed ? (
         <div className="center">
+          {session.switchError && <p role="alert">{a('Kampuksen vaihto keskeytyi. Avaa ylläpito uudelleen.', 'Campus switch interrupted. Reopen the admin panel.')}</p>}
           <button onClick={reload}>{a('Yritä uudelleen', 'Try again')}</button>
         </div>
       ) : (
@@ -725,6 +761,7 @@ export default function Admin() {
           <Studio
             {...{ a, lang }}
             campus={session.campus}
+            campusSwitch={session.campusSwitch}
             key={session.role}
             guide={session.guide}
             edit={session.edit}
