@@ -80,7 +80,9 @@ export function installKlubiEmail({
   const lock = (sql, key) => sql.get('SELECT pg_advisory_xact_lock(hashtextextended(?, 0))', key)
 
   async function send(sql, req, { email, lang, intent }) {
-    if (!mail.accepts(email)) return rejected(400, 'test-address')
+    // Staff imports and address changes must always use the fictional inbox.
+    const real = typeof intent === 'string' && mail.real?.accepts(email)
+    if (!real && !mail.accepts(email)) return rejected(400, mail.real ? 'restricted-address' : 'test-address')
     const campus = req.params.campus
     const key = prefix(campus, email)
     await lock(sql, key)
@@ -100,16 +102,18 @@ export function installKlubiEmail({
     // Send only after commit, never while holding a database connection.
     return async (res) => {
       try {
-        await mail.send(klubiMessage({ lang, campus, email, code }), res, {
-          nonce,
-          challenge,
-          options,
-          lifetime,
-        })
+        const message = klubiMessage({ lang, campus, email, code })
+        if (real) {
+          await mail.real.send(message)
+          mail.clear(res, challenge, options)
+        } else {
+          await mail.send(message, res, { nonce, challenge, options, lifetime })
+        }
       } catch {
         return res.status(503).json({ error: 'delivery' })
       }
-      res.cookie(challenge, nonce, { ...options, maxAge: lifetime }).json({ ok: true })
+      res.cookie(challenge, nonce, { ...options, maxAge: lifetime })
+      res.json(real ? { ok: true, delivery: 'email' } : { ok: true })
     }
   }
   app.post(
@@ -131,7 +135,7 @@ export function installKlubiEmail({
 
   async function verify(sql, req, { email, intent, code, remember }, changing) {
     const nonce = nonceOf(req)
-    if (!nonce || !mail.accepts(email)) return invalid()
+    if (!nonce || !(mail.accepts(email) || (!changing && mail.real?.accepts(email)))) return invalid()
     const key = prefix(req.params.campus, email)
     await lock(sql, key)
     const now = Date.now()
@@ -221,7 +225,8 @@ export function installKlubiEmail({
         })
         .parse(req.body)
       const nonce = nonceOf(req)
-      if (!nonce || !mail.inbox || !mail.accepts(email)) return invalid()
+      const real = mail.real?.accepts(email)
+      if (!nonce || !mail.inbox || (!real && !mail.accepts(email))) return invalid()
       const key = prefix(req.params.campus, email)
       await lock(sql, key)
       const now = Date.now()
@@ -238,9 +243,9 @@ export function installKlubiEmail({
         lastName,
         registeredAt: now,
         verifiedAt: now,
-        terms: { version: 'preview-v1', lang, at: now },
+        terms: { version: real ? 'preview-email-v1' : 'preview-v1', lang, at: now },
       }
-      consent(profile, marketing, 'registration', lang, now)
+      consent(profile, !real && marketing, 'registration', lang, now)
       const member = await sql.get(
         `INSERT INTO klubi_members(name,email,tags,"accessHash",profile) VALUES('',?,'[]','preview-email',?)
         ON CONFLICT(email) DO NOTHING RETURNING id`,
@@ -265,7 +270,12 @@ export function installKlubiEmail({
       update('reception', async (sql, req) => {
         const data = change.parse(req.body)
         const member = await locked(sql, data)
-        if (!member || member.accessHash !== 'preview-email' || member.profile.suspended)
+        if (
+          !member ||
+          !mail.accepts(member.email) ||
+          member.accessHash !== 'preview-email' ||
+          member.profile.suspended
+        )
           return rejected(409, 'changed')
         if (await sql.get('SELECT id FROM klubi_members WHERE email=?', data.email))
           return rejected(409, 'duplicate')

@@ -108,9 +108,9 @@ export function installCoupons({ app, db, staff, currentVisit, campusOnly, cooki
       if (demo) result.demo = true
       if (mail) {
         result.clubEnabled = true
-        result.klubiMail = mail.inbox ? 'test' : 'email'
-        if (member && mail.inbox && mail.accepts(member.email)) {
-          result.testAddress = member.email
+        result.klubiMail = mail.real ? 'pilot' : 'test'
+        if (member && mail.inbox && (mail.accepts(member.email) || mail.real?.accepts(member.email))) {
+          if (mail.accepts(member.email)) result.testAddress = member.email
           const row = await sql.get(
             `SELECT profile FROM klubi_members WHERE id=? AND "accessHash"='preview-email'`,
             member.id,

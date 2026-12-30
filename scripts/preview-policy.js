@@ -14,6 +14,18 @@ const allowed = new Set([
 ])
 
 const cronPaths = { guide: null, outbox: '/api/cron', backup: '/api/backup' }
+const mailKeys = ['GUIDE_KLUBI_BREVO_KEY', 'GUIDE_KLUBI_FROM', 'GUIDE_KLUBI_RECIPIENT']
+function mailSettings(envs, service) {
+  const configured = envs.filter((e) => mailKeys.includes(e.key))
+  if (!configured.length) return []
+  if (
+    service !== 'guide' ||
+    new Set(configured.map((e) => e.key)).size !== mailKeys.length ||
+    configured.some((e) => e.type !== 'sensitive' || e.customEnvironmentIds?.length)
+  )
+    throw Error('Check protected Klubi mail settings')
+  return mailKeys
+}
 
 export function checkCampusPair(service, pajulahti, kisakallio) {
   const path = cronPaths[service]
@@ -44,12 +56,11 @@ export function checkCampusPair(service, pajulahti, kisakallio) {
 
     // Validate scopes before excluding the campus selector and historical receipt metadata.
     const keys = new Set(p.env?.map((e) => e.key))
+    mailSettings(p.env ?? [], service)
     if (
       !keys.size ||
       keys.size !== p.env.length ||
-      p.env.some(
-        (e) => e.target?.join() !== 'production' || e.gitBranch || e.customEnvironmentIds?.length,
-      ) ||
+      p.env.some((e) => e.target?.join() !== 'production' || e.gitBranch || e.customEnvironmentIds?.length) ||
       (index && !keys.has('GUIDE_PREVIEW_CAMPUS'))
     )
       throw Error('Check environment scopes for ' + name)
@@ -73,14 +84,14 @@ export function checkCampusPair(service, pajulahti, kisakallio) {
     }
   })
   for (const key of Object.keys(settings[0])) {
-    if (settings[0][key] !== settings[1][key])
-      throw Error('Campus mismatch for ' + service + ' ' + key)
+    if (settings[0][key] !== settings[1][key]) throw Error('Campus mismatch for ' + service + ' ' + key)
   }
   return [pajulahti, kisakallio].map((p) => p.targets.production.meta.rehearsalSha)
 }
 
 export function previewTarget(p, domains, envs) {
   const active = p.targets?.production
+  const expected = new Set([...allowed, ...mailSettings(envs, 'guide')])
   if (
     p.name !== project ||
     !/^prj_[a-zA-Z0-9]+$/.test(p.id) ||
@@ -96,9 +107,9 @@ export function previewTarget(p, domains, envs) {
     domains[0].redirect ||
     !active?.id ||
     !/^[a-f0-9]{40}$/.test(active.meta?.rehearsalSha) ||
-    envs.length !== allowed.size ||
-    new Set(envs.map((e) => e.key)).size !== allowed.size ||
-    envs.some((e) => !allowed.has(e.key) || e.target?.join() !== 'production' || e.gitBranch)
+    envs.length !== expected.size ||
+    new Set(envs.map((e) => e.key)).size !== expected.size ||
+    envs.some((e) => !expected.has(e.key) || e.target?.join() !== 'production' || e.gitBranch)
   )
     throw Error('Check the protected preview project, domain and environment scopes')
   return { id: p.id, team: p.accountId, active: active.id, sha: active.meta.rehearsalSha }

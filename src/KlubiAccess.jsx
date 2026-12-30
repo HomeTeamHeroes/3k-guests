@@ -24,7 +24,8 @@ export default function KlubiAccess({ wallet, panel, show, email }) {
   const { data, busy, error, session } = wallet
   const t = (fi, en, sv) => ({ fi, en, sv })[lang]
   const campus = scope === 'kisakallio' ? 'Kisakallio' : 'Pajulahti'
-  const test = data.klubiMail === 'test'
+  const pilot = data.klubiMail === 'pilot'
+  const [delivered, setDelivered] = useState(false)
   const signedIn = !!data.member
   const login = t('Kirjaudu tai liity Klubiin', 'Sign in or join Klubi', 'Logga in eller gå med i Klubben')
   const join = t('Liity Klubiin', 'Join Klubi', 'Gå med i Klubben')
@@ -49,6 +50,16 @@ export default function KlubiAccess({ wallet, panel, show, email }) {
   const alert = failure || error
   const path = 'offers/' + scope
   const message = {
+    'restricted-address': t(
+      'Käytä testiin hyväksyttyä sähköpostia tai luo testiosoite.',
+      'Use the approved email address or generate a test address.',
+      'Använd den godkända e-postadressen eller skapa en testadress.',
+    ),
+    delivery: t(
+      'Koodin lähetys epäonnistui. Yritä uudelleen hetken kuluttua.',
+      'We couldn’t send the code. Try again shortly.',
+      'Koden kunde inte skickas. Försök igen om en stund.',
+    ),
     rate: t('Yritä viiden minuutin kuluttua.', 'Try again in five minutes.', 'Försök igen om fem minuter.'),
     'test-address': t(
       'Käytä tässä esikatselussa vain luotua testiosoitetta.',
@@ -114,7 +125,8 @@ export default function KlubiAccess({ wallet, panel, show, email }) {
     report('')
     wallet.clearError()
     try {
-      await request(path + '/code', { email: address, intent: panel, lang })
+      const result = await request(path + '/code', { email: address, intent: panel, lang })
+      setDelivered(result.delivery === 'email')
       setCode('')
       setMail(null)
       setPending(true)
@@ -226,15 +238,17 @@ export default function KlubiAccess({ wallet, panel, show, email }) {
                     {data.account.firstName} · {t('Jäsennumero', 'Member ID', 'Medlemsnummer')}{' '}
                     {data.account.id}
                   </strong>
-                  <label className="klubi-remember">
-                    <input
-                      type="checkbox"
-                      checked={data.account.marketing}
-                      disabled={working}
-                      onChange={(e) => session({ marketing: e.target.checked, lang }, 'marketing')}
-                    />
-                    {marketingLabel}
-                  </label>
+                  {data.testAddress && (
+                    <label className="klubi-remember">
+                      <input
+                        type="checkbox"
+                        checked={data.account.marketing}
+                        disabled={working}
+                        onChange={(e) => session({ marketing: e.target.checked, lang }, 'marketing')}
+                      />
+                      {marketingLabel}
+                    </label>
+                  )}
                 </>
               )}
               {data.testAddress && (
@@ -325,11 +339,17 @@ export default function KlubiAccess({ wallet, panel, show, email }) {
                         )}
                       </summary>
                       <p>
-                        {t(
-                          'Maksuton testitili on vain tätä kampusta varten. Eduilla ei ole rahallista arvoa. Tallennamme nimen, testiosoitteen, valinnat ja kuponkihistorian. Vastaanotto voi korjata tietoja ja auttaa tilin poistossa. Sähköposteja ei lähetetä.',
-                          'This free test account is for this campus only. Benefits have no cash value. We store the name, test email, preferences and coupon history. Reception can correct data and help with deletion. No emails are sent.',
-                          'Det kostnadsfria testkontot gäller bara detta campus. Förmånerna saknar penningvärde. Vi sparar namn, testadress, val och kuponghistorik. Receptionen kan rätta uppgifter och hjälpa med radering. Ingen e-post skickas.',
-                        )}
+                        {delivered
+                          ? t(
+                              'Maksuton testitili koskee vain tätä kampusta. Eduilla ei ole rahallista arvoa. Tallennamme testinimen, sähköpostin ja kuponkihistorian myös varmuuskopioihin. Brevo lähettää vain vahvistuskoodit. Vastaanotto auttaa tietojen korjauksessa ja tilin poistossa.',
+                              'This free test account is for this campus only. Benefits have no cash value. We store your test name, email and coupon history, including in backups. Brevo sends verification codes only. Reception can help with corrections and deletion.',
+                              'Det kostnadsfria testkontot gäller bara detta campus. Förmånerna saknar penningvärde. Vi sparar testnamn, e-post och kuponghistorik även i säkerhetskopior. Brevo skickar bara verifieringskoder. Receptionen hjälper till med rättelser och radering.',
+                            )
+                          : t(
+                              'Maksuton testitili on vain tätä kampusta varten. Eduilla ei ole rahallista arvoa. Tallennamme nimen, testiosoitteen, valinnat ja kuponkihistorian. Vastaanotto voi korjata tietoja ja auttaa tilin poistossa. Sähköposteja ei lähetetä.',
+                              'This free test account is for this campus only. Benefits have no cash value. We store the name, test email, preferences and coupon history. Reception can correct data and help with deletion. No emails are sent.',
+                              'Det kostnadsfria testkontot gäller bara detta campus. Förmånerna saknar penningvärde. Vi sparar namn, testadress, val och kuponghistorik. Receptionen kan rätta uppgifter och hjälpa med radering. Ingen e-post skickas.',
+                            )}
                       </p>
                     </details>
                     <label className="klubi-remember">
@@ -340,10 +360,12 @@ export default function KlubiAccess({ wallet, panel, show, email }) {
                         'Jag godkänner testvillkoren',
                       )}
                     </label>
-                    <label className="klubi-remember">
-                      <input name="marketing" type="checkbox" />
-                      {marketingLabel} {t('(valinnainen)', '(optional)', '(frivilligt)')}
-                    </label>
+                    {!delivered && (
+                      <label className="klubi-remember">
+                        <input name="marketing" type="checkbox" />
+                        {marketingLabel} {t('(valinnainen)', '(optional)', '(frivilligt)')}
+                      </label>
+                    )}
                     <button className="primary" type="submit">
                       {join}
                       <ArrowRight size={17} aria-hidden />
@@ -354,15 +376,21 @@ export default function KlubiAccess({ wallet, panel, show, email }) {
                   </>
                 ) : !pending ? (
                   <>
-                    {test && !legacy && (
+                    {!legacy && (
                       <div className="klubi-test">
                         <strong>{t('Testitila', 'Test mode', 'Testläge')}</strong>
                         <p>
-                          {t(
-                            'Koodi näkyy selaimen testipostissa. Pidä testiosoite omana tietonasi, sillä sillä pääsee testitilillesi.',
-                            'Codes appear in the browser’s test inbox. Keep your test address private. Anyone here who knows it can sign in.',
-                            'Koden visas i webbläsarens testinkorg. Håll testadressen privat. Alla här som känner till den kan logga in.',
-                          )}
+                          {pilot
+                            ? t(
+                                'Saat koodin testiin hyväksyttyyn sähköpostiisi Brevon kautta. Luotu testiosoite käyttää selaimen testipostia.',
+                                'Brevo sends a code to your approved email. Generated addresses use the browser’s test inbox.',
+                                'Brevo skickar en kod till din godkända e-postadress. Skapade testadresser använder webbläsarens testinkorg.',
+                              )
+                            : t(
+                                'Koodi näkyy selaimen testipostissa. Pidä testiosoite omana tietonasi, sillä sillä pääsee testitilillesi.',
+                                'Codes appear in the browser’s test inbox. Keep your test address private. Anyone here who knows it can sign in.',
+                                'Koden visas i webbläsarens testinkorg. Håll testadressen privat. Alla här som känner till den kan logga in.',
+                              )}
                         </p>
                         {panel === 'login' && (
                           <button type="button" onClick={() => setAddress(testAddress())}>
@@ -387,7 +415,7 @@ export default function KlubiAccess({ wallet, panel, show, email }) {
                         ref={email}
                         type="email"
                         name="email"
-                        autoComplete={test ? 'off' : 'email'}
+                        autoComplete={pilot ? 'email' : 'off'}
                         autoCapitalize="none"
                         maxLength={254}
                         required
@@ -433,7 +461,15 @@ export default function KlubiAccess({ wallet, panel, show, email }) {
                       )}{' '}
                       <strong>{address}</strong>
                     </p>
-                    {test && (
+                    {delivered ? (
+                      <p role="status">
+                        {t(
+                          'Tarkista myös roskaposti. Syötä koodi tässä selaimessa.',
+                          'Check your spam folder too. Enter the code in this browser.',
+                          'Kontrollera även skräpposten. Ange koden i denna webbläsare.',
+                        )}
+                      </p>
+                    ) : (
                       <div className="klubi-test">
                         <button
                           type="button"

@@ -14,6 +14,7 @@ import { provisionStaff } from '../postgres/staff.js'
 import { createContentKey } from '../contentKeys.js'
 import { postgresStore, previewCampus } from '../postgres/store.js'
 import { stagingOrigin } from '../staging.js'
+import { klubiMail } from '../deployment.js'
 import { klubiMessage, transactionalKlubiMail } from '../klubiEmail.js'
 import { createTransport } from 'nodemailer'
 
@@ -71,6 +72,31 @@ test('Only the configured staging project and alias can use the rehearsal packag
     assert.throws(() => stagingOrigin({ ...config, ...override }), /staging/)
 })
 
+test('Brevo needs all settings and the correct staging project and campus', async () => {
+  const host = 'kisakallio-guide-stg-1228.vercel.app'
+  const env = {
+    ...config,
+    GUIDE_PREVIEW_CAMPUS: 'kisakallio',
+    VERCEL_PROJECT_PRODUCTION_URL: host,
+    GUIDE_STAGING_ORIGIN: 'https://' + host,
+    GUIDE_KLUBI_BREVO_KEY: randomUUID(),
+    GUIDE_KLUBI_FROM: 'verified@example.org',
+    GUIDE_KLUBI_RECIPIENT: 'tester@example.org',
+  }
+  assert.equal(klubiMail(config).real, null)
+  assert.equal(klubiMail({ ...env, GUIDE_PG_ENV: 'production' }), null)
+  for (const change of [
+    { GUIDE_PREVIEW_CAMPUS: 'pajulahti' },
+    { GUIDE_PG_ENV: 'test' },
+    { GUIDE_KLUBI_BREVO_KEY: '' },
+    { GUIDE_KLUBI_FROM: undefined },
+    { GUIDE_KLUBI_RECIPIENT: 'demo@klubi.example.invalid' },
+  ]) assert.throws(() => klubiMail({ ...env, ...change }), /Invalid staging/)
+  const mail = klubiMail(env)
+  assert.equal(mail.accepts(env.GUIDE_KLUBI_RECIPIENT), false)
+  await assert.rejects(mail.real.send({ to: 'someone@example.org' }), /Unapproved/)
+})
+
 test('Unknown preview campuses fail closed', () => {
   for (const value of ['', 'shared', 'Kisakallio', "kisakallio' OR true"])
     assert.throws(() => previewCampus(value))
@@ -80,6 +106,25 @@ for (const campus of ['pajulahti', 'kisakallio'])
   test('Packaged Express app isolates ' + campus + ' in staging', (t) => checkCampus(t, campus))
 
 async function checkCampus(t, campus) {
+  const host = campus + '-guide-stg-1228.vercel.app'
+  const origin = 'https://' + host
+  const recipient = 'approved@example.org'
+  const sender = 'verified@example.org'
+  const mailKey = randomUUID()
+  const messages = []
+  let outage = false
+  t.mock.method(globalThis, 'fetch', async (url, opts) => {
+    assert.equal(url, 'https://api.brevo.com/v3/smtp/email')
+    assert.equal(opts.headers['api-key'], mailKey)
+    assert.equal(opts.redirect, 'error')
+    const message = JSON.parse(opts.body)
+    assert.deepEqual(message.to, [{ email: recipient }])
+    assert.equal(message.sender.email, sender)
+    assert.ok(message.subject.toLowerCase().includes(campus))
+    if (outage) return new Response('private failure', { status: 401 })
+    messages.push(message)
+    return Response.json({ messageId: randomUUID() }, { status: 201 })
+  })
   const other = campus === 'kisakallio' ? 'pajulahti' : 'kisakallio'
   const target = await freshPostgres(null, false, undefined, 'staging', campus)
   const before = { ...process.env }
@@ -102,6 +147,11 @@ async function checkCampus(t, campus) {
     )
       delete process.env[key]
   Object.assign(process.env, config, {
+    GUIDE_STAGING_ORIGIN: origin,
+    VERCEL_PROJECT_PRODUCTION_URL: host,
+    GUIDE_KLUBI_BREVO_KEY: mailKey,
+    GUIDE_KLUBI_FROM: sender,
+    GUIDE_KLUBI_RECIPIENT: recipient,
     GUIDE_PREVIEW_CAMPUS: campus,
     GUIDE_PG_URL: target.runtime,
     GUIDE_PG_ID: target.id,
@@ -142,7 +192,7 @@ async function checkCampus(t, campus) {
   for (const file of files.filter((f) => f.startsWith('public/') && f.endsWith('.js'))) {
     const text = read(file)
     assert.doesNotMatch(text, /map-board|Map points|Map legend|Campus map|Map artwork|\/map\//)
-    for (const secret of [config.GUIDE_STAFF_MFA_KEY, config.GUIDE_BLOB_READ_WRITE_TOKEN, target.runtime])
+    for (const secret of [config.GUIDE_STAFF_MFA_KEY, config.GUIDE_BLOB_READ_WRITE_TOKEN, target.runtime, mailKey, recipient, sender])
       assert.ok(!text.includes(secret))
   }
   app = await import(pathToFileURL(resolve(root, 'server.js')))
@@ -178,6 +228,8 @@ async function checkCampus(t, campus) {
     })
   assert.equal((await call('/readyz')).status, 200)
   await checkKlubi(call, campus, other, target.owner)
+  assert.equal(messages.length, 0)
+  await checkDelivery(call, campus, recipient, messages, () => { outage = true })
   assert.equal((await call('/readyz', undefined, { host: 'other.vercel.app' })).status, 403)
   assert.equal((await call('/admin', undefined, { 'x-forwarded-proto': 'http' })).status, 403)
   for (const path of [
@@ -432,12 +484,50 @@ async function checkImport(call, campus, owner, publisher) {
   await post('edit', { id, revision: (await lookup({ id })).profile.revision, suspended: false })
 }
 
+async function checkDelivery(call, campus, email, messages, disconnect) {
+  const path = '/api/offers/' + campus
+  const submit = { email, lang: 'fi', intent: 'login' }
+  const browser = (response) => ({
+    cookie: response.headers['set-cookie'].map((c) => c.split(';')[0]).join('; '),
+  })
+  for (const intent of ['join', 'login', 'recover']) {
+    const issued = await call(path + '/code', { ...submit, email: email.toUpperCase(), intent })
+    assert.deepEqual(JSON.parse(issued.text), { ok: true, delivery: 'email' })
+    assert.equal((await call(path + '/test-inbox', {}, browser(issued))).status, 403)
+    assert.equal(messages.length, 1)
+    const code = messages.shift().textContent.match(/\n\n(\d{6})\n\n/)[1]
+    const challenge = browser(issued)
+    assert.doesNotMatch(challenge.cookie, /-mail=[^;]/)
+    const body = { email, intent, code, remember: true }
+    let response = await call(path + '/verify', body, challenge)
+    assert.equal(response.status, 200)
+    assert.equal((await call(path + '/verify', body, challenge)).status, 403)
+    if (intent === 'join') {
+      assert.equal(JSON.parse(response.text).register, true)
+      response = await call(path + '/register', {
+        email, firstName:'Test', lastName:'Example', lang:'en', remember:true, terms:true, marketing:true,
+      }, browser(response))
+    }
+    assert.equal(response.status, 200)
+    const w = JSON.parse((await call(path, undefined, browser(response))).text)
+    assert.equal(w.account.firstName, 'Test')
+    assert.equal(w.account.marketing, false)
+    assert.equal(w.testAddress, undefined)
+    assert.equal((await call(path + '/marketing', { lang:'en', marketing:true }, browser(response))).status, 401)
+  }
+  disconnect()
+  const failed = await call(path + '/code', submit)
+  assert.equal(failed.status, 503)
+  assert.deepEqual(JSON.parse(failed.text), { error: 'delivery' })
+  assert.equal(failed.headers['set-cookie'], undefined)
+}
+
 async function checkKlubi(call, campus, other, owner) {
   const path = '/api/offers/' + campus
   const email = 'test-' + randomBytes(12).toString('hex') + '@klubi.example.invalid'
   const request = { email, lang: 'sv', intent: 'join' }
   const wallet = async (headers) => JSON.parse((await call(path, undefined, headers)).text)
-  assert.equal((await wallet()).klubiMail, 'test')
+  assert.equal((await wallet()).klubiMail, 'pilot')
   assert.equal((await call(path + '/code', { ...request, email: 'member@example.org' })).status, 400)
   assert.equal((await call('/api/offers/' + other + '/code', request)).status, 404)
   async function issue(intent, address = email) {

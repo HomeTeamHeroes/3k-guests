@@ -206,12 +206,12 @@ export function installKlubiMembers({ app, staff, routes, mail, path, campusOnly
         .strictObject({ marketing: z.boolean(), lang: z.enum(['fi', 'en', 'sv']) })
         .parse(req.body)
       const member = await sql.get(
-        `SELECT m.id,m.profile FROM klubi_members m JOIN klubi_sessions s ON s.member=m.id
+        `SELECT m.id,m.email,m.profile FROM klubi_members m JOIN klubi_sessions s ON s.member=m.id
       WHERE s.key=? AND s.expires>? AND m."accessHash"='preview-email' FOR UPDATE OF m`,
         session(req),
         Date.now(),
       )
-      if (!member || member.profile.suspended) return rejected(401, 'unavailable')
+      if (!member || !mail.accepts(member.email) || member.profile.suspended) return rejected(401, 'unavailable')
       const { profile } = member
       if (marketing !== !!profile.marketing) {
         consent(profile, marketing, 'account', lang)
