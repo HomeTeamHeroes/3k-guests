@@ -39,14 +39,26 @@ For the same 11 complete hours on both previews (28 December 21:00 through 29 De
 
 ### Temporary upload expiry
 
-The [Blob SDK](https://vercel.com/docs/vercel-blob/using-blob-sdk) applies the one-day TTL at UTC midnight after a full day. Deletion can finish later. Inspect the exact private incoming object with `head` and keep its upload record separate from the historical WebP images. Never delete the test object manually to make the check pass.
+The [Blob SDK](https://vercel.com/docs/vercel-blob/using-blob-sdk#expire-blobs-automatically) schedules the one-day TTL for UTC midnight after a full day. Vercel says deletion usually finishes within another day. Inspect the exact private incoming object with `head` and keep its upload record separate from the historical WebP images. Never delete the test object manually to make the check pass.
 
-| Private original | Upload time (UTC) | Scheduled expiry (UTC) | Deletion |
+| Private original | Upload time (UTC) | Scheduled expiry (UTC) | Observed 30 Dec 2026 at 09:46:16 UTC |
 | --- | --- | --- | --- |
-| Pajulahti | 28 Dec 2026 09:45:24 | 30 Dec 2026 00:00 | Pending |
-| Kisakallio | 29 Dec 2026 09:16:07 | 31 Dec 2026 00:00 | Pending |
+| Pajulahti | 28 Dec 2026 09:45:24 | 30 Dec 2026 00:00 | Still present 9 h 46 min after scheduled expiry |
+| Kisakallio | 29 Dec 2026 09:16:07 | 31 Dec 2026 00:00 | Present, expiry still ahead |
 
-Both original uploads used the preview ticket flow. Kisakallio had no outstanding original, so the rehearsal added a 24 × 24 solid-colour PNG without attaching it to a guide. Both provider timestamps matched the one-day policy. Check the exact paths after expiry. Verify access to the correct store before counting an absent object as a success.
+Both original uploads used the preview ticket flow. Kisakallio had no outstanding original, so the rehearsal added a 24 × 24 solid-colour PNG without attaching it to a guide. Authenticated listings and metadata matched both recorded paths, private stores and expiry timestamps. Uncached reads verified both retained Pajulahti WebPs and the one Kisakallio WebP. None had an expiry. One Pajulahti image and no Kisakallio images were referenced across drafts, live copies, publication history and undo records.
+
+**Both deletion checks remain open.** Recheck both paths after 31 December 00:00 UTC and follow up on any remaining original. Confirm store access, a missing-object result for the exact path and its absence from a complete listing. Repeat the retained WebP reads. Record the first observed absence separately from the scheduled expiry. Investigate any original still present more than a day after its scheduled expiry.
+
+### Archive retention checks
+
+On 30 December 2026 at 09:44 UTC both preview R2 buckets had the seven-day incomplete multipart upload rule, no object locks and no automatic expiry of completed objects. Both production buckets matched the [production archive policy](PRODUCTION.md#production-archive-policy). All four had public access disabled and no custom domains.
+
+An offline check evaluated the returned policies against 96 synthetic cases across the four buckets. It covered object and receipt prefixes for frequent and daily copies just before, at and after each age boundary, and media across multiple ages. All expected lock and expiry conditions matched.
+
+Two separate disposable EU buckets then tested [Cloudflare lock enforcement](https://developers.cloudflare.com/r2/buckets/bucket-locks/) with one fictional object per campus under a 150-second lock. Both overwrites returned HTTP 409. Both delete requests returned HTTP 200 with Cloudflare error `10069`. Both original object tags remained unchanged. Check the API result and read back the object before declaring deletion successful.
+
+After both locks elapsed, explicit deletion succeeded and both empty test buckets were removed. The production buckets remained empty with the original lock and lifecycle rules. Automatic removal at the actual seven-day and 30-day deadlines remains unverified.
 
 ## Automated phone rehearsal
 

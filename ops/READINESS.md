@@ -15,8 +15,8 @@
 | Hosted translation rehearsal | Passed at 360 px with the 09:00 example | Passed at 390 px with the original 11:00 example |
 | Preview database | Schema 8, zero enabled staff, zero non-local invitations | Schema 8, zero enabled staff, zero non-local invitations |
 | Preview jobs on 30 December at 06:30 UTC | Outbox HTTP 200, signed OIDC backup of 18 tables and one image | Outbox HTTP 200, signed OIDC backup of 18 tables and zero images |
-| Private temporary original on 29 December | Present, expiry 30 Dec 2026 at 00:00 UTC | Present, expiry 31 Dec 2026 at 00:00 UTC |
-| Neon usage on 29 Dec, 00:00–17:00 UTC | 1.430 CU-hours | 1.491 CU-hours |
+| Temporary original on 30 December at 09:46 UTC | Still present after scheduled expiry at 00:00 UTC | Present, scheduled expiry 31 Dec at 00:00 UTC |
+| Preview compute, 29 Dec 08:00 to 30 Dec 08:00 UTC | 1.598 CU-hours | 1.563 CU-hours |
 | Monthly AI Gateway limit | $25 active | $25 active |
 
 The [hosted tests](https://github.com/HomeTeamHeroes/3k-guests/pull/38) used fictional text. English and Swedish suggestions could be accepted separately. Equivalent clock formats passed, while changed hours, minutes, AM/PM and added quantities raised warnings. The original drafts and guest guides were unchanged. Both temporary editors were disabled and the revoked Vercel keys failed. The database review found no remaining sessions or credentials for those test accounts. The physical rehearsal report covers the overall result. Keep any role-specific exceptions and sign-offs in the private pilot record.
@@ -33,6 +33,14 @@ The [hosted tests](https://github.com/HomeTeamHeroes/3k-guests/pull/38) used fic
 
 **Log sample.** A four-hour request metadata sample from each active guide included 111 requests, 38 of them API calls. Neither sample showed HTTP 5xx responses or matches for the tested email, rehearsal login, credential, query token or survey-answer patterns. This sampling leaves provider retention, redaction, support access and exports unverified.
 
+## Paired operational checks
+
+On 30 December 2026 both [Neon rehearsals](PRODUCTION.md#neon-point-in-time-rehearsal) recovered the earlier fictional draft. The original databases remained unchanged. The four temporary branches expired. Both [disposable R2 buckets](STAGING.md#archive-retention-checks) blocked deletion and overwrite during a short lock. Both were removed after the test. The complete seven-day history and automatic archive expiry checks remain open.
+
+The [arrival tests](ARRIVAL_LOAD.md) covered 480 local arrivals across two trials, 96 closed responses during simulated storage mismatches and 48 successful retry flows. Across the [first matched preview day](ARRIVAL_LOAD.md#matched-preview-day), each campus had 48 verified signed backups and 48 successful scheduled outbox responses. The paired configuration checks passed before and after the rehearsals. All six production projects remained undeployed and the six anonymous customer requests returned 404.
+
+The [staff and privacy rehearsal](STAFF_PRIVACY.md) passed for five roles per campus, including access denial after revocation, limited exports and erasure reconciliation after an encrypted restore. The current staff and privacy tools exclude production. Approve a restricted operator procedure for both campuses before provisioning accounts or applying production erasures. Keep private rosters, decisions and access evidence outside Git.
+
 ## Decisions before customer use
 
 Keep the approver, decision, date, evidence and next review in the organisation's controlled record for each campus. Keep credentials, names, personal data and the recovery inventory out of Git.
@@ -40,8 +48,8 @@ Keep the approver, decision, date, evidence and next review in the organisation'
 | Responsible role | Open work | Evidence needed to close |
 | --- | --- | --- |
 | Reception, local content owner and publisher | Resolve the [33 deferred guide questions](CONTENT_REVIEW.md) in the admin panel. Review Pajulahti's 14 items, Kisakallio's 13 and the six shared questions for each site. Confirm key collection, emergency guidance and accessible routes locally. | Dated approval of each campus's final Finnish, English and Finland Swedish guide, image rights, credits and publication version. |
-| Staff lead and IT | Confirm named MFA users and separate editing, publishing and export grants. Review reset identity checks, shared-device sign-out, campus network limits and mixed campaigns. | Approved roster, role-specific exceptions resolved and [access checks](SECURITY.md#pilot-access-checks) recorded. Do not reuse rehearsal logins. |
-| Privacy owner | Review purposes, data minimisation, minors, notices, legal basis, impact assessment, contracts, subprocessors, locations, transfers and log handling. Include AI translation inputs and proposed mail delivery. | [Privacy decisions](SECURITY.md#decisions-for-the-pajulahti-pilot) for live records, history, logs and exports. Record the production archive periods, verify expiry and rehearse erasure reconciliation after restore before customer use. |
+| Staff lead and IT | Complete the [private roster](STAFF_PRIVACY.md#private-roster-template) with named MFA users and separate editing, publishing and export grants. Review reset identity checks, shared-device sign-out, campus network limits and mixed campaigns. | Approved roster, role-specific exceptions resolved and [access checks](SECURITY.md#pilot-access-checks) recorded. Do not reuse rehearsal logins. |
+| Privacy owner | Review purposes, data minimisation, minors, notices, legal basis, impact assessment, contracts, subprocessors, locations, transfers and log handling. Include AI translation inputs and proposed mail delivery. | [Privacy decisions](SECURITY.md#decisions-for-the-pajulahti-pilot) for live records, history, logs and exports. Verify archive expiry and confirm erasure reconciliation with the approved operator procedure, including holds and external copies. |
 | Operations | After each expiry above, confirm the expected store and original path, then verify automatic removal and continued access to retained images. | Dated [expiry checks](STAGING.md#temporary-upload-expiry) for each campus. Retry if removal is delayed. Never manually delete the evidence. |
 | Operations and finance | Compare seven representative days and a busy arrival window. Review request volume, errors, start latency, compute, storage, transfer and project charges together. | Matched usage windows, approved cost limits and tested provider budget alerts. The short sample and AI limits alone cannot establish these. |
 | Service owner, keyholder and IT | Agree offline key custody, backup access if the holder is unavailable, rotation and emergency retrieval. Plan an authorised isolated restore with representative fictional data, the source unavailable and an approved restart. | [Recovery record](PRODUCTION.md#prepare-independent-recovery) covering unattended signed copies, independently held receipts, at most one hour of lost changes and service restored within four hours. The earlier [5 min 3 s exercise](PRODUCTION.md#isolated-frankfurt-rehearsal) used a disposable key. |
