@@ -84,7 +84,10 @@ export function installPilotStaff(app, staff, { inspect, update }, readCoupons) 
         .extend({ area: z.enum(['stays', 'members']).default('stays') })
         .parse(req.body)
       if (area === 'members') {
-        const members = await sql.all('SELECT id,email,tags FROM klubi_members WHERE email=?', email)
+        const members = await (sql.accounts ? await sql.accounts() : sql).all(
+          'SELECT id,email,tags FROM klubi_members WHERE email=?',
+          email,
+        )
         return { members: members.map((m) => ({ ...m, tags: allowedTags(m.tags) })) }
       }
       const stays = await sql.all(

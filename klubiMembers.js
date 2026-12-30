@@ -162,11 +162,13 @@ export function installKlubiMembers({ app, staff, routes, mail, path, campusOnly
       member.tags = JSON.parse(member.tags)
       member.receipts = (
         await sql.all(
-          'SELECT title,used_at FROM coupon_uses WHERE member=? AND campus=? ORDER BY used_at DESC',
+          sql.sharedCampus
+            ? 'SELECT campus,title,used_at FROM coupon_uses WHERE member=? ORDER BY used_at DESC'
+            : 'SELECT title,used_at FROM coupon_uses WHERE member=? AND campus=? ORDER BY used_at DESC',
           member.id,
-          req.params.campus,
+          ...(sql.sharedCampus ? [] : [req.params.campus]),
         )
-      ).map((r) => ({ title: JSON.parse(r.title), usedAt: r.used_at }))
+      ).map((r) => ({ campus: r.campus, title: JSON.parse(r.title), usedAt: r.used_at }))
       return { members: [member] }
     }),
   )
@@ -211,7 +213,8 @@ export function installKlubiMembers({ app, staff, routes, mail, path, campusOnly
         session(req),
         Date.now(),
       )
-      if (!member || !mail.accepts(member.email) || member.profile.suspended) return rejected(401, 'unavailable')
+      if (!member || !mail.accepts(member.email) || member.profile.suspended)
+        return rejected(401, 'unavailable')
       const { profile } = member
       if (marketing !== !!profile.marketing) {
         consent(profile, marketing, 'account', lang)

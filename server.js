@@ -223,15 +223,7 @@ const lifecycle = installLifecycle({
 })
 // Cookies on loopback share a host even when servers listen on different ports.
 const cookies = {
-  prefix: platform
-    ? sessionPrefix
-    : demo
-      ? 'demo_'
-      : pgMode
-        ? 'rehearsal_'
-        : hosted
-          ? hosted + '_'
-          : '',
+  prefix: platform ? sessionPrefix : demo ? 'demo_' : pgMode ? 'rehearsal_' : hosted ? hosted + '_' : '',
   options: {
     httpOnly: true,
     sameSite: 'strict',
@@ -241,8 +233,10 @@ const cookies = {
 const staffCookie = cookies.prefix + 'guide'
 const staffPattern = new RegExp('(?:^|; *)' + staffCookie + '=([a-f0-9]{64})')
 const keyOf = (req) => digest(req.headers.cookie?.match(staffPattern)?.[1] || '')
-const factor = pgMode ? staffFactor(process.env) : null
-const accounts = pgMode ? staffAccounts(guideStore, staffCookie, cookies.options, fail, factor) : null
+const factor = pgMode ? (guideStore.accounts?.factor ?? staffFactor(process.env)) : null
+const accounts = pgMode
+  ? staffAccounts(guideStore.accounts ?? guideStore, staffCookie, cookies.options, fail, factor)
+  : null
 const logged = (req) =>
   pgMode ? !!req.staff : !!get('SELECT 1 FROM sessions WHERE key=? AND expires>?', keyOf(req), Date.now())
 const allowed = (req, permission) => (pgMode ? permits(req.staff, permission) : logged(req))
@@ -315,6 +309,7 @@ app.get('/api/session', (req, res) =>
   res.json({
     logged: logged(req),
     ...(factor && { mfa: true }),
+    ...(guideStore.accounts && { sharedStaff: true }),
     ...(images && allowed(req, 'edit') && { directUploads: true }),
     setup: !pgMode && !!get('SELECT setup FROM auth').setup,
     ...(pgMode && {

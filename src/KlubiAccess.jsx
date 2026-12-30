@@ -178,7 +178,7 @@ export default function KlubiAccess({ wallet, panel, show, email }) {
     <div className="klubi-access">
       <div className="klubi-card">
         <div className="klubi-campus">
-          <Star size={15} aria-hidden /> {campus}
+          <Star size={15} aria-hidden /> {data.sharedKlubi ? 'Pajulahti · Kisakallio' : campus}
         </div>
         <h2>{t('Oma Klubi', 'My Klubi', 'Min Klubb')}</h2>
         <p role="status">
@@ -238,6 +238,25 @@ export default function KlubiAccess({ wallet, panel, show, email }) {
                     {data.account.firstName} · {t('Jäsennumero', 'Member ID', 'Medlemsnummer')}{' '}
                     {data.account.id}
                   </strong>
+                  {data.account.receipts?.length > 0 && (
+                    <details>
+                      <summary>
+                        {t(
+                          'Käytetyt kupongit molemmilla kampuksilla',
+                          'Used coupons at both campuses',
+                          'Använda kuponger på båda campusen',
+                        )}{' '}
+                        · {data.account.receipts.length}
+                      </summary>
+                      {data.account.receipts.map((r, i) => (
+                        <p key={i}>
+                          <strong>{r.campus === 'pajulahti' ? 'Pajulahti' : 'Kisakallio'}</strong> ·{' '}
+                          {r.title[lang] || r.title.fi} ·{' '}
+                          {new Date(r.usedAt).toLocaleString(lang, { timeZone: 'Europe/Helsinki' })}
+                        </p>
+                      ))}
+                    </details>
+                  )}
                   {data.testAddress && (
                     <label className="klubi-remember">
                       <input
@@ -341,14 +360,14 @@ export default function KlubiAccess({ wallet, panel, show, email }) {
                       <p>
                         {delivered
                           ? t(
-                              'Maksuton testitili koskee vain tätä kampusta. Eduilla ei ole rahallista arvoa. Tallennamme testinimen, sähköpostin ja kuponkihistorian myös varmuuskopioihin. Brevo lähettää vain vahvistuskoodit. Vastaanotto auttaa tietojen korjauksessa ja tilin poistossa.',
-                              'This free test account is for this campus only. Benefits have no cash value. We store your test name, email and coupon history, including in backups. Brevo sends verification codes only. Reception can help with corrections and deletion.',
-                              'Det kostnadsfria testkontot gäller bara detta campus. Förmånerna saknar penningvärde. Vi sparar testnamn, e-post och kuponghistorik även i säkerhetskopior. Brevo skickar bara verifieringskoder. Receptionen hjälper till med rättelser och radering.',
+                              'Testitili on maksuton. Eduilla ei ole rahallista arvoa. Tallennamme testinimen, sähköpostin ja kuponkihistorian myös varmuuskopioihin. Brevo lähettää vain vahvistuskoodit. Vastaanotto auttaa tietojen korjauksessa ja tilin poistossa.',
+                              'This test account is free. Benefits have no cash value. We store your test name, email and coupon history, including in backups. Brevo sends verification codes only. Reception can help with corrections and deletion.',
+                              'Testkontot är kostnadsfritt. Förmånerna saknar penningvärde. Vi sparar testnamn, e-post och kuponghistorik även i säkerhetskopior. Brevo skickar bara verifieringskoder. Receptionen hjälper till med rättelser och radering.',
                             )
                           : t(
-                              'Maksuton testitili on vain tätä kampusta varten. Eduilla ei ole rahallista arvoa. Tallennamme nimen, testiosoitteen, valinnat ja kuponkihistorian. Vastaanotto voi korjata tietoja ja auttaa tilin poistossa. Sähköposteja ei lähetetä.',
-                              'This free test account is for this campus only. Benefits have no cash value. We store the name, test email, preferences and coupon history. Reception can correct data and help with deletion. No emails are sent.',
-                              'Det kostnadsfria testkontot gäller bara detta campus. Förmånerna saknar penningvärde. Vi sparar namn, testadress, val och kuponghistorik. Receptionen kan rätta uppgifter och hjälpa med radering. Ingen e-post skickas.',
+                              'Testitili on maksuton. Eduilla ei ole rahallista arvoa. Tallennamme nimen, testiosoitteen, valinnat ja kuponkihistorian. Vastaanotto voi korjata tietoja ja auttaa tilin poistossa. Sähköposteja ei lähetetä.',
+                              'This test account is free. Benefits have no cash value. We store the name, test email, preferences and coupon history. Reception can correct data and help with deletion. No emails are sent.',
+                              'Testkontot är kostnadsfritt. Förmånerna saknar penningvärde. Vi sparar namn, testadress, val och kuponghistorik. Receptionen kan rätta uppgifter och hjälpa med radering. Ingen e-post skickas.',
                             )}
                       </p>
                     </details>

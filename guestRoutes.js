@@ -19,7 +19,15 @@ export function guestRoutes(store, fail, authorize) {
       res.json(result)
     }
   }
+  const member = (handler) => async (sql, req) => handler(sql.accounts ? await sql.accounts() : sql, req)
+  const shared = {
+    read: (handler) => transaction('read', null, member(handler)),
+    write: (handler) => transaction('write', null, member(handler)),
+    inspect: (permission, handler) => transaction(authorize ? 'write' : 'read', permission, member(handler)),
+    update: (permission, handler) => transaction('write', permission, member(handler), true),
+  }
   return {
+    shared,
     read: (handler) => transaction('read', null, handler),
     write: (handler) => transaction('write', null, handler),
     inspect: (permission, handler) => transaction(authorize ? 'write' : 'read', permission, handler),

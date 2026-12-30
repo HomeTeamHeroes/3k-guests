@@ -137,7 +137,7 @@ export function Members({ a, data, run, notify, scope, lang }) {
       <form className="editor-body" onSubmit={save} ref={editor}>
         <h2>{form.id ? a('Muokkaa jäsentä', 'Edit member') : a('Uusi Klubi-jäsen', 'New Klubi member')}</h2>
         <p>
-          {data.role
+          {data.role && !data.sharedKlubi
             ? a(
                 'Jäsenyys ja tunnisteet koskevat vain tätä kampusta.',
                 'Membership and tags apply only to this campus.',

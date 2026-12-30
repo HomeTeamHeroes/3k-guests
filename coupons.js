@@ -49,19 +49,29 @@ export function installCoupons({ app, db, staff, currentVisit, campusOnly, cooki
       tags: JSON.parse(row.tags),
     }))
   const path = '/api/offers/:campus'
+  // Refresh outside transactions, including on cold starts during verification.
+  if (mail?.refresh) app.use(path, campusOnly, async (_req, _res, next) => {
+    await mail.refresh()
+    next()
+  })
   const cookie = cookies.prefix + 'klubi'
   const options = cookies.options
   const pattern = new RegExp('(?:^|; *)' + cookie + '=([a-f0-9]{64})')
-  const session = (req) => digest(req.headers.cookie?.match(pattern)?.[1] || '')
+  const session = (req, token = req.headers.cookie?.match(pattern)?.[1] || '') =>
+    digest((mail?.shared ? req.params.campus + ':' : '') + token)
+  const shared = routes.shared
+  const accountDb = (sql) => (sql.accounts ? sql.accounts() : sql)
   const attempt = loginLimiter('klubi')
   if (mail?.inbox) {
-    installKlubiEmail({ app, path, staff, update, campusOnly, write, read, cookie, options, session, mail })
-    installKlubiMembers({ app, path, staff, routes, mail, campusOnly, session })
+    installKlubiEmail({ app, path, staff, ...shared, campusOnly, cookie, options, session, mail })
+    installKlubiMembers({ app, path, staff, routes: shared, mail, campusOnly, session })
   }
   async function viewer(sql, req) {
     const member =
       pattern.test(req.headers.cookie || '') &&
-      (await sql.get(
+      (await (
+        await accountDb(sql)
+      ).get(
         "SELECT m.id,'Klubi' AS name,m.tags,m.email FROM klubi_members m JOIN klubi_sessions s ON m.id=s.member WHERE s.key=? AND s.expires>?",
         session(req),
         Date.now(),
@@ -78,7 +88,13 @@ export function installCoupons({ app, db, staff, currentVisit, campusOnly, cooki
     return { member, stay }
   }
   // Keep the original display text even after an edit or expiry. Never retain the shared coupon code.
-  const history = async (sql, campus, member, stay, coupon) =>
+  async function history(sql, campus, member, stay, coupon) {
+    if (!sql.accounts || !member) return historyRows(sql, campus, member, stay, coupon)
+    const memberRows = await historyRows(await sql.accounts(), campus, member, null, coupon)
+    const visitRows = stay ? await historyRows(sql, campus, null, stay, coupon) : []
+    return [...memberRows, ...visitRows].sort((a, b) => b.usedAt - a.usedAt || b.id - a.id)
+  }
+  const historyRows = async (sql, campus, member, stay, coupon) =>
     (
       await sql.all(
         `SELECT coupon AS id,used_at AS "usedAt",title,benefit FROM coupon_uses
@@ -99,7 +115,7 @@ export function installCoupons({ app, db, staff, currentVisit, campusOnly, cooki
         await readCoupons(sql, req.params.campus),
         member,
         stay,
-        !!(await sql.get('SELECT 1 FROM klubi_members LIMIT 1')),
+        !!(await (await accountDb(sql)).get('SELECT 1 FROM klubi_members LIMIT 1')),
         Date.now(),
         member || stay ? await history(sql, req.params.campus, member, stay) : [],
         digest,
@@ -108,17 +124,34 @@ export function installCoupons({ app, db, staff, currentVisit, campusOnly, cooki
       if (demo) result.demo = true
       if (mail) {
         result.clubEnabled = true
+        if (sql.accounts) result.sharedKlubi = true
         result.klubiMail = mail.real ? 'pilot' : 'test'
-        if (member && mail.inbox && (mail.accepts(member.email) || mail.real?.accepts(member.email))) {
+        if (mail.service) result.klubiMailService = mail.service
+        if (
+          member &&
+          mail.inbox &&
+          (sql.accounts || mail.accepts(member.email) || mail.real?.accepts(member.email))
+        ) {
           if (mail.accepts(member.email)) result.testAddress = member.email
-          const row = await sql.get(
-            `SELECT profile FROM klubi_members WHERE id=? AND "accessHash"='preview-email'`,
+          const db = await accountDb(sql)
+          const row = await db.get(
+            sql.accounts
+              ? 'SELECT profile FROM klubi_members WHERE id=?'
+              : `SELECT profile FROM klubi_members WHERE id=? AND "accessHash"='preview-email'`,
             member.id,
           )
           if (row)
             result.account = {
               id: member.id,
-              firstName: row.profile.firstName,
+              firstName: row.profile.firstName || 'Klubi',
+              ...(sql.accounts && {
+                receipts: (
+                  await db.all(
+                    'SELECT campus,title,used_at FROM coupon_uses WHERE member=? ORDER BY used_at DESC',
+                    member.id,
+                  )
+                ).map((r) => ({ campus: r.campus, title: JSON.parse(r.title), usedAt: r.used_at })),
+              }),
               marketing: !!row.profile.marketing,
             }
         }
@@ -152,7 +185,7 @@ export function installCoupons({ app, db, staff, currentVisit, campusOnly, cooki
       if (!memberId && !stayId) return rejected(401, 'login')
       const [previous] = await history(sql, campus, member, stay, id)
       if (previous) return { ...previous, alreadyUsed: true }
-      await sql.run(
+      await (memberId ? await accountDb(sql) : sql).run(
         'INSERT INTO coupon_uses(campus,coupon,member,stay,used_at,title,benefit) VALUES(?,?,?,?,?,?,?)',
         campus,
         id,
@@ -168,7 +201,7 @@ export function installCoupons({ app, db, staff, currentVisit, campusOnly, cooki
   app.post(
     path + '/login',
     campusOnly,
-    write(async (sql, req) => {
+    shared.write(async (sql, req) => {
       const now = Date.now()
       const { email, access } = z
         .object({
@@ -189,15 +222,19 @@ export function installCoupons({ app, db, staff, currentVisit, campusOnly, cooki
       const key = secret()
       const duration = 86400000
       await sql.run('DELETE FROM klubi_sessions WHERE expires<=? OR key=?', now, session(req))
-      await sql.run('INSERT INTO klubi_sessions VALUES(?,?,?)', digest(key), member.id, now + duration)
+      await sql.run('INSERT INTO klubi_sessions VALUES(?,?,?)', session(req, key), member.id, now + duration)
       return (res) => res.cookie(cookie, key, { ...options, maxAge: duration }).json({ ok: true })
     }),
   )
   app.post(
     path + '/logout-all',
     campusOnly,
-    write(async (sql, req) => {
-      const { member } = await viewer(sql, req)
+    shared.write(async (sql, req) => {
+      const member = await sql.get(
+        'SELECT member AS id FROM klubi_sessions WHERE key=? AND expires>?',
+        session(req),
+        Date.now(),
+      )
       if (!member) return rejected(401, 'unavailable')
       await sql.run('DELETE FROM klubi_sessions WHERE member=?', member.id)
       return (res) => res.clearCookie(cookie, options).json({ ok: true })
@@ -206,7 +243,7 @@ export function installCoupons({ app, db, staff, currentVisit, campusOnly, cooki
   app.post(
     path + '/logout',
     campusOnly,
-    write(async (sql, req) => {
+    shared.write(async (sql, req) => {
       await sql.run('DELETE FROM klubi_sessions WHERE key=?', session(req))
       return (res) => res.clearCookie(cookie, options).json({ ok: true })
     }),
@@ -229,7 +266,7 @@ export function installCoupons({ app, db, staff, currentVisit, campusOnly, cooki
   )
   app.post(
     staff + '/member',
-    update('reception', async (sql, req) => {
+    shared.update('reception', async (sql, req) => {
       const { id, email, tags } = memberInput.parse(req.body)
       const existing = await sql.get('SELECT id FROM klubi_members WHERE email=?', email)
       if (existing && existing.id !== id) return rejected(409, 'duplicate')
@@ -252,7 +289,7 @@ export function installCoupons({ app, db, staff, currentVisit, campusOnly, cooki
   )
   app.post(
     staff + '/rotate/:id',
-    update('reception', async (sql, req) => {
+    shared.update('reception', async (sql, req) => {
       const access = randomBytes(8).toString('hex')
       // Lock the member before invalidating sessions so a concurrent login cannot survive rotation.
       const changed = await sql.run(
@@ -268,7 +305,7 @@ export function installCoupons({ app, db, staff, currentVisit, campusOnly, cooki
   )
   app.post(
     staff + '/remove-member/:id',
-    update('reception', async (sql, req) => {
+    shared.update('reception', async (sql, req) => {
       if (
         mail?.inbox &&
         (await sql.get(

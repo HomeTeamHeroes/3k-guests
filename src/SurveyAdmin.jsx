@@ -9,7 +9,7 @@ import './surveyAdmin.css'
 import { Lookup, Campaigns } from './PilotStaff'
 
 export default function SurveyAdmin({ a, lang, scope, expired, campus, role }) {
-  const reception = role === 'reception'
+  const reception = role === 'reception' || role === 'staging-admin'
   const marketing = role === 'marketing'
   const lookup = useRef('')
   const [tab, select] = useState(
@@ -71,6 +71,7 @@ export default function SurveyAdmin({ a, lang, scope, expired, campus, role }) {
   function store(result) {
     setData((previous) => ({
       klubiPreview: previous?.klubiPreview,
+      sharedKlubi: previous?.sharedKlubi,
       members: [],
       stays: [],
       programmes: [],

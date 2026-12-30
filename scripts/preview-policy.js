@@ -14,17 +14,21 @@ const allowed = new Set([
 ])
 
 const cronPaths = { guide: null, outbox: '/api/cron', backup: '/api/backup' }
-const mailKeys = ['GUIDE_KLUBI_BREVO_KEY', 'GUIDE_KLUBI_FROM', 'GUIDE_KLUBI_RECIPIENT']
-function mailSettings(envs, service) {
-  const configured = envs.filter((e) => mailKeys.includes(e.key))
-  if (!configured.length) return []
+const sharedKeys = ['GUIDE_KLUBI_URL', 'GUIDE_KLUBI_MFA_KEY']
+function sharedSettings(envs, service) {
+  const values = envs.filter((e) => sharedKeys.includes(e.key))
+  if (!values.length) return []
   if (
     service !== 'guide' ||
-    new Set(configured.map((e) => e.key)).size !== mailKeys.length ||
-    configured.some((e) => e.type !== 'sensitive' || e.customEnvironmentIds?.length)
+    new Set(values.map((e) => e.key)).size !== sharedKeys.length ||
+    values.some((e) => e.type !== 'sensitive' || e.customEnvironmentIds?.length)
   )
-    throw Error('Check protected Klubi mail settings')
-  return mailKeys
+    throw Error('Check shared Klubi settings')
+  return sharedKeys
+}
+function rejectMailSettings(envs) {
+  if (envs.some(e => /BREVO|^GUIDE_KLUBI_(FROM|RECIPIENT)$|^KLUBI_MAIL_/.test(e.key)))
+    throw Error('Keep delivery credentials in the protected mail project')
 }
 
 export function checkCampusPair(service, pajulahti, kisakallio) {
@@ -56,7 +60,8 @@ export function checkCampusPair(service, pajulahti, kisakallio) {
 
     // Validate scopes before excluding the campus selector and historical receipt metadata.
     const keys = new Set(p.env?.map((e) => e.key))
-    mailSettings(p.env ?? [], service)
+    rejectMailSettings(p.env ?? [])
+    sharedSettings(p.env ?? [], service)
     if (
       !keys.size ||
       keys.size !== p.env.length ||
@@ -91,7 +96,8 @@ export function checkCampusPair(service, pajulahti, kisakallio) {
 
 export function previewTarget(p, domains, envs) {
   const active = p.targets?.production
-  const expected = new Set([...allowed, ...mailSettings(envs, 'guide')])
+  rejectMailSettings(envs)
+  const expected = new Set([...allowed, ...sharedSettings(envs, 'guide')])
   if (
     p.name !== project ||
     !/^prj_[a-zA-Z0-9]+$/.test(p.id) ||

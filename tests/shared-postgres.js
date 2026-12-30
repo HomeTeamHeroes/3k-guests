@@ -1,0 +1,258 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { randomBytes, randomUUID } from 'node:crypto'
+import { createServer, request } from 'node:http'
+import { once } from 'node:events'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { execFileSync } from 'node:child_process'
+import { URI } from 'otpauth'
+import pg from 'pg'
+import { staffFactor } from '../postgres/mfa.js'
+import { freshPostgres } from './guide-fixture.js'
+import { postgresConfig } from '../postgres/store.js'
+import { digest } from '../surveyQueue.js'
+
+const file = (f) => readFileSync('postgres/' + f + '.sql', 'utf8')
+const campuses = ['pajulahti', 'kisakallio']
+const email = () => 'test-' + randomBytes(12).toString('hex') + '@klubi.example.invalid'
+
+test('One protected roster and staff MFA with two independent campus guides', async (t) => {
+  const before = { ...process.env },
+    cleanup = []
+  t.after(async () => {
+    for (const f of cleanup.reverse()) await f()
+    for (const k in process.env) if (!(k in before)) delete process.env[k]
+    Object.assign(process.env, before)
+  })
+  const central = await freshPostgres()
+  cleanup.push(() => central.close())
+  const db = new pg.Client(postgresConfig(central.url))
+  await db.connect()
+  cleanup.push(() => db.end())
+  await db.query(file('shared'))
+  await db.query(file('shared-import'))
+  const key = randomBytes(32).toString('base64url'),
+    username = 'test@staff.example.invalid'
+  const password = randomUUID(),
+    code = randomUUID()
+  const enrollment = staffFactor({ GUIDE_PG_ID: 'klubi-staging', GUIDE_STAFF_MFA_KEY: key }).enroll(username)
+  const totp = URI.parse(enrollment.uri)
+  await db.query('INSERT INTO klubi.auth(username,setup,setup_expires,mfa_secret) VALUES($1,$2,$3,$4)', [
+    username,
+    digest(code),
+    Date.now() + 3600000,
+    enrollment.encrypted,
+  ])
+  const entries = []
+  for (const campus of campuses) {
+    const target = await freshPostgres(null, false, undefined, 'staging', campus)
+    // Cluster roles are global. Remove central grants before dropping a disposable role.
+    cleanup.push(async () => {
+      await db.query('DROP OWNED BY ' + target.name)
+      await target.close()
+    })
+    await db.query(file('shared-grants').replaceAll('klubi_runtime', target.name))
+    await db.query("INSERT INTO klubi.binding VALUES($1,'staging',$2,$3,false)", [
+      target.name,
+      campus,
+      target.id,
+    ])
+    await db.query(
+      "INSERT INTO klubi.staff_grants(username,campus,staff_role) VALUES($1,$2,'staging-admin')",
+      [username, campus],
+    )
+    const person = {
+      id: 1,
+      name: '',
+      email: email(),
+      tags: [],
+      accessHash: 'preview-email',
+      external_id: null,
+      profile: {},
+    }
+    const receipt = {
+      member: 1,
+      campus,
+      coupon: 1,
+      title: { fi: campus },
+      benefit: 'test',
+      used_at: 123,
+      stay: null,
+    }
+    const args = [campus, target.id, JSON.stringify([person]), JSON.stringify([receipt])]
+    const stmt = 'select klubi.import_roster($1,$2,$3,$4)'
+    await db.query(stmt, args)
+    await db.query(stmt, args)
+    await assert.rejects(db.query(stmt, [campus, target.id, JSON.stringify([{ ...person, id: 2 }]), '[]']), {
+      code: '23505',
+    })
+    const sharedUrl = new URL(target.runtime)
+    sharedUrl.pathname = new URL(central.url).pathname
+    entries.push({ campus, target, sharedUrl })
+  }
+  assert.equal((await db.query('SELECT DISTINCT member FROM klubi.coupon_uses')).rowCount, 2)
+  await db.query('UPDATE klubi.binding SET enabled=true')
+  const clients = []
+  for (const { campus, target, sharedUrl } of entries) {
+    const host = campus + '-guide-stg-1228.vercel.app',
+      origin = 'https://' + host
+    Object.assign(process.env, {
+      VERCEL: '1',
+      VERCEL_ENV: 'production',
+      VERCEL_PROJECT_ID: 'prj_Example',
+      VERCEL_PROJECT_PRODUCTION_URL: host,
+      GUIDE_STAGING_PROJECT_ID: 'prj_Example',
+      GUIDE_STAGING_ORIGIN: origin,
+      GUIDE_PG_ENV: 'staging',
+      GUIDE_PG_URL: target.runtime,
+      GUIDE_PG_ID: target.id,
+      GUIDE_PREVIEW_CAMPUS: campus,
+      GUIDE_STAFF_MFA_KEY: randomBytes(32).toString('base64url'),
+      GUIDE_BLOB_READ_WRITE_TOKEN: 'vercel_blob_rw_fictional_' + randomUUID(),
+      GUIDE_KLUBI_MFA_KEY: key,
+      GUIDE_KLUBI_URL: sharedUrl.href,
+    })
+    const root = execFileSync(process.execPath, ['scripts/build-staging.js'], { encoding: 'utf8' }).trim()
+    const app = await import(pathToFileURL(resolve(root, 'server.js')))
+    const server = createServer(app.default).listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    cleanup.push(async () => {
+      server.close()
+      server.closeAllConnections()
+      await app.guideStore.close()
+    })
+    const cookies = new Map()
+    const api = async (path, data, status = 200, override) => {
+      const result = await new Promise((ok, fail) => {
+        const req = request(
+          {
+            hostname: '127.0.0.1',
+            port: server.address().port,
+            path: '/api/' + path,
+            method: data ? 'POST' : 'GET',
+            headers: {
+              host,
+              origin,
+              'x-guide': 'staff',
+              'x-vercel-forwarded-for': '192.0.2.1',
+              'x-forwarded-proto': 'https',
+              'content-type': 'application/json',
+              cookie: override ?? Array.from(cookies.values()).join('; '),
+            },
+          },
+          async (res) => {
+            let body = ''
+            for await (const b of res) body += b
+            for (const c of res.headers['set-cookie'] ?? []) cookies.set(c.split('=')[0], c.split(';')[0])
+            ok({ status: res.statusCode, body })
+          },
+        )
+        req.on('error', fail)
+        req.end(data ? JSON.stringify(data) : undefined)
+      })
+      assert.equal(
+        result.status,
+        status,
+        path + ' ' + result.status + ' ' + (result.status === status ? '' : result.body.slice(0, 80)),
+      )
+      return result.body.startsWith('{') ? JSON.parse(result.body) : {}
+    }
+    const offers = 'offers/' + campus,
+      admin = 'surveys/' + campus + '/klubi/'
+    const sign = async (address) => {
+      const base = { email: address, intent: 'login' }
+      await api(offers + '/code', { ...base, lang: 'en' })
+      const { code } = await api(offers + '/test-inbox', {})
+      return api(offers + '/verify', { ...base, code, remember: false })
+    }
+    clients.push({ api, offers, admin, sign, cookies })
+  }
+  const [a, b] = clients
+  const token = totp.generate()
+  await a.api('login', { username, password, code }, 401)
+  await a.api('login', { username, password, code, otp: token })
+  await b.api('login', { username, password, otp: token }, 401)
+  // Exercise an adjacent authenticator step without delaying the test.
+  const next = totp.generate({ timestamp: Date.now() + 30000 })
+  await b.api('login', { username, password, otp: next })
+  for (const { api, admin } of clients) {
+    const session = await api('session')
+    assert.ok(session.logged && session.publish && session.edit && session.surveys)
+    assert.equal(session.role, 'staging-admin')
+    const campus = session.campus
+    await api('surveys/' + campus + '/export', { campaign: 1 }, 403)
+    await api('surveys/' + campuses.find((x) => x !== campus) + '/klubi/lookup', { id: 1 }, 404)
+    const doc = await api('docs/' + campus)
+    await api('docs/' + campus + '/save', { draft: doc.draft, version: doc.version })
+    const saved = await api('docs/' + campus)
+    await api('docs/' + campus + '/publish', { draft: saved.draft, version: saved.version })
+    assert.equal((await api(admin + 'lookup', { id: 1 })).members[0].receipts[0].campus, campuses[0])
+  }
+  const privateAddress = 'member@example.org',
+    access = randomBytes(16).toString('hex')
+  const {
+    rows: [privateMember],
+  } = await db.query(
+    `INSERT INTO klubi.klubi_members(name,email,tags,"accessHash") VALUES('',$1,'[]',$2) RETURNING id`,
+    [privateAddress, digest(access)],
+  )
+  for (const { api, offers } of clients) {
+    await api(offers + '/code', { email: privateAddress, intent: 'login', lang: 'en' }, 400)
+    await api(offers + '/login', { email: privateAddress, access })
+    const wallet = await api(offers)
+    assert.equal(wallet.account.id, privateMember.id)
+    assert.equal(wallet.account.marketing, false)
+    assert.ok(!wallet.testAddress)
+  }
+  await b.api(b.offers + '/logout-all', {})
+  assert.ok(!(await a.api(a.offers)).account)
+  const guest = email()
+  assert.ok((await a.sign(guest)).register)
+  await a.api(a.offers + '/register', {
+    email: guest,
+    lang: 'en',
+    remember: false,
+    firstName: 'Testi',
+    lastName: 'Malli',
+    marketing: true,
+    terms: true,
+  })
+  await b.sign(guest)
+  const id = (await a.api(a.offers)).account.id
+  assert.equal((await b.api(b.offers)).account.id, id)
+  assert.ok(!(await b.api(b.offers, undefined, 200, Array.from(a.cookies.values()).join('; '))).account)
+  await b.api(b.offers + '/marketing', { lang: 'en', marketing: false })
+  assert.equal((await a.api(a.offers)).account.marketing, false)
+  const row = { externalId: 'external-1', email: email(), firstName: 'Aino', lastName: 'Esimerkki' }
+  const batch = { rows: [row] }
+  const preview = await a.api(a.admin + 'import', batch)
+  assert.equal((await a.api(a.admin + 'import', { ...batch, confirm: preview.version })).add, 1)
+  assert.equal(
+    (
+      await b.api(b.admin + 'import', {
+        csv: Object.keys(row).join(',') + '\n' + Object.values(row).join(','),
+      })
+    ).skipped,
+    1,
+  )
+  await db.query(
+    "INSERT INTO klubi.coupon_uses(campus,coupon,member,used_at,title,benefit) VALUES('kisakallio',1,$1,123,'{}','sample')",
+    [id],
+  )
+  assert.equal((await a.api(a.offers)).account.receipts[0].campus, 'kisakallio')
+  const profile = (await b.api(b.admin + 'lookup', { id })).members[0].profile
+  const change = { id, revision: profile.revision, checked: true, lang: 'en', email: email() }
+  await b.api(b.admin + 'change-email', change)
+  const box = await b.api(b.offers + '/test-inbox', {})
+  await b.api(b.admin + 'change-email', { ...change, code: box.code })
+  for (const c of clients) assert.ok(!(await c.api(c.offers)).account)
+  await a.sign(change.email)
+  assert.equal((await a.api(a.offers)).account.id, id)
+  await db.query("DELETE FROM klubi.staff_grants WHERE campus='pajulahti'")
+  assert.equal((await a.api('session')).logged, false)
+  assert.ok((await b.api('session')).logged)
+  await db.query('UPDATE klubi.auth SET disabled=true')
+  assert.equal((await b.api('session')).logged, false)
+})

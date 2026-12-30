@@ -54,7 +54,7 @@ export function previewCampus(value = process.env.GUIDE_PREVIEW_CAMPUS ?? 'pajul
   return value
 }
 
-export function postgresStore({ url, id, environment, operator = false, campus: selected }) {
+export function postgresStore({ url, id, environment, operator = false, campus: selected, accounts }) {
   const campus = previewCampus(selected)
   if (!id || !['test', 'staging'].includes(environment)) throw new Error('Missing private database identity')
   const pool = new pg.Pool({ ...postgresConfig(url), max: 5 })
@@ -78,7 +78,10 @@ export function postgresStore({ url, id, environment, operator = false, campus: 
       throw new Error('Unexpected public database identity or guide data')
     return rows
   }
-  async function transaction(write, work) {
+  function transaction(write, work) {
+    return accounts ? accounts.transaction(write, (open) => local(write, work, open)) : local(write, work)
+  }
+  async function local(write, work, open) {
     const client = await pool.connect()
     let discard = false
     try {
@@ -94,6 +97,7 @@ export function postgresStore({ url, id, environment, operator = false, campus: 
         campus,
       )
       if (!match) throw new Error('Unexpected PostgreSQL identity, schema, role or guide data')
+      if (open) sql.accounts = open
       const result = await work(sql)
       await client.query('COMMIT')
       return result
@@ -111,8 +115,9 @@ export function postgresStore({ url, id, environment, operator = false, campus: 
   return {
     campus,
     publications,
+    accounts,
     read: (work) => transaction(false, work),
     write: (work) => transaction(true, work),
-    close: () => pool.end(),
+    close: () => Promise.all([pool.end(), accounts?.close()]),
   }
 }

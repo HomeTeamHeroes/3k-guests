@@ -60,7 +60,7 @@ export function installKlubiEmail({
 
   async function send(sql, req, { email, lang, intent }) {
     // Staff imports and address changes must always use the fictional inbox.
-    const real = typeof intent === 'string' && mail.real?.accepts(email)
+    const real = typeof intent === 'string' && mail.real?.accepts(email) ? mail.real : null
     if (!real && !mail.accepts(email)) return rejected(400, mail.real ? 'restricted-address' : 'test-address')
     const campus = req.params.campus
     const key = prefix(campus, email)
@@ -81,13 +81,19 @@ export function installKlubiEmail({
     // Send only after commit, never while holding a database connection.
     return async (res) => {
       try {
-        const purpose = Array.isArray(intent) ? 'change' : intent === 'recover' ? 'recover' : member ? 'login' : 'join'
-        const message = klubiMessage({ lang, campus, email, code, intent: purpose })
+        const purpose = Array.isArray(intent)
+          ? 'change'
+          : intent === 'recover'
+            ? 'recover'
+            : member
+              ? 'login'
+              : 'join'
+        const input = { lang, campus, email, code, intent: purpose }
         if (real) {
-          await mail.real.send(message)
+          await real.send(input)
           mail.clear(res, challenge, options)
         } else {
-          await mail.send(message, res, { nonce, challenge, options, lifetime })
+          await mail.send(klubiMessage(input), res, { nonce, challenge, options, lifetime })
         }
       } catch {
         return res.status(503).json({ error: 'delivery' })
@@ -182,7 +188,7 @@ export function installKlubiEmail({
     await sql.run('DELETE FROM klubi_sessions WHERE key=? OR expires<=?', session(req), now)
     const token = secret()
     const duration = remember ? 90 * day : day
-    await sql.run('INSERT INTO klubi_sessions VALUES(?,?,?)', digest(token), id, now + duration)
+    await sql.run('INSERT INTO klubi_sessions VALUES(?,?,?)', session(req, token), id, now + duration)
     return (res) => {
       clear(res)
       res.cookie(cookie, token, remember ? { ...options, maxAge: duration } : options).json({ ok: true })
