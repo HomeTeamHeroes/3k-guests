@@ -14,7 +14,7 @@ import {
 import { request, useGuide } from './common'
 import './klubiAccess.css'
 
-function testAddress() {
+export function testAddress() {
   const id = crypto.randomUUID().replaceAll('-', '').slice(0, 24)
   return 'test-' + id + '@klubi.example.invalid'
 }
@@ -26,10 +26,16 @@ export default function KlubiAccess({ wallet, panel, show, email }) {
   const campus = scope === 'kisakallio' ? 'Kisakallio' : 'Pajulahti'
   const test = data.klubiMail === 'test'
   const signedIn = !!data.member
-  const login = t('Klubi-kirjautuminen', 'Klubi sign-in', 'Klubbinloggning')
+  const login = t('Kirjaudu tai liity Klubiin', 'Sign in or join Klubi', 'Logga in eller gå med i Klubben')
   const join = t('Liity Klubiin', 'Join Klubi', 'Gå med i Klubben')
   const recover = t('Palauta tilin käyttö', 'Recover account', 'Återställ åtkomst')
   const [address, setAddress] = useState('')
+  const [register, setRegister] = useState(null)
+  const marketingLabel = t(
+    'Haluan saada sähköpostitse Klubin etuja, tarjouksia ja uutisia.',
+    'Email me Klubi benefits, offers and news.',
+    'Jag vill få förmåner, erbjudanden och nyheter från Klubben via e-post.',
+  )
   const [pending, setPending] = useState(false)
   const [sending, setSending] = useState(false)
   const [until, wait] = useState(0)
@@ -54,9 +60,15 @@ export default function KlubiAccess({ wallet, panel, show, email }) {
       'Invalid or expired code. Check the latest code or request another.',
       'Koden är fel eller har gått ut. Kontrollera den senaste koden eller begär en ny.',
     ),
+    reception: t('Ota yhteyttä vastaanottoon.', 'Please contact reception.', 'Kontakta receptionen.'),
+    validation: t(
+      'Tarkista nimi ja hyväksy ehdot.',
+      'Check your name and accept the terms.',
+      'Kontrollera namnet och godkänn villkoren.',
+    ),
     'join-first': t(
-      'Tällä kampuksella ei vielä ole tiliä tällä osoitteella. Valitse Liity Klubiin.',
-      'No account here yet. Choose Join Klubi for this campus.',
+      'Ei tiliä. Aloita alusta ja liity Klubiin.',
+      'No account here yet. Start again to join Klubi.',
       'Du har inget konto här än. Välj Gå med i Klubben.',
     ),
     unavailable: t(
@@ -80,6 +92,7 @@ export default function KlubiAccess({ wallet, panel, show, email }) {
   }, [pending])
   useEffect(() => {
     if (!panel) {
+      setRegister(null)
       setAddress('')
       setPending(false)
       setMail(null)
@@ -89,6 +102,7 @@ export default function KlubiAccess({ wallet, panel, show, email }) {
     }
   }, [panel])
   function choose(step) {
+    setRegister(null)
     setPending(false)
     setMail(null)
     setCode('')
@@ -121,14 +135,32 @@ export default function KlubiAccess({ wallet, panel, show, email }) {
       setSending(false)
     }
   }
-  function submit(e) {
+  async function submit(e) {
     e.preventDefault()
     if (working) return
     const form = new FormData(e.currentTarget)
     if (legacy) return session({ email: address, access: form.get('access').trim() })
+    if (register)
+      return session(
+        {
+          email: address,
+          lang,
+          firstName: form.get('firstName'),
+          lastName: form.get('lastName'),
+          marketing: form.has('marketing'),
+          terms: form.has('terms'),
+          remember: register.remember,
+        },
+        'register',
+      )
     if (!pending) return send()
     report('')
-    session({ email: address, intent: panel, code, remember: form.has('remember') }, 'verify')
+    const remember = form.has('remember')
+    if ((await session({ email: address, intent: panel, code, remember }, 'verify'))?.register) {
+      setRegister({ remember })
+      setCode('')
+      setMail(null)
+    }
   }
   return (
     <div className="klubi-access">
@@ -156,22 +188,11 @@ export default function KlubiAccess({ wallet, panel, show, email }) {
             type="button"
             disabled={working}
             aria-expanded={['login', 'account', 'recover', 'legacy'].includes(panel)}
-            onClick={() => choose(panel && panel !== 'join' ? '' : signedIn ? 'account' : 'login')}
+            onClick={() => choose(panel ? '' : signedIn ? 'account' : 'login')}
           >
             {signedIn ? 'Klubi' : login}
             <ChevronDown size={17} aria-hidden />
           </button>
-          {!signedIn && (
-            <button
-              type="button"
-              disabled={working}
-              aria-expanded={panel === 'join'}
-              onClick={() => choose(panel === 'join' ? '' : 'join')}
-            >
-              {join}
-              <ArrowRight size={16} aria-hidden />
-            </button>
-          )}
         </div>
       </div>
       {panel && (
@@ -182,7 +203,7 @@ export default function KlubiAccess({ wallet, panel, show, email }) {
                 ? t('Oma tili', 'My account', 'Mitt konto')
                 : legacy
                   ? t('Vastaanoton koodi', 'Reception code', 'Kod från receptionen')
-                  : panel === 'join'
+                  : register
                     ? join
                     : panel === 'recover'
                       ? recover
@@ -199,6 +220,23 @@ export default function KlubiAccess({ wallet, panel, show, email }) {
           </div>
           {signedIn ? (
             <>
+              {data.account && (
+                <>
+                  <strong>
+                    {data.account.firstName} · {t('Jäsennumero', 'Member ID', 'Medlemsnummer')}{' '}
+                    {data.account.id}
+                  </strong>
+                  <label className="klubi-remember">
+                    <input
+                      type="checkbox"
+                      checked={data.account.marketing}
+                      disabled={working}
+                      onChange={(e) => session({ marketing: e.target.checked, lang }, 'marketing')}
+                    />
+                    {marketingLabel}
+                  </label>
+                </>
+              )}
               {data.testAddress && (
                 <div className="klubi-test">
                   <small>
@@ -257,7 +295,64 @@ export default function KlubiAccess({ wallet, panel, show, email }) {
           ) : (
             <form onSubmit={submit}>
               <fieldset disabled={working}>
-                {!pending ? (
+                {register ? (
+                  <>
+                    <div className="klubi-test">
+                      <BadgeCheck size={18} aria-hidden /> {t('Vahvistettu', 'Verified', 'Verifierad')}
+                      <strong>{address}</strong>
+                    </div>
+                    <p>
+                      {t(
+                        'Käytä vain keksittyä nimeä.',
+                        'Use a fictional name only.',
+                        'Använd endast ett påhittat namn.',
+                      )}
+                    </p>
+                    <label>
+                      {t('Etunimi', 'First name', 'Förnamn')}
+                      <input name="firstName" required autoComplete="off" maxLength={80} />
+                    </label>
+                    <label>
+                      {t('Sukunimi', 'Last name', 'Efternamn')}
+                      <input name="lastName" required autoComplete="off" maxLength={80} />
+                    </label>
+                    <details>
+                      <summary>
+                        {t(
+                          'Testijäsenyyden ehdot ja tietosuoja',
+                          'Test terms and privacy notice',
+                          'Testvillkor och dataskydd',
+                        )}
+                      </summary>
+                      <p>
+                        {t(
+                          'Maksuton testitili on vain tätä kampusta varten. Eduilla ei ole rahallista arvoa. Tallennamme nimen, testiosoitteen, valinnat ja kuponkihistorian. Vastaanotto voi korjata tietoja ja auttaa tilin poistossa. Sähköposteja ei lähetetä.',
+                          'This free test account is for this campus only. Benefits have no cash value. We store the name, test email, preferences and coupon history. Reception can correct data and help with deletion. No emails are sent.',
+                          'Det kostnadsfria testkontot gäller bara detta campus. Förmånerna saknar penningvärde. Vi sparar namn, testadress, val och kuponghistorik. Receptionen kan rätta uppgifter och hjälpa med radering. Ingen e-post skickas.',
+                        )}
+                      </p>
+                    </details>
+                    <label className="klubi-remember">
+                      <input name="terms" type="checkbox" required />
+                      {t(
+                        'Hyväksyn testijäsenyyden ehdot',
+                        'I accept the test membership terms',
+                        'Jag godkänner testvillkoren',
+                      )}
+                    </label>
+                    <label className="klubi-remember">
+                      <input name="marketing" type="checkbox" />
+                      {marketingLabel} {t('(valinnainen)', '(optional)', '(frivilligt)')}
+                    </label>
+                    <button className="primary" type="submit">
+                      {join}
+                      <ArrowRight size={17} aria-hidden />
+                    </button>
+                    <button className="klubi-link" type="button" onClick={() => choose('login')}>
+                      {t('Aloita alusta', 'Start over', 'Börja om')}
+                    </button>
+                  </>
+                ) : !pending ? (
                   <>
                     {test && !legacy && (
                       <div className="klubi-test">
@@ -269,22 +364,14 @@ export default function KlubiAccess({ wallet, panel, show, email }) {
                             'Koden visas i webbläsarens testinkorg. Håll testadressen privat. Alla här som känner till den kan logga in.',
                           )}
                         </p>
-                        {panel === 'join' && (
+                        {panel === 'login' && (
                           <button type="button" onClick={() => setAddress(testAddress())}>
                             {t('Luo testiosoite', 'Generate test address', 'Skapa testadress')}
                           </button>
                         )}
                       </div>
                     )}
-                    {panel === 'join' && (
-                      <p>
-                        {t(
-                          'Saat oman tilin tälle kampukselle. Tallennamme sähköpostisi sekä käyttämäsi kupongit ja niiden käyttöajat.',
-                          'Your account belongs to this campus. We save your email and which coupons you use and when.',
-                          'Ditt konto gäller för detta campus. Vi sparar din e-postadress och vilka kuponger du använder och när.',
-                        )}
-                      </p>
-                    )}
+
                     {panel === 'recover' && (
                       <p>
                         {t(
@@ -406,9 +493,7 @@ export default function KlubiAccess({ wallet, panel, show, email }) {
                     </small>
                     <button type="submit" className="primary">
                       <ShieldCheck size={18} aria-hidden />
-                      {panel === 'join'
-                        ? t('Vahvista jäsenyys', 'Confirm membership', 'Bekräfta medlemskap')
-                        : t('Vahvista ja kirjaudu', 'Verify and sign in', 'Bekräfta och logga in')}
+                      {t('Vahvista ja jatka', 'Verify and continue', 'Bekräfta och fortsätt')}
                     </button>
                     <div className="klubi-options">
                       <button type="button" className="klubi-link" onClick={() => choose(panel)}>

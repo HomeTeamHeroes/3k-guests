@@ -216,9 +216,18 @@ export async function recovery({ set, archive, identity, release, imagesFor, exp
         const rows = parse(gunzipSync(chunk))
         const parameters = rows.map(() => '(' + columns.map(() => '?').join(',') + ')')
         const values = rows.flatMap((row) => {
-          verify(
-            Object.keys(row).length === columns.length && columns.every((c) => Object.hasOwn(row, c)),
-          )
+          // A pre-extension rehearsal snapshot has exactly the five original fields.
+          if (
+            table === 'klubi_members' &&
+            columns.includes('profile') &&
+            columns.includes('external_id') &&
+            !Object.hasOwn(row, 'profile') &&
+            !Object.hasOwn(row, 'external_id')
+          ) {
+            row.profile = {}
+            row.external_id = null
+          }
+          verify(Object.keys(row).length === columns.length && columns.every((c) => Object.hasOwn(row, c)))
           return columns.map((c) => row[c])
         })
         await sql.run(

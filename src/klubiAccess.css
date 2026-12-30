@@ -153,6 +153,28 @@
   color: #47667b;
   margin-top: -10px;
 }
+.klubi-panel summary,
+.klubi-staff summary {
+  cursor: pointer;
+  font-weight: 700;
+  padding: 10px 0;
+}
+.klubi-staff {
+  overflow-wrap: anywhere;
+}
+.klubi-staff form,
+.klubi-staff label:not(.planner-toggle) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.klubi-staff input {
+  max-width: 100%;
+  min-width: 0;
+}
+.klubi-staff input[type='file'] {
+  margin-top: 12px;
+}
 .klubi-panel .primary {
   width: 100%;
   min-height: 48px;

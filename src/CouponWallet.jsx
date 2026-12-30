@@ -95,7 +95,17 @@ export function useWallet(revision = 0) {
     lock(true)
     report('')
     try {
-      await request(path + '/' + action, credentials || {})
+      const response = await request(path + '/' + action, credentials || {})
+      if (response.register) return response
+      if (action === 'marketing') {
+        setData((current) =>
+          current?.account
+            ? { ...current, account: { ...current.account, marketing: credentials.marketing } }
+            : current,
+        )
+        tick((n) => n + 1)
+        return
+      }
       setData(null)
       tick((n) => n + 1)
     } catch (err) {

@@ -3,21 +3,25 @@ import { request } from './common'
 import { Field } from './Editors'
 import { ratings } from './surveyLabels'
 
-export function Lookup({ a, run, clear }) {
+export function Lookup({ a, run, clear, member }) {
   const [email, setEmail] = useState('')
   return (
     <form
       className="editor-body"
       onSubmit={(e) => {
         e.preventDefault()
-        run('/lookup', { email })
+        run('/lookup', member && /^\d+$/.test(email.trim()) ? { id: Number(email) } : { email })
       }}
     >
-      <h2>{a('Hae sähköpostilla', 'Look up by email')}</h2>
+      <h2>{member ? a('Hae jäsentä', 'Find a member') : a('Hae sähköpostilla', 'Look up by email')}</h2>
       <div className="between">
         <Field
-          label={a('Koko sähköpostiosoite', 'Exact email address')}
-          type="email"
+          label={
+            member
+              ? a('Sähköposti tai jäsennumero', 'Email or member ID')
+              : a('Koko sähköpostiosoite', 'Exact email address')
+          }
+          type={member ? 'text' : 'email'}
           autoComplete="off"
           value={email}
           required

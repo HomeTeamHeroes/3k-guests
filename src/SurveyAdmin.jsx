@@ -47,6 +47,10 @@ export default function SurveyAdmin({ a, lang, scope, expired, campus, role }) {
   function handleError(e) {
     if (e.message === 'login' || e.message === 'forbidden') return expired()
     const messages = {
+      'invalid-code': a('Virheellinen tai vanhentunut koodi.', 'Invalid or expired code.'),
+      'test-address': a('Käytä luotua testiosoitetta.', 'Use a generated test address.'),
+      cooldown: a('Odota 30 sekuntia.', 'Wait 30 seconds.'),
+      rate: a('Yritä viiden minuutin kuluttua.', 'Try again in five minutes.'),
       csv: a(
         'Tarkista CSV-tiedoston sarakkeet ja tiedot.',
         'Check the CSV headers, email addresses and dates.',
@@ -65,7 +69,16 @@ export default function SurveyAdmin({ a, lang, scope, expired, campus, role }) {
     )
   }
   function store(result) {
-    setData({ members: [], stays: [], programmes: [], coupons: [], invitations: [], ...result, role })
+    setData((previous) => ({
+      klubiPreview: previous?.klubiPreview,
+      members: [],
+      stays: [],
+      programmes: [],
+      coupons: [],
+      invitations: [],
+      ...result,
+      role,
+    }))
   }
   function clear() {
     lookup.current = ''
@@ -78,13 +91,15 @@ export default function SurveyAdmin({ a, lang, scope, expired, campus, role }) {
     report('')
     try {
       const area = tab === 'members' ? 'members' : 'stays'
-      const result = await request(path + endpoint, endpoint === '/lookup' ? { ...body, area } : body)
+      const extended = area === 'members' && data?.klubiPreview
+      const find = (query) =>
+        extended ? request(path + '/klubi/lookup', query) : request(path + '/lookup', { ...query, area })
+      const result = endpoint === '/lookup' ? await find(body) : await request(path + endpoint, body)
       if (endpoint === '/lookup') {
-        lookup.current = body.email
+        lookup.current = extended && result.members.length ? { id: result.members[0].id } : body
         store(result)
       } else if (!endpoint || reload) {
-        if (reception && lookup.current)
-          store(await request(path + '/lookup', { email: lookup.current, area }))
+        if (reception && lookup.current) store(await find(lookup.current))
         else store(!endpoint ? result : await request(path))
       }
       return result
@@ -151,7 +166,9 @@ export default function SurveyAdmin({ a, lang, scope, expired, campus, role }) {
       <div role="status">{busy ? '…' : message}</div>
       {data && (
         <div inert={busy} className="survey-section">
-          {reception && <Lookup key={tab} {...{ a, run, clear }} />}
+          {reception && (
+            <Lookup key={tab} {...{ a, run, clear }} member={tab === 'members' && data.klubiPreview} />
+          )}
           <Panel {...{ a, lang, campus, scope, data, run, notify, report, select, eventOptions, tab }} />
         </div>
       )}

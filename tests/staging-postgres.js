@@ -236,6 +236,7 @@ async function checkCampus(t, campus) {
   for (const part of ['Secure', 'HttpOnly', 'SameSite=Strict', 'Path=/']) assert.ok(cookie.includes(part))
   const staff = { cookie: cookie.split(';')[0] }
   assert.equal((await call(translation, copy, staff)).status, 403)
+  await checkImport(call, campus, target.owner, staff)
   const editor = await provisionStaff(
     target.owner,
     'add',
@@ -318,6 +319,119 @@ async function checkCampus(t, campus) {
   assert.equal((await call('/api/docs/' + campus + '/publish', {}, { ...staff, ...token })).status, 403)
 }
 
+async function checkImport(call, campus, owner, publisher) {
+  const account = await provisionStaff(owner, 'add', 'test.desk', 'reception', staffFactor(process.env))
+  const login = await call('/api/login', {
+    username: account.username,
+    password: randomUUID(),
+    code: account.code,
+    otp: URI.parse(account.uri).generate(),
+  })
+  const staff = { cookie: login.headers['set-cookie'][0].split(';')[0] }
+  const path = '/api/surveys/' + campus + '/klubi/'
+  const offers = '/api/offers/' + campus
+  const post = async (route, body, expected = 200, headers = staff) => {
+    const res = await call(path + route, body, headers)
+    assert.equal(res.status, expected, route + ' status ' + res.status)
+    return JSON.parse(res.text)
+  }
+  const address = () => 'test-' + randomBytes(12).toString('hex') + '@klubi.example.invalid'
+  const email = address(),
+    next = address(),
+    backup = address()
+  const row = {
+    email,
+    firstName: 'Test',
+    lastName: 'Lind',
+    externalId: 'example-1',
+    marketing: 'granted',
+    marketingAt: '2025-01-01T10:00:00Z',
+    wording: 'sample',
+  }
+  const batch = { rows: [row] }
+  await post('import', batch, 403, publisher)
+  await post('lookup', { email }, 403, publisher)
+  const bad = await post('import', { rows: [row, row, { ...row, email: 'real@example.com' }] })
+  assert.equal(bad.errors.length, 2)
+  assert.equal(bad.version, undefined)
+  const preview = await post('import', batch)
+  const lookup = async (query) => (await post('lookup', query)).members[0]
+  assert.equal(await lookup({ email }), undefined)
+  await post('import', { rows: [{ ...row, email: next }], confirm: preview.version }, 409)
+  assert.equal((await post('import', { ...batch, confirm: preview.version })).add, 1)
+  assert.equal((await post('import', batch)).skipped, 1)
+  const csv = 'externalId,email,firstName,lastName\nexample-2,' + backup + ',Test,Two'
+  assert.equal((await post('import', { csv, confirm: (await post('import', { csv })).version })).add, 1)
+  const { id, profile } = await lookup({ email })
+  assert.equal(profile.marketing, true)
+  const issue = async (email, change) => {
+    const sent = await call(
+      change ? path + 'change-email' : offers + '/code',
+      change ?? { email, lang: 'en', intent: 'login' },
+      staff,
+    )
+    assert.equal(sent.status, 200)
+    const cookie = [staff.cookie, ...sent.headers['set-cookie'].map((s) => s.split(';')[0])].join('; ')
+    const { code } = JSON.parse((await call(offers + '/test-inbox', {}, { cookie })).text)
+    return { cookie, code }
+  }
+  async function signIn(email) {
+    const { cookie, code } = await issue(email)
+    const result = await call(
+      offers + '/verify',
+      { email, intent: 'login', remember: false, code },
+      { cookie },
+    )
+    assert.equal(result.status, 200)
+    return { cookie: result.headers['set-cookie'].find((s) => s.includes('klubi=')).split(';')[0] }
+  }
+  const session = await signIn(email)
+  const wallet = async (headers) => JSON.parse((await call(offers, undefined, headers)).text)
+  assert.equal((await wallet(session)).account.id, id)
+  assert.equal((await call(offers + '/marketing', { marketing: false, lang: 'fi' }, session)).status, 200)
+  assert.equal((await post('import', batch)).skipped, 1)
+  const updated = await lookup({ id })
+  assert.equal(updated.profile.marketing, false)
+  assert.equal(updated.profile.consents.length, 2)
+  await post('edit', { id, revision: profile.revision, suspended: true }, 409)
+  await post('edit', { id, revision: updated.profile.revision, firstName: 'Anna', lastName: 'Lind' })
+  await owner.write((sql) =>
+    sql.run(
+      `INSERT INTO coupon_uses(campus,coupon,member,used_at,title,benefit) VALUES(?,1234,?,?,?,?)`,
+      campus,
+      id,
+      Date.now(),
+      JSON.stringify({ en: 'Test' }),
+      'Test',
+    ),
+  )
+  const change = {
+    id,
+    revision: (await lookup({ id })).profile.revision,
+    checked: true,
+    lang: 'en',
+    email: next,
+  }
+  await post('change-email', { ...change, email: backup }, 409)
+  await post('change-email', { ...change, checked: false }, 422)
+  const { cookie, code } = await issue(next, change)
+  await post('change-email', { ...change, code }, 403)
+  await post('change-email', { ...change, code }, 200, { cookie })
+  assert.equal((await wallet(session)).member, null)
+  assert.equal(await lookup({ email }), undefined)
+  assert.equal((await post('import', batch)).errors[0].reason, 'conflict')
+  const after = await lookup({ email: next })
+  assert.equal(after.id, id)
+  assert.equal(after.profile.firstName, 'Anna')
+  assert.equal(after.profile.audit.at(-1).actor, 'test.desk')
+  assert.equal(after.receipts.length, 1)
+  const fresh = await signIn(next)
+  assert.equal((await wallet(fresh)).used[0].id, 1234)
+  await post('edit', { id, revision: after.profile.revision, suspended: true })
+  assert.equal((await wallet(fresh)).member, null)
+  await post('edit', { id, revision: (await lookup({ id })).profile.revision, suspended: false })
+}
+
 async function checkKlubi(call, campus, other, owner) {
   const path = '/api/offers/' + campus
   const email = 'test-' + randomBytes(12).toString('hex') + '@klubi.example.invalid'
@@ -349,7 +463,16 @@ async function checkKlubi(call, campus, other, owner) {
     owner.read((sql) => sql.get('SELECT count(*) AS n FROM klubi_members WHERE email=?', email))
   assert.equal((await memberCount()).n, 0)
   async function complete(attempt, remember = false) {
-    const response = await attempt.verify({ remember })
+    let response = await attempt.verify({ remember })
+    if (JSON.parse(response.text).register) {
+      const browser = {
+        cookie: response.headers['set-cookie'].find((c) => c.includes('klubi-challenge=')).split(';')[0],
+      }
+      const registration = { email, remember, lang: 'sv', firstName: 'Test', lastName: 'Lind', terms: true }
+      assert.equal((await call(path + '/register', { ...registration, terms: false }, browser)).status, 422)
+      response = await call(path + '/register', registration, browser)
+      assert.equal((await call(path + '/register', registration, browser)).status, 403)
+    }
     assert.equal(response.status, 200)
     const token = response.headers['set-cookie'].find((s) => s.startsWith('__Host-guide-staging-klubi='))
     for (const part of ['Secure', 'HttpOnly', 'SameSite=Strict', 'Path=/']) assert.ok(token.includes(part))

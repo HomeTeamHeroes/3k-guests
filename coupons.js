@@ -6,6 +6,7 @@ import { digest, secret } from './surveyQueue.js'
 import { couponInput, memberInput, tags } from './couponModel.js'
 import { availableCoupon, wallet } from './couponRules.js'
 import { installKlubiEmail } from './klubiEmail.js'
+import { installKlubiMembers } from './klubiMembers.js'
 
 export function installCouponTables(db) {
   db.exec(`
@@ -53,7 +54,10 @@ export function installCoupons({ app, db, staff, currentVisit, campusOnly, cooki
   const pattern = new RegExp('(?:^|; *)' + cookie + '=([a-f0-9]{64})')
   const session = (req) => digest(req.headers.cookie?.match(pattern)?.[1] || '')
   const attempt = loginLimiter('klubi')
-  if (mail) installKlubiEmail({ app, path, campusOnly, write, read, cookie, options, session, mail })
+  if (mail?.inbox) {
+    installKlubiEmail({ app, path, staff, update, campusOnly, write, read, cookie, options, session, mail })
+    installKlubiMembers({ app, path, staff, routes, mail, campusOnly, session })
+  }
   async function viewer(sql, req) {
     const member =
       pattern.test(req.headers.cookie || '') &&
@@ -105,7 +109,19 @@ export function installCoupons({ app, db, staff, currentVisit, campusOnly, cooki
       if (mail) {
         result.clubEnabled = true
         result.klubiMail = mail.inbox ? 'test' : 'email'
-        if (member && mail.inbox && mail.accepts(member.email)) result.testAddress = member.email
+        if (member && mail.inbox && mail.accepts(member.email)) {
+          result.testAddress = member.email
+          const row = await sql.get(
+            `SELECT profile FROM klubi_members WHERE id=? AND "accessHash"='preview-email'`,
+            member.id,
+          )
+          if (row)
+            result.account = {
+              id: member.id,
+              firstName: row.profile.firstName,
+              marketing: !!row.profile.marketing,
+            }
+        }
       }
       return result
     }),
@@ -240,7 +256,8 @@ export function installCoupons({ app, db, staff, currentVisit, campusOnly, cooki
       const access = randomBytes(8).toString('hex')
       // Lock the member before invalidating sessions so a concurrent login cannot survive rotation.
       const changed = await sql.run(
-        'UPDATE klubi_members SET "accessHash"=? WHERE id=?',
+        'UPDATE klubi_members SET "accessHash"=? WHERE id=?' +
+          (mail?.inbox ? ` AND "accessHash"<>'preview-email'` : ''),
         digest(access),
         req.params.id,
       )
@@ -252,6 +269,14 @@ export function installCoupons({ app, db, staff, currentVisit, campusOnly, cooki
   app.post(
     staff + '/remove-member/:id',
     update('reception', async (sql, req) => {
+      if (
+        mail?.inbox &&
+        (await sql.get(
+          `SELECT 1 FROM klubi_members WHERE id=? AND "accessHash"='preview-email' FOR UPDATE`,
+          req.params.id,
+        ))
+      )
+        return rejected(409, 'changed')
       await sql.run('DELETE FROM klubi_members WHERE id=?', req.params.id)
       return { ok: true }
     }),

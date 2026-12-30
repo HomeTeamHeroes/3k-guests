@@ -214,7 +214,7 @@ test('Named pilot roles have separate read, write, lookup and export boundaries'
   const id = person.stays[0].id
   await call(reception, '/access/' + id, { email: 'pilot-two@example.invalid' }, 404)
   assert.match((await call(reception, '/access/' + id, { email })).access, /^[a-f0-9]{12}$/)
-  assert.deepEqual(await call(reception, ''), {})
+  assert.deepEqual(await call(reception, ''), { klubiPreview: true })
   for (const bad of [{ name: 'A' }, { notes: 'private' }, { dob: '2001-01-01' }, { tags: ['diagnosis'] }])
     await call(reception, '/member', { email, tags: [], ...bad }, 422)
   await call(reception, '/tags/' + id, { tags: ['private note'] }, 422)
