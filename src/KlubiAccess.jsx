@@ -294,7 +294,7 @@ export default function KlubiAccess({ wallet, panel, show, email }) {
             </>
           ) : (
             <form onSubmit={submit}>
-              <fieldset disabled={working}>
+              <fieldset key={register ? 'register' : pending ? 'verify' : 'address'} disabled={working}>
                 {register ? (
                   <>
                     <div className="klubi-test">

@@ -368,6 +368,8 @@ for (const campus of ['pajulahti', 'kisakallio']) {
     await remember.check()
     await fit(joiner, 'Klubi verification')
     await button(card, 'Vahvista ja jatka').tap()
+    assert.equal(await field(card, 'Etunimi').inputValue(), '')
+    assert.equal(await field(card, 'Sukunimi').inputValue(), '')
     await field(card, 'Etunimi').fill('Testi')
     await field(card, 'Sukunimi').fill('Jäsen')
     await field(card, 'Hyväksyn testijäsenyyden ehdot').check()

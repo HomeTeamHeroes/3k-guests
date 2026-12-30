@@ -10,6 +10,7 @@ const name = z
   .min(1)
   .max(80)
   .regex(/^[^\p{Cc}<>@]+$/u)
+  .regex(/\p{L}/u)
 export const names = z.strictObject({ firstName: name, lastName: name })
 export const registration = names.extend({ terms: z.literal(true), marketing: z.boolean().default(false) })
 const imported = names

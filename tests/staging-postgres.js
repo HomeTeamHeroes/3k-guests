@@ -470,6 +470,8 @@ async function checkKlubi(call, campus, other, owner) {
       }
       const registration = { email, remember, lang: 'sv', firstName: 'Test', lastName: 'Lind', terms: true }
       assert.equal((await call(path + '/register', { ...registration, terms: false }, browser)).status, 422)
+      const numericName = { ...registration, firstName: '123456' }
+      assert.equal((await call(path + '/register', numericName, browser)).status, 422)
       response = await call(path + '/register', registration, browser)
       assert.equal((await call(path + '/register', registration, browser)).status, 403)
     }
