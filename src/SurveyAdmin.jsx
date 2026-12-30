@@ -83,7 +83,8 @@ export default function SurveyAdmin({ a, lang, scope, expired, campus, role }) {
   }
   function clear() {
     lookup.current = ''
-    store({})
+    // Wait for the first dashboard to establish membership scope before allowing lookup.
+    if (data) store({})
     report('')
   }
   async function run(endpoint = '', body, reload = false) {

@@ -146,6 +146,12 @@ export function Members({ a, data, run, notify, scope, lang }) {
                 'Jäsenyys ja sen tunnisteet ovat yhteisiä molemmille kampuksille.',
                 'Membership and its tags apply across both campuses.',
               )}
+          {data.sharedKlubi && (
+            <>
+              {' '}
+              {a('Yhteistä jäsenyyttä ei voi poistaa täällä.', 'Shared memberships cannot be removed here.')}
+            </>
+          )}
         </p>
         <div className="paired">
           <Field
@@ -234,28 +240,30 @@ export function Members({ a, data, run, notify, scope, lang }) {
                   >
                     {a('Uusi koodi', 'Replace code')}
                   </button>
-                  <button
-                    className="tool"
-                    aria-label={a('Poista jäsen', 'Remove member') + ' · ' + m.email}
-                    onClick={async () => {
-                      if (
-                        confirm(
-                          (data.role
-                            ? a('Poistetaanko jäsen tältä kampukselta?', 'Remove member from this campus?')
-                            : a(
-                                'Poistetaanko jäsen molemmilta kampuksilta?',
-                                'Remove member from both campuses?',
-                              )) +
-                            ' ' +
-                            m.email,
-                        ) &&
-                        (await run('/remove-member/' + m.id, {}, true))
-                      )
-                        edit()
-                    }}
-                  >
-                    <Icon name="Trash2" size={18} />
-                  </button>
+                  {!data.sharedKlubi && (
+                    <button
+                      className="tool"
+                      aria-label={a('Poista jäsen', 'Remove member') + ' · ' + m.email}
+                      onClick={async () => {
+                        if (
+                          confirm(
+                            (data.role
+                              ? a('Poistetaanko jäsen tältä kampukselta?', 'Remove member from this campus?')
+                              : a(
+                                  'Poistetaanko jäsen molemmilta kampuksilta?',
+                                  'Remove member from both campuses?',
+                                )) +
+                              ' ' +
+                              m.email,
+                          ) &&
+                          (await run('/remove-member/' + m.id, {}, true))
+                        )
+                          edit()
+                      }}
+                    >
+                      <Icon name="Trash2" size={18} />
+                    </button>
+                  )}
                 </>
               )}
             </div>

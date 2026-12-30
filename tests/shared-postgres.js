@@ -18,6 +18,52 @@ const file = (f) => readFileSync('postgres/' + f + '.sql', 'utf8')
 const campuses = ['pajulahti', 'kisakallio']
 const email = () => 'test-' + randomBytes(12).toString('hex') + '@klubi.example.invalid'
 
+async function checkRemoval(db, clients, id, managed) {
+  // Both campuses used the same coupon number. No current offer is needed to read the original receipt.
+  const receipts = []
+  for (const [i, campus] of campuses.entries()) {
+    const title = { fi: 'Etu ' + campus, en: 'Benefit ' + campus }
+    const benefit = (i + 1) * 10 + '%'
+    const usedAt = 1000 + i
+    await db.query('INSERT INTO klubi.legacy(campus,old_id,member) VALUES($1,$2,$3)', [campus, id + 100, id])
+    await db.query(
+      'INSERT INTO klubi.coupon_uses(campus,coupon,member,used_at,title,benefit) VALUES($1,2,$2,$3,$4,$5)',
+      [campus, id, usedAt, title, benefit],
+    )
+    receipts.push({ id: 2, title, benefit, usedAt })
+  }
+  const lookup = async ({ api, admin }) => (await api(admin + 'lookup', { id })).members
+  const original = await lookup(clients[0])
+  assert.equal(original[0].managed, managed)
+  assert.equal(original[0].id, id)
+  assert.deepEqual(
+    original[0].receipts.slice(0, 2),
+    receipts.map(({ title, usedAt }, i) => ({ campus: campuses[i], title, usedAt })).reverse(),
+  )
+  const route = (campus) => 'surveys/' + campus + '/remove-member/'
+  for (const [i, { api }] of clients.entries()) {
+    const path = route(campuses[i])
+    await api(path + id, {}, 401, '')
+    await api(route(campuses[1 - i]) + id, {}, 404)
+    assert.deepEqual(await api(path + id, {}, 403), { error: 'forbidden' })
+    assert.deepEqual(await api(path + id, { sharedKlubi: false }, 403), { error: 'forbidden' })
+    assert.deepEqual(await api(path + 99999, {}, 403), { error: 'forbidden' })
+    const mappings = await db.query('SELECT campus FROM klubi.legacy WHERE member=$1 AND old_id=$2', [
+      id,
+      id + 100,
+    ])
+    assert.deepEqual(mappings.rows.map((r) => r.campus).sort(), [...campuses].sort())
+    for (const [j, host] of clients.entries()) {
+      assert.deepEqual(await lookup(host), original)
+      const { account, used } = await host.api(host.offers)
+      assert.equal(account.id, id)
+      assert.equal(account.marketing, false)
+      assert.deepEqual(account.receipts, original[0].receipts)
+      assert.deepEqual(used.find((r) => r.id === 2), receipts[j])
+    }
+  }
+}
+
 async function checkReimport(source, other, format) {
   const row = {
     externalId: 'withdrawal-' + format,
@@ -285,6 +331,7 @@ test('One protected roster and staff MFA with two independent campus guides', as
     assert.ok(session.logged && session.publish && session.edit && session.surveys)
     assert.equal(session.role, 'staging-admin')
     const campus = session.campus
+    assert.equal((await api('surveys/' + campus)).sharedKlubi, true)
     await api('surveys/' + campus + '/export', { campaign: 1 }, 403)
     await api('surveys/' + campuses.find((x) => x !== campus) + '/klubi/lookup', { id: 1 }, 404)
     const doc = await api('docs/' + campus)
@@ -309,6 +356,9 @@ test('One protected roster and staff MFA with two independent campus guides', as
     assert.equal(wallet.account.marketing, false)
     assert.ok(!wallet.testAddress)
   }
+  await t.test('Both hosts preserve a reception-code member, sessions, mappings and receipts', () =>
+    checkRemoval(db, clients, privateMember.id, false),
+  )
   await b.api(b.offers + '/logout-all', {})
   assert.ok(!(await a.api(a.offers)).account)
   const guest = email()
@@ -345,6 +395,9 @@ test('One protected roster and staff MFA with two independent campus guides', as
     [id],
   )
   assert.equal((await a.api(a.offers)).account.receipts[0].campus, 'kisakallio')
+  await t.test('Both hosts preserve an email member, withdrawal, sessions, mappings and receipts', () =>
+    checkRemoval(db, clients, id, true),
+  )
   const profile = (await b.api(b.admin + 'lookup', { id })).members[0].profile
   const change = { id, revision: profile.revision, checked: true, lang: 'en', email: email() }
   await b.api(b.admin + 'change-email', change)

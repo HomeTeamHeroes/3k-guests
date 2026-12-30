@@ -174,6 +174,48 @@ for (const campus of ['pajulahti', 'kisakallio']) {
     await field(reception, 'Sähköposti').fill(a.email)
     await button(reception, 'Lisää jäsen').tap()
     const code = await reception.locator('.survey-note code').innerText()
+    async function memberRow(page) {
+      await field(page, 'Sähköposti tai jäsennumero').fill(a.email)
+      await button(page, 'Hae').tap()
+      const row = page.locator('.survey-row').filter({ hasText: a.email })
+      await button(row, 'Uusi koodi').waitFor()
+      return row
+    }
+    const localRow = await memberRow(reception)
+    const confirmation = reception.waitForEvent('dialog').then(async (dialog) => {
+      await dialog.dismiss()
+      return dialog.message()
+    })
+    await button(localRow, 'Poista jäsen · ' + a.email).tap()
+    assert.equal(await confirmation, 'Poistetaanko jäsen tältä kampukselta? ' + a.email)
+
+    // Simulate only the shared dashboard flag here. shared-postgres.js exercises the real paired API.
+    const shared = await phone(360)
+    await shared.context().addCookies(await reception.context().cookies(baseURL))
+    await shared.route(endpoint, async (route) => {
+      const response = await route.fetch()
+      await route.fulfill({ response, json: { ...(await response.json()), sharedKlubi: true } })
+    })
+    await shared.route(endpoint, (route) => route.fulfill({ status: 503, json: { error: 'unavailable' } }), {
+      times: 1,
+    })
+    await shared.goto('/admin/surveys')
+    await shared.locator('.survey-admin [role=alert]').waitFor()
+    assert.equal(await shared.locator('.survey-section').count(), 0)
+    await tab(shared, 'Klubi')
+    const sharedRow = await memberRow(shared)
+    await shared.getByText('Yhteistä jäsenyyttä ei voi poistaa täällä.').waitFor()
+    await button(sharedRow, 'Muokkaa').waitFor()
+    assert.equal(await button(sharedRow, 'Poista jäsen · ' + a.email).count(), 0)
+    await fit(shared, 'shared member FI')
+    await button(shared, 'EN · English').tap()
+    await shared.getByText('Shared memberships cannot be removed here.').waitFor()
+    await button(sharedRow, 'Edit').waitFor()
+    await button(sharedRow, 'Replace code').waitFor()
+    assert.equal(await button(sharedRow, 'Remove member · ' + a.email).count(), 0)
+    await fit(shared, 'shared member EN')
+    await shared.close()
+
     await button(reception, 'Luo API-testiaineisto').tap()
     const importedEmail = await reception.locator('.klubi-staff strong').first().innerText()
     await button(reception, 'Tarkista tuonti').tap()
