@@ -14,6 +14,24 @@ import { provisionStaff } from '../postgres/staff.js'
 import { createContentKey } from '../contentKeys.js'
 import { postgresStore, previewCampus } from '../postgres/store.js'
 import { stagingOrigin } from '../staging.js'
+import { klubiMessage, transactionalKlubiMail } from '../klubiEmail.js'
+import { createTransport } from 'nodemailer'
+
+test('Transactional codes go only to the intended inbox using an offline mail transport', async () => {
+  const mail = transactionalKlubiMail(createTransport({ jsonTransport: true }), 'klubi@example.org')
+  assert.equal(mail.inbox, undefined)
+  assert.equal(mail.accepts('test@klubi.example.invalid'), false)
+  const email = 'reader@example.org'
+  assert.ok(mail.accepts(email))
+  for (const lang of ['fi', 'en', 'sv']) {
+    const delivery = await mail.send(klubiMessage({ lang, campus: 'kisakallio', email, code: '012345' }))
+    assert.deepEqual(delivery.envelope.to, [email])
+    const message = JSON.parse(delivery.message)
+    assert.match(message.subject, /^Kisakallio/)
+    assert.doesNotMatch(message.subject, /012345/)
+    assert.match(message.text, /012345/)
+  }
+})
 
 const host = 'fictional-guide-stage.vercel.app'
 const origin = 'https://' + host
@@ -159,6 +177,7 @@ async function checkCampus(t, campus) {
       req.end(data && JSON.stringify(data))
     })
   assert.equal((await call('/readyz')).status, 200)
+  await checkKlubi(call, campus, other, target.owner)
   assert.equal((await call('/readyz', undefined, { host: 'other.vercel.app' })).status, 403)
   assert.equal((await call('/admin', undefined, { 'x-forwarded-proto': 'http' })).status, 403)
   for (const path of [
@@ -297,4 +316,70 @@ async function checkCampus(t, campus) {
   assert.equal((await call('/api/content/v1/' + other + '/draft', undefined, token)).status, 403)
   assert.equal((await call('/api/content/v1/' + campus + '/draft', undefined, token)).status, 200)
   assert.equal((await call('/api/docs/' + campus + '/publish', {}, { ...staff, ...token })).status, 403)
+}
+
+async function checkKlubi(call, campus, other, owner) {
+  const path = '/api/offers/' + campus
+  const email = 'test-' + randomBytes(12).toString('hex') + '@klubi.example.invalid'
+  const request = { email, lang: 'sv', intent: 'join' }
+  const wallet = async (headers) => JSON.parse((await call(path, undefined, headers)).text)
+  assert.equal((await wallet()).klubiMail, 'test')
+  assert.equal((await call(path + '/code', { ...request, email: 'member@example.org' })).status, 400)
+  assert.equal((await call('/api/offers/' + other + '/code', request)).status, 404)
+  async function issue(intent, address = email) {
+    const sent = await call(path + '/code', { ...request, email: address, intent })
+    assert.equal(sent.status, 200)
+    assert.deepEqual(JSON.parse(sent.text), { ok: true })
+    const browser = { cookie: sent.headers['set-cookie'].map((c) => c.split(';')[0]).join('; ') }
+    const inbox = JSON.parse((await call(path + '/test-inbox', {}, browser)).text)
+    assert.match(inbox.text, /Klubbkod/)
+    assert.match(inbox.code, /^\d{6}$/)
+    const submit = { email: address, intent, code: inbox.code, remember: false }
+    return {
+      submit,
+      verify: (overrides = {}) => call(path + '/verify', { ...submit, ...overrides }, browser),
+    }
+  }
+  const first = await issue('join')
+  assert.equal((await call(path + '/code', request)).status, 429)
+  assert.equal((await call(path + '/test-inbox', {})).status, 403)
+  assert.equal((await call(path + '/verify', first.submit)).status, 403)
+  assert.equal((await first.verify({ intent: 'recover' })).status, 403)
+  const memberCount = () =>
+    owner.read((sql) => sql.get('SELECT count(*) AS n FROM klubi_members WHERE email=?', email))
+  assert.equal((await memberCount()).n, 0)
+  async function complete(attempt, remember = false) {
+    const response = await attempt.verify({ remember })
+    assert.equal(response.status, 200)
+    const token = response.headers['set-cookie'].find((s) => s.startsWith('__Host-guide-staging-klubi='))
+    for (const part of ['Secure', 'HttpOnly', 'SameSite=Strict', 'Path=/']) assert.ok(token.includes(part))
+    if (remember) assert.match(token, /Max-Age=7776000;/)
+    else assert.doesNotMatch(token, /Max-Age|Expires/)
+    const session = { cookie: token.split(';')[0] }
+    assert.equal((await wallet(session)).testAddress, email)
+    return session
+  }
+  const phone = await complete(first, true)
+  assert.equal((await first.verify()).status, 403)
+  const tablet = await complete(await issue('login'))
+  assert.ok((await wallet(phone)).member)
+  const replacement = await complete(await issue('recover'))
+  for (const old of [phone, tablet]) assert.equal((await wallet(old)).member, null)
+  const extra = await complete(await issue('join'))
+  assert.equal((await memberCount()).n, 1)
+  assert.equal((await call(path + '/logout-all', {}, replacement)).status, 200)
+  for (const old of [extra, replacement]) assert.equal((await wallet(old)).member, null)
+  assert.equal((await call(path + '/code', request)).status, 429)
+  const blocked = await issue('join', 'test-' + '0'.repeat(24) + '@klubi.example.invalid')
+  const wrong = blocked.submit.code === '000000' ? '111111' : '000000'
+  for (let i = 0; i < 5; i++) assert.equal((await blocked.verify({ code: wrong })).status, 403)
+  assert.equal((await blocked.verify()).status, 403)
+  const expired = await issue('join', 'test-' + '1'.repeat(24) + '@klubi.example.invalid')
+  await owner.write((sql) => sql.run("UPDATE login_limits SET expires=0 WHERE bucket LIKE 'klubi:%'"))
+  assert.equal((await expired.verify()).status, 403)
+  const legacy = 'test-' + '2'.repeat(24) + '@klubi.example.invalid'
+  await owner.write((sql) =>
+    sql.run(`INSERT INTO klubi_members(name,email,tags,"accessHash") VALUES('',?,'[]','reception')`, legacy),
+  )
+  assert.equal((await (await issue('recover', legacy)).verify()).status, 403)
 }

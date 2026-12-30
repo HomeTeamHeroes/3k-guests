@@ -21,7 +21,7 @@ import { contentApi } from './contentApi.js'
 import { installSurveys } from './surveys.js'
 import { assertLocalStorage, claimServer, hostedEnvironment, openHostedStorage } from './storage.js'
 import { installLifecycle } from './lifecycle.js'
-import { platformOrigin, platformStore, sessionPrefix, assetsDirectory } from './deployment.js'
+import { platformOrigin, platformStore, sessionPrefix, assetsDirectory, klubiMail } from './deployment.js'
 
 const root = dirname(fileURLToPath(import.meta.url))
 const platform = platformOrigin(process.env)
@@ -358,6 +358,7 @@ function startSession(req, res) {
   res.cookie(staffCookie, session, { ...cookies.options, maxAge: duration }).json({ ok: true })
 }
 const queue = installSurveys({
+  mail: pgMode ? klubiMail(process.env) : null,
   app,
   db,
   store: guideStore,

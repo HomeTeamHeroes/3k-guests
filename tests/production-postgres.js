@@ -22,6 +22,7 @@ import { once } from 'node:events'
 import { installSurveys } from '../surveys.js'
 import { digest } from '../surveyQueue.js'
 import { sampleCoupons } from '../scripts/couponSamples.js'
+import { rehearseAdmin } from './production-admin.js'
 
 const hex = () => randomBytes(12).toString('hex')
 
@@ -250,6 +251,14 @@ async function klubi(t, store) {
 }
 
 for (const campus of ['pajulahti', 'kisakallio']) {
+  test(campus + ' restricted one-use production administration', async (t) => {
+    const src = await disposable(t, campus)
+    const id = await installProduction(src.config)
+    const { app } = await src.connect(id)
+    await populate(src.owner, campus)
+    await rehearseAdmin(src, id, app)
+  })
+
   test(
     campus + ' production writer checks its scope, takes the reader lock and verifies a retry',
     async (t) => {

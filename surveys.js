@@ -26,6 +26,7 @@ const access = z
   .toLowerCase()
   .regex(/^[a-f0-9]{12}$/)
 export function installSurveys({
+  mail,
   app,
   db,
   server,
@@ -193,6 +194,7 @@ export function installSurveys({
   const staff = '/api/surveys/:campus'
   app.use(staff, campusOnly, (req, res, next) => (logged(req) ? next() : fail(res, 401, 'login')))
   const { couponData, readCoupons } = installCoupons({
+    mail,
     app,
     db,
     staff,

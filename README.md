@@ -40,7 +40,15 @@ The separate demos still keep public receipts in the browser. Earlier anonymous 
 | Event participants | Guests signed into a visible programme during their stay, optionally restricted to one event and stay tags |
 | Tagged members or participants | A signed-in member or current participant with any selected tag |
 
-Use **Klubi** to add members and edit membership tags. This is an app-managed roster across both campuses, independent of any outside membership service. Give the one-time-displayed personal code privately to its member. Members sign in using email and this code. **Replace code** ends their sessions. Deleting a membership revokes access on both campuses.
+Each protected campus has its own Klubi membership database. In **Klubi**, staff can add a member and edit their tags. Give the personal code privately to its member. Use **Klubi sign-in → Use a reception code** for these memberships. **Replace code** ends their sessions. The local two-campus demo uses a shared fictional roster.
+
+#### Self-service phone review
+
+Sign in to Vercel and open [Pajulahti](https://pajulahti-guide-stg-1228.vercel.app/pajulahti?lang=en#coupons) or [Kisakallio](https://kisakallio-guide-stg-1228.vercel.app/kisakallio?lang=en#coupons). Choose **Join Klubi → Generate test address → Send code → Test inbox → Fill code → Confirm membership**. Copy your fictional address under **Klubi** for a second device. On the same campus, choose **Klubi sign-in** with that address to keep both phones signed in. Choose **Recover account** to end all previous sessions and retain coupon history.
+
+Only generated addresses work. Anyone with preview access and the exact address can request a simulated code, so use fictional data only. No email leaves the browser preview and no external account is created. Codes expire in ten minutes, allow five guesses and are replaced on resend. The default browser session expires on the server after 24 hours. **Remember this device for 90 days** is optional on personal devices. Sign out on shared devices.
+
+The customer deployment keeps self-service disabled. Before enabling it, approve the transactional sender and retention policy, test delivery and abuse limits, and decide how to verify ownership of existing staff-issued accounts. Future account linking needs a separate data-sharing decision. No address is synchronized now.
 
 Use **Guests** to assign tags to a stay or import an optional `tags` column, e.g. `vip|business`. Existing duplicate stays are skipped on import. Membership and stay tags never merge by email. Matching ignores case and needs one matching tag. Tags are internal staff data. The Node guest API returns only eligible coupons and omits the tags and targeting rules.
 
@@ -65,7 +73,7 @@ The local demo listens only on 127.0.0.1. It uses in-memory SQLite, separate ses
 
 ## Public test sample
 
-Share [3k-guests.vercel.app](https://3k-guests.vercel.app/) with testers. This is the only public sample. It uses fictional Klubi data and saves coupon receipts in the current browser. Test account-based history across devices on protected Pajulahti staging.
+Share [3k-guests.vercel.app](https://3k-guests.vercel.app/) with testers. This is the only public sample. It uses fictional Klubi data and saves coupon receipts in the current browser. Test account-based history across devices on the protected [campus previews](#self-service-phone-review).
 
 Choose a campus and language to open the guide directly.
 

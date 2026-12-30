@@ -26,6 +26,7 @@ const files = [
   'couponModel.js',
   'couponRules.js',
   'coupons.js',
+  'klubiEmail.js',
   'draftChanges.js',
   'draftSnapshots.js',
   'guideTranslations.js',

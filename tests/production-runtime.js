@@ -38,7 +38,7 @@ test('Closed production package has no static shortcut, preview, admin, worker o
   assert.ok(
     files.every(
       (s) =>
-        !/(^public|^api\/|\.env|\.sqlite|\.sql$|migrate|staging\.js|recovery|^ops|^tmp|\.webp$)/i.test(s),
+        !/(^public|^api\/|\.env|\.sqlite|\.sql$|migrate|staging\.js|recovery|productionAdmin|^ops|^tmp|\.webp$)/i.test(s),
     ),
   )
   const profile = await import(pathToFileURL(resolve(dir, 'deployment.js')))
@@ -176,6 +176,7 @@ test('Kisakallio packages reject Pajulahti hosts, database roles and archive set
   assert.equal(roots.length, 4)
   const modules = (root, file) => import(pathToFileURL(resolve(root, 'postgres', file + '.js')))
   for (const [i, root] of roots.entries()) {
+    assert.ok(!readdirSync(root, { recursive: true }).some((file) => file.endsWith('productionAdmin.js')))
     const service = ['guide', 'guide', 'outbox', 'backup'][i]
     const { productionOrigin } = await modules(root, 'productionHost')
     const { productionRole: role } = await modules(root, 'productionStore')
@@ -317,7 +318,7 @@ test('Production jobs build independently, default to no schedules and reject mi
     assert.ok(
       files.every(
         (f) =>
-          !/(\.env|\.sql$|^public|^dist|^tmp|^scripts|productionRecovery|\/production\.js|staging|migration)/i.test(
+          !/(\.env|\.sql$|^public|^dist|^tmp|^scripts|productionRecovery|productionAdmin|\/production\.js|staging|migration)/i.test(
             f,
           ),
       ),
