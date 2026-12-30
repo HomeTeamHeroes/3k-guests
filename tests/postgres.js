@@ -92,7 +92,10 @@ test('Import preserves exact payloads, authors, versions and revocations, then c
             .all()
             .map((row) => ({ ...row }))
     const actual = await store.read((sql) => sql.all(`SELECT * FROM ${table}`))
-    if (table === 'invitations') {
+    if (table === 'klubi_members') {
+      // A legacy reception code must not acquire an external ID or opt-in during migration.
+      assert.deepEqual(actual, expected.map((row) => ({ ...row, external_id: null, profile: {} })))
+    } else if (table === 'invitations') {
       const { delivery_key, claim_id, claim_until, ...imported } = actual[0]
       assert.match(delivery_key, /^[a-f0-9-]{36}$/)
       assert.equal(claim_id, null)
