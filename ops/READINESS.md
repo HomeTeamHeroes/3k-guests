@@ -9,11 +9,12 @@
 | Check | Pajulahti | Kisakallio |
 | --- | --- | --- |
 | Customer environment | Closed Frankfurt projects, schema 8 and dormant service roles | Closed Frankfurt projects, schema 8 and dormant service roles |
+| Closed production content | Shared and Pajulahti, two original publications | Shared and Kisakallio, two original publications |
 | Production storage | Empty private Frankfurt Blob and EU recovery bucket | Separate empty private Frankfurt Blob and EU recovery bucket |
 | Protected guide | [Readiness dashboard](https://pajulahti-guide-stg-1228.vercel.app/admin/readiness) · `bd818ca` | [Readiness dashboard](https://kisakallio-guide-stg-1228.vercel.app/admin/readiness) · `bd818ca` |
 | Hosted translation rehearsal | Passed at 360 px with the 09:00 example | Passed at 390 px with the original 11:00 example |
 | Preview database | Schema 8, zero enabled staff, zero non-local invitations | Schema 8, zero enabled staff, zero non-local invitations |
-| Preview jobs on 30 December at 00:00 UTC | Outbox HTTP 200, signed OIDC backup of 18 tables and one image | Outbox HTTP 200, signed OIDC backup of 18 tables and zero images |
+| Preview jobs on 30 December at 06:30 UTC | Outbox HTTP 200, signed OIDC backup of 18 tables and one image | Outbox HTTP 200, signed OIDC backup of 18 tables and zero images |
 | Private temporary original on 29 December | Present, expiry 30 Dec 2026 at 00:00 UTC | Present, expiry 31 Dec 2026 at 00:00 UTC |
 | Neon usage on 29 Dec, 00:00–17:00 UTC | 1.430 CU-hours | 1.491 CU-hours |
 | Monthly AI Gateway limit | $25 active | $25 active |
@@ -26,7 +27,9 @@ The [hosted tests](https://github.com/HomeTeamHeroes/3k-guests/pull/38) used fic
 
 **Production retention, 30 December.** Both private EU archives have [matching lock and expiry rules](PRODUCTION.md#production-archive-policy) for seven-day frequent and 30-day daily copies including receipts. Shared media is locked pending reference review. Preview retention is unchanged. The separate seven-day incomplete-upload rule in all four buckets has no effect on temporary originals in Blob.
 
-**Recovery preparation.** Both campuses passed [isolated recovery and restart checks](PRODUCTION.md#paired-recovery-safeguards) with the source offline and disposable keys. Neither has a production archive copy yet. The owner and alternate still need to complete [offline custody](OFFLINE_CUSTODY.md). Writer activation, recovery from scheduled copies and an authorised restart remain open. Independent monitoring remains deferred.
+**Closed transfer, 30 December.** Each [starting guide](PRODUCTION.md#closed-content-transfer) matched its own preview drafts, live copies and clean publication history. No rehearsal uploads, staff or guest records transferred. All 16 other application tables were empty on both sites. Anonymous guide, admin and public API requests returned 404. Staff sign-off and photo rights remain open. Later preview edits do not update production.
+
+**Recovery preparation.** Both campuses passed [isolated recovery and restart checks](PRODUCTION.md#paired-recovery-safeguards) and [local restores of the transferred guides](PRODUCTION.md#backup-preparation-after-transfer) with disposable keys. Neither has a production archive copy yet. The owner and alternate still need to complete [offline custody](OFFLINE_CUSTODY.md). Private store markers, writer access and scheduling, recovery from scheduled copies and an authorised restart remain open. Independent monitoring remains deferred.
 
 **Log sample.** A four-hour request metadata sample from each active guide included 111 requests, 38 of them API calls. Neither sample showed HTTP 5xx responses or matches for the tested email, rehearsal login, credential, query token or survey-answer patterns. This sampling leaves provider retention, redaction, support access and exports unverified.
 

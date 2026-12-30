@@ -13,7 +13,8 @@ On 29 December 2026 both campuses had separate guide, outbox and backup projects
 | Vercel Marketplace Neon | PostgreSQL 18, Frankfurt | PostgreSQL 18, Frankfurt |
 | Active compute and recovery history on 30 December | 0.25 CU, five-minute idle timeout, seven days | 0.25 CU, five-minute idle timeout, seven days |
 | Provider maintenance window, UTC | 01:00–02:00 | 00:00–01:00 |
-| Database | Schema 8, 18 empty application tables, eight unused sequences and three dormant roles | Schema 8, 18 empty application tables, eight unused sequences and three dormant roles |
+| Database at installation | Schema 8, 18 empty application tables, eight unused sequences and three dormant roles | Schema 8, 18 empty application tables, eight unused sequences and three dormant roles |
+| After the closed transfer on 30 December | Two documents, two initial publications, three dormant roles | Two documents, two initial publications, three dormant roles |
 
 After [PR #40](https://github.com/HomeTeamHeroes/3k-guests/pull/40) merged on 29 December 2026, the approved `f68483d` and merge `b8df0c2` had identical trees. The Kisakallio installation used the pinned empty database and branch from the protected inventory. A naming conflict in the verification query rolled back the first transaction. A separate read found no schema or roles. The corrected verification ran inside the installation transaction and passed before commit.
 
@@ -24,7 +25,7 @@ Keep the provider-assigned maintenance windows unchanged. Both production endpoi
 Run `npm run build:campuses` to produce a separate closed guide, application candidate, outbox and backup writer for each campus. Keep the labelled paths together with the reviewed commit. The builder fixes the campus in each package. The candidate requires the matching Vercel host, Frankfurt project, production login, two guide documents, private image marker and paused queue. It rejects customer domains. A failed storage check returns 503. The closed package never mounts the application. Neither build publishes, connects a store or starts jobs.
 
 1. **Do not rerun the installer on either campus.** The [installation procedure](#what-is-safe-to-prepare) is for new, empty targets only. Always specify the campus explicitly. Keep the two inventories outside Git.
-2. Keep the guides empty until a separate content transfer is approved. Prepare only the shared and matching local documents, publication history and cleared images. Exclude preview staff, stays, access keys and sessions. Use protected editors for final staff changes. Approve both languages of translation against the Finnish original. AI assistance remains confined to previews.
+2. Preserve the [transferred guides](#closed-content-transfer). Do not repeat the initial import or synchronise later preview edits automatically. Use protected editors for final staff changes after access approval. Review English and Finland Swedish against the Finnish original. AI assistance remains confined to previews.
 3. Keep recovery settings and receipt directories separate. For Kisakallio use `node scripts/production-recovery.js --campus kisakallio verify` and the same campus argument before `writer` or `restore`. Use `kisakallio-recovery-production` and the watchdog scope `kisakallio-production`. Use the corresponding Pajulahti names for Pajulahti. The original CLI without a campus argument still targets Pajulahti. A signed preview receipt cannot establish production recovery.
 4. Continue the [customer access checks](#before-opening-customer-access) separately for each campus. Independent monitoring remains deferred. No release, live service credentials, schedules, DNS, customer imports or mail are authorised by the infrastructure setup.
 
@@ -35,6 +36,31 @@ Run `npm run build:campuses` to produce a separate closed guide, application can
 The three packages built locally from [`f84ef48`](https://github.com/HomeTeamHeroes/3k-guests/commit/f84ef48be1ccd3737f92ad16e043e8f7834c38fa). All 16 [runtime](../tests/production-runtime.js) and [backup schedule](../tests/backup-schedule.test.js) checks passed, including denial of customer routes, rejection of mismatched storage and detection of a stopped verifier.
 
 On a disposable PostgreSQL 18 instance, the [production tests](../tests/production-postgres.js) confirmed that a fresh installation starts empty with dormant roles. The backup writer respected the reader lock and verified a retry. Restoring a signed snapshot recovered guide data, images and Klubi coupon receipts without reviving sessions.
+
+### Closed content transfer
+
+On 30 December 2026 the owner authorised the guide transfer for both campuses. The operator used the approved [PR #43](https://github.com/HomeTeamHeroes/3k-guests/pull/43) merge tree `402d2e8`. Each database had its own transaction. The checks pinned the project, branch, schema, identity and dormant roles, locked the target documents and required all 18 application tables to be empty. A separate read after commit repeated the permission and content checks.
+
+| Verified result | Pajulahti | Kisakallio |
+| --- | --- | --- |
+| Documents at production version 1 | Shared and Pajulahti | Shared and Kisakallio |
+| Publication history | Original revisions 1 and 2 | Original revisions 1 and 2 |
+| Other application tables | All 16 empty | All 16 empty |
+| Private uploads referenced | 0 | 0 |
+| Starter photos awaiting rights review | 27 | 19 |
+
+SHA-256 comparisons matched each preview draft, live document and original history record byte for byte. Original publication times are preserved. The next revision is 3. The extra Pajulahti history consisted of two temporary image tests and their reversals. Neither the tests nor their images were transferred. No staff, guest, session, undo, access key or outbox records were copied. The starter photos remain excluded from the customer packages. The pilot view still omits maps. This is a starting point for [staff review](CONTENT_REVIEW.md), with no customer release or ongoing link to preview.
+
+### Backup preparation after transfer
+
+All eight local packages built. Neither writer package contained a schedule. The dormant backup readers could read all 19 tables including identity and inspect all eight sequences. They could neither change data nor advance a sequence. Both EU archives were empty with the [approved rules](#production-archive-policy) intact. Anonymous requests to the guide, admin and public guide API returned 404 on both production hosts.
+
+All 23 runtime, scheduling and database recovery tests passed. Two additional loopback PostgreSQL 18 exercises used the exact content hashes, disposable keys, simulated private markers and in-memory archives. Each writer signed an 18-table point with zero uploads and verified the retry. Each isolated restore matched the drafts, live copies, publication history and next revision. These exercises created no production recovery point.
+
+1. Keep the separate private transfer records with each campus inventory. Recheck the recorded hashes, target, private store and reader before activation. Stop if the baseline changed unexpectedly.
+2. Complete both [offline handovers](OFFLINE_CUSTODY.md). Obtain explicit approval for each writer release and activation window. Leave customer and outbox logins disabled.
+3. Use scoped storage access to place the [private marker](#verify-the-closed-application) at the recorded path without a suffix or overwrite. Check the exact private origin and path with the SDK. Both live markers are pending. Keep the stores unconnected until approved setup.
+4. Configure only the [writer inputs](#prepare-independent-recovery) for the corresponding campus. Keep the offline identity off the writer. Use a separate read-only verifier and receipt directory. Verify the manual run and retry before scheduling a single writer per campus. Follow the [activation checks](#activation-decisions) for scheduled copies, isolated restore and owner-approved restart.
 
 ### Before opening customer access
 
