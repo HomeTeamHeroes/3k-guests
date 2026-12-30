@@ -39,7 +39,7 @@ On 30 December 2026 both [Neon rehearsals](PRODUCTION.md#neon-point-in-time-rehe
 
 The [arrival tests](ARRIVAL_LOAD.md) covered 480 local arrivals across two trials, 96 closed responses during simulated storage mismatches and 48 successful retry flows. Across the [first matched preview day](ARRIVAL_LOAD.md#matched-preview-day), each campus had 48 verified signed backups and 48 successful scheduled outbox responses. The paired configuration checks passed before and after the rehearsals. All six production projects remained undeployed and the six anonymous customer requests returned 404.
 
-The [staff and privacy rehearsal](STAFF_PRIVACY.md) passed for five roles per campus, including access denial after revocation, limited exports and erasure reconciliation after an encrypted restore. Both [restricted administration rehearsals](PRODUCTION_ADMIN.md#rehearsal-evidence) passed using disposable production schemas. The staging commands still exclude production. The owner must approve a separate managed-host rehearsal and live access decisions. Keep private rosters, decisions and access evidence outside Git.
+The [staff and privacy rehearsal](STAFF_PRIVACY.md) passed for five roles per campus, including access denial after revocation, limited exports and erasure reconciliation after an encrypted restore. Both campuses passed the [local](PRODUCTION_ADMIN.md#rehearsal-evidence) and [hosted administration rehearsals](PRODUCTION_ADMIN.md#hosted-rehearsal). The staging commands still exclude production. Verify delivery to named recipients and independent receipt custody before seeking live case approval. Keep private rosters, decisions and access evidence outside Git.
 
 ## Decisions before customer use
 

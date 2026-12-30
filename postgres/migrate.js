@@ -151,6 +151,7 @@ export async function migrateGuide({
       if (current.schema_version !== 6) await installCouponUses(client, role, campus)
       if (current.schema_version !== 7) await installRoles(client)
       else await client.query('UPDATE guide.identity SET schema_version=8 WHERE schema_version=7')
+      await client.query(campusSchema('./klubi-preview.sql', campus))
       await client.query('COMMIT')
       return upgrade
     }
@@ -168,6 +169,7 @@ export async function migrateGuide({
     await installSecurity(client, role)
     await installCouponUses(client, role, campus)
     await installRoles(client)
+    await client.query(campusSchema('./klubi-preview.sql', campus))
     if (restore) await restore(sql, id, environment)
     else if (source) await copyGuide(sql, source, includeGuests)
     else

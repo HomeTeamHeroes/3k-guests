@@ -14,6 +14,7 @@ import { provisionStaff } from '../postgres/staff.js'
 import { createContentKey } from '../contentKeys.js'
 import { postgresStore, previewCampus } from '../postgres/store.js'
 import { stagingOrigin } from '../staging.js'
+import { klubiMail } from '../deployment.js'
 import { klubiMessage, transactionalKlubiMail } from '../klubiEmail.js'
 import { createTransport } from 'nodemailer'
 
@@ -71,6 +72,31 @@ test('Only the configured staging project and alias can use the rehearsal packag
     assert.throws(() => stagingOrigin({ ...config, ...override }), /staging/)
 })
 
+test('Brevo needs all settings and the correct staging project and campus', async () => {
+  const host = 'kisakallio-guide-stg-1228.vercel.app'
+  const env = {
+    ...config,
+    GUIDE_PREVIEW_CAMPUS: 'kisakallio',
+    VERCEL_PROJECT_PRODUCTION_URL: host,
+    GUIDE_STAGING_ORIGIN: 'https://' + host,
+    GUIDE_KLUBI_BREVO_KEY: randomUUID(),
+    GUIDE_KLUBI_FROM: 'verified@example.org',
+    GUIDE_KLUBI_RECIPIENT: 'tester@example.org',
+  }
+  assert.equal(klubiMail(config).real, null)
+  assert.equal(klubiMail({ ...env, GUIDE_PG_ENV: 'production' }), null)
+  for (const change of [
+    { GUIDE_PREVIEW_CAMPUS: 'pajulahti' },
+    { GUIDE_PG_ENV: 'test' },
+    { GUIDE_KLUBI_BREVO_KEY: '' },
+    { GUIDE_KLUBI_FROM: undefined },
+    { GUIDE_KLUBI_RECIPIENT: 'demo@klubi.example.invalid' },
+  ]) assert.throws(() => klubiMail({ ...env, ...change }), /Invalid staging/)
+  const mail = klubiMail(env)
+  assert.equal(mail.accepts(env.GUIDE_KLUBI_RECIPIENT), false)
+  await assert.rejects(mail.real.send({ to: 'someone@example.org' }), /Unapproved/)
+})
+
 test('Unknown preview campuses fail closed', () => {
   for (const value of ['', 'shared', 'Kisakallio', "kisakallio' OR true"])
     assert.throws(() => previewCampus(value))
@@ -80,6 +106,25 @@ for (const campus of ['pajulahti', 'kisakallio'])
   test('Packaged Express app isolates ' + campus + ' in staging', (t) => checkCampus(t, campus))
 
 async function checkCampus(t, campus) {
+  const host = campus + '-guide-stg-1228.vercel.app'
+  const origin = 'https://' + host
+  const recipient = 'approved@example.org'
+  const sender = 'verified@example.org'
+  const mailKey = randomUUID()
+  const messages = []
+  let outage = false
+  t.mock.method(globalThis, 'fetch', async (url, opts) => {
+    assert.equal(url, 'https://api.brevo.com/v3/smtp/email')
+    assert.equal(opts.headers['api-key'], mailKey)
+    assert.equal(opts.redirect, 'error')
+    const message = JSON.parse(opts.body)
+    assert.deepEqual(message.to, [{ email: recipient }])
+    assert.equal(message.sender.email, sender)
+    assert.ok(message.subject.toLowerCase().includes(campus))
+    if (outage) return new Response('private failure', { status: 401 })
+    messages.push(message)
+    return Response.json({ messageId: randomUUID() }, { status: 201 })
+  })
   const other = campus === 'kisakallio' ? 'pajulahti' : 'kisakallio'
   const target = await freshPostgres(null, false, undefined, 'staging', campus)
   const before = { ...process.env }
@@ -102,6 +147,11 @@ async function checkCampus(t, campus) {
     )
       delete process.env[key]
   Object.assign(process.env, config, {
+    GUIDE_STAGING_ORIGIN: origin,
+    VERCEL_PROJECT_PRODUCTION_URL: host,
+    GUIDE_KLUBI_BREVO_KEY: mailKey,
+    GUIDE_KLUBI_FROM: sender,
+    GUIDE_KLUBI_RECIPIENT: recipient,
     GUIDE_PREVIEW_CAMPUS: campus,
     GUIDE_PG_URL: target.runtime,
     GUIDE_PG_ID: target.id,
@@ -142,7 +192,7 @@ async function checkCampus(t, campus) {
   for (const file of files.filter((f) => f.startsWith('public/') && f.endsWith('.js'))) {
     const text = read(file)
     assert.doesNotMatch(text, /map-board|Map points|Map legend|Campus map|Map artwork|\/map\//)
-    for (const secret of [config.GUIDE_STAFF_MFA_KEY, config.GUIDE_BLOB_READ_WRITE_TOKEN, target.runtime])
+    for (const secret of [config.GUIDE_STAFF_MFA_KEY, config.GUIDE_BLOB_READ_WRITE_TOKEN, target.runtime, mailKey, recipient, sender])
       assert.ok(!text.includes(secret))
   }
   app = await import(pathToFileURL(resolve(root, 'server.js')))
@@ -178,6 +228,8 @@ async function checkCampus(t, campus) {
     })
   assert.equal((await call('/readyz')).status, 200)
   await checkKlubi(call, campus, other, target.owner)
+  assert.equal(messages.length, 0)
+  await checkDelivery(call, campus, recipient, messages, () => { outage = true })
   assert.equal((await call('/readyz', undefined, { host: 'other.vercel.app' })).status, 403)
   assert.equal((await call('/admin', undefined, { 'x-forwarded-proto': 'http' })).status, 403)
   for (const path of [
@@ -236,6 +288,7 @@ async function checkCampus(t, campus) {
   for (const part of ['Secure', 'HttpOnly', 'SameSite=Strict', 'Path=/']) assert.ok(cookie.includes(part))
   const staff = { cookie: cookie.split(';')[0] }
   assert.equal((await call(translation, copy, staff)).status, 403)
+  await checkImport(call, campus, target.owner, staff)
   const editor = await provisionStaff(
     target.owner,
     'add',
@@ -318,12 +371,163 @@ async function checkCampus(t, campus) {
   assert.equal((await call('/api/docs/' + campus + '/publish', {}, { ...staff, ...token })).status, 403)
 }
 
+async function checkImport(call, campus, owner, publisher) {
+  const account = await provisionStaff(owner, 'add', 'test.desk', 'reception', staffFactor(process.env))
+  const login = await call('/api/login', {
+    username: account.username,
+    password: randomUUID(),
+    code: account.code,
+    otp: URI.parse(account.uri).generate(),
+  })
+  const staff = { cookie: login.headers['set-cookie'][0].split(';')[0] }
+  const path = '/api/surveys/' + campus + '/klubi/'
+  const offers = '/api/offers/' + campus
+  const post = async (route, body, expected = 200, headers = staff) => {
+    const res = await call(path + route, body, headers)
+    assert.equal(res.status, expected, route + ' status ' + res.status)
+    return JSON.parse(res.text)
+  }
+  const address = () => 'test-' + randomBytes(12).toString('hex') + '@klubi.example.invalid'
+  const email = address(),
+    next = address(),
+    backup = address()
+  const row = {
+    email,
+    firstName: 'Test',
+    lastName: 'Lind',
+    externalId: 'example-1',
+    marketing: 'granted',
+    marketingAt: '2025-01-01T10:00:00Z',
+    wording: 'sample',
+  }
+  const batch = { rows: [row] }
+  await post('import', batch, 403, publisher)
+  await post('lookup', { email }, 403, publisher)
+  const bad = await post('import', { rows: [row, row, { ...row, email: 'real@example.com' }] })
+  assert.equal(bad.errors.length, 2)
+  assert.equal(bad.version, undefined)
+  const preview = await post('import', batch)
+  const lookup = async (query) => (await post('lookup', query)).members[0]
+  assert.equal(await lookup({ email }), undefined)
+  await post('import', { rows: [{ ...row, email: next }], confirm: preview.version }, 409)
+  assert.equal((await post('import', { ...batch, confirm: preview.version })).add, 1)
+  assert.equal((await post('import', batch)).skipped, 1)
+  const csv = 'externalId,email,firstName,lastName\nexample-2,' + backup + ',Test,Two'
+  assert.equal((await post('import', { csv, confirm: (await post('import', { csv })).version })).add, 1)
+  const { id, profile } = await lookup({ email })
+  assert.equal(profile.marketing, true)
+  const issue = async (email, change) => {
+    const sent = await call(
+      change ? path + 'change-email' : offers + '/code',
+      change ?? { email, lang: 'en', intent: 'login' },
+      staff,
+    )
+    assert.equal(sent.status, 200)
+    const cookie = [staff.cookie, ...sent.headers['set-cookie'].map((s) => s.split(';')[0])].join('; ')
+    const { code } = JSON.parse((await call(offers + '/test-inbox', {}, { cookie })).text)
+    return { cookie, code }
+  }
+  async function signIn(email) {
+    const { cookie, code } = await issue(email)
+    const result = await call(
+      offers + '/verify',
+      { email, intent: 'login', remember: false, code },
+      { cookie },
+    )
+    assert.equal(result.status, 200)
+    return { cookie: result.headers['set-cookie'].find((s) => s.includes('klubi=')).split(';')[0] }
+  }
+  const session = await signIn(email)
+  const wallet = async (headers) => JSON.parse((await call(offers, undefined, headers)).text)
+  assert.equal((await wallet(session)).account.id, id)
+  assert.equal((await call(offers + '/marketing', { marketing: false, lang: 'fi' }, session)).status, 200)
+  assert.equal((await post('import', batch)).skipped, 1)
+  const updated = await lookup({ id })
+  assert.equal(updated.profile.marketing, false)
+  assert.equal(updated.profile.consents.length, 2)
+  await post('edit', { id, revision: profile.revision, suspended: true }, 409)
+  await post('edit', { id, revision: updated.profile.revision, firstName: 'Anna', lastName: 'Lind' })
+  await owner.write((sql) =>
+    sql.run(
+      `INSERT INTO coupon_uses(campus,coupon,member,used_at,title,benefit) VALUES(?,1234,?,?,?,?)`,
+      campus,
+      id,
+      Date.now(),
+      JSON.stringify({ en: 'Test' }),
+      'Test',
+    ),
+  )
+  const change = {
+    id,
+    revision: (await lookup({ id })).profile.revision,
+    checked: true,
+    lang: 'en',
+    email: next,
+  }
+  await post('change-email', { ...change, email: backup }, 409)
+  await post('change-email', { ...change, checked: false }, 422)
+  const { cookie, code } = await issue(next, change)
+  await post('change-email', { ...change, code }, 403)
+  await post('change-email', { ...change, code }, 200, { cookie })
+  assert.equal((await wallet(session)).member, null)
+  assert.equal(await lookup({ email }), undefined)
+  assert.equal((await post('import', batch)).errors[0].reason, 'conflict')
+  const after = await lookup({ email: next })
+  assert.equal(after.id, id)
+  assert.equal(after.profile.firstName, 'Anna')
+  assert.equal(after.profile.audit.at(-1).actor, 'test.desk')
+  assert.equal(after.receipts.length, 1)
+  const fresh = await signIn(next)
+  assert.equal((await wallet(fresh)).used[0].id, 1234)
+  await post('edit', { id, revision: after.profile.revision, suspended: true })
+  assert.equal((await wallet(fresh)).member, null)
+  await post('edit', { id, revision: (await lookup({ id })).profile.revision, suspended: false })
+}
+
+async function checkDelivery(call, campus, email, messages, disconnect) {
+  const path = '/api/offers/' + campus
+  const submit = { email, lang: 'fi', intent: 'login' }
+  const browser = (response) => ({
+    cookie: response.headers['set-cookie'].map((c) => c.split(';')[0]).join('; '),
+  })
+  for (const intent of ['join', 'login', 'recover']) {
+    const issued = await call(path + '/code', { ...submit, email: email.toUpperCase(), intent })
+    assert.deepEqual(JSON.parse(issued.text), { ok: true, delivery: 'email' })
+    assert.equal((await call(path + '/test-inbox', {}, browser(issued))).status, 403)
+    assert.equal(messages.length, 1)
+    const code = messages.shift().textContent.match(/\n\n(\d{6})\n\n/)[1]
+    const challenge = browser(issued)
+    assert.doesNotMatch(challenge.cookie, /-mail=[^;]/)
+    const body = { email, intent, code, remember: true }
+    let response = await call(path + '/verify', body, challenge)
+    assert.equal(response.status, 200)
+    assert.equal((await call(path + '/verify', body, challenge)).status, 403)
+    if (intent === 'join') {
+      assert.equal(JSON.parse(response.text).register, true)
+      response = await call(path + '/register', {
+        email, firstName:'Test', lastName:'Example', lang:'en', remember:true, terms:true, marketing:true,
+      }, browser(response))
+    }
+    assert.equal(response.status, 200)
+    const w = JSON.parse((await call(path, undefined, browser(response))).text)
+    assert.equal(w.account.firstName, 'Test')
+    assert.equal(w.account.marketing, false)
+    assert.equal(w.testAddress, undefined)
+    assert.equal((await call(path + '/marketing', { lang:'en', marketing:true }, browser(response))).status, 401)
+  }
+  disconnect()
+  const failed = await call(path + '/code', submit)
+  assert.equal(failed.status, 503)
+  assert.deepEqual(JSON.parse(failed.text), { error: 'delivery' })
+  assert.equal(failed.headers['set-cookie'], undefined)
+}
+
 async function checkKlubi(call, campus, other, owner) {
   const path = '/api/offers/' + campus
   const email = 'test-' + randomBytes(12).toString('hex') + '@klubi.example.invalid'
   const request = { email, lang: 'sv', intent: 'join' }
   const wallet = async (headers) => JSON.parse((await call(path, undefined, headers)).text)
-  assert.equal((await wallet()).klubiMail, 'test')
+  assert.equal((await wallet()).klubiMail, 'pilot')
   assert.equal((await call(path + '/code', { ...request, email: 'member@example.org' })).status, 400)
   assert.equal((await call('/api/offers/' + other + '/code', request)).status, 404)
   async function issue(intent, address = email) {
@@ -349,7 +553,18 @@ async function checkKlubi(call, campus, other, owner) {
     owner.read((sql) => sql.get('SELECT count(*) AS n FROM klubi_members WHERE email=?', email))
   assert.equal((await memberCount()).n, 0)
   async function complete(attempt, remember = false) {
-    const response = await attempt.verify({ remember })
+    let response = await attempt.verify({ remember })
+    if (JSON.parse(response.text).register) {
+      const browser = {
+        cookie: response.headers['set-cookie'].find((c) => c.includes('klubi-challenge=')).split(';')[0],
+      }
+      const registration = { email, remember, lang: 'sv', firstName: 'Test', lastName: 'Lind', terms: true }
+      assert.equal((await call(path + '/register', { ...registration, terms: false }, browser)).status, 422)
+      const numericName = { ...registration, firstName: '123456' }
+      assert.equal((await call(path + '/register', numericName, browser)).status, 422)
+      response = await call(path + '/register', registration, browser)
+      assert.equal((await call(path + '/register', registration, browser)).status, 403)
+    }
     assert.equal(response.status, 200)
     const token = response.headers['set-cookie'].find((s) => s.startsWith('__Host-guide-staging-klubi='))
     for (const part of ['Secure', 'HttpOnly', 'SameSite=Strict', 'Path=/']) assert.ok(token.includes(part))

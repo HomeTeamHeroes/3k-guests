@@ -38,7 +38,7 @@ Copy this blank row into the organisation's controlled system before entering na
 3. Before access approval, staff and IT check the permitted action, a denied request, sign-out on a shared device and a reset. Confirm that old sessions fail. Check the campus network with several staff signing in together. Record exceptions and results without guest details.
 4. On departure or role change, revoke the old grant. Check an already-open session, outstanding exports and the account's status. Record who verified the result and when.
 
-**Production administration remains inactive.** The [staff CLI](../scripts/staff.js) uses the [test and staging store](../postgres/store.js). The [privacy CLI](../scripts/privacy.js) accepts staging only. Keep those restrictions. The [one-use procedure](PRODUCTION_ADMIN.md) passed isolated rehearsals with both production schemas. Confirm the named participants, managed database permissions, credential handover and audit storage before authorising any live use. Keep owner credentials out of the web and worker processes.
+**Production administration remains inactive.** The [staff CLI](../scripts/staff.js) uses the [test and staging store](../postgres/store.js). The [privacy CLI](../scripts/privacy.js) accepts staging only. Keep those restrictions. Both [hosted rehearsals](PRODUCTION_ADMIN.md#hosted-rehearsal) verified scoped grants and revocation with fictional records. Confirm the named participants, separate credential delivery and independent audit storage before authorising any live case. Keep owner credentials out of the web and worker processes.
 
 ## Erasure and recovery procedure
 

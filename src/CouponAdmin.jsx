@@ -3,6 +3,7 @@ import { Icon } from './common'
 import { Field } from './Editors'
 import { helsinkiMinute, instant, splitTags, status, neutralTags } from '../couponRules'
 import './couponAdmin.css'
+import { KlubiImport, MemberProfile } from './KlubiAdmin'
 
 function TagField({ a, data, value, set, forCoupon = false }) {
   const options = neutralTags
@@ -95,7 +96,7 @@ export function GuestTags({ a, data, p, run }) {
 }
 
 const newMember = { email: '', tags: '' }
-export function Members({ a, data, run, notify }) {
+export function Members({ a, data, run, notify, scope, lang }) {
   const [form, set] = useState(newMember)
   const [issued, show] = useState()
   const [query, search] = useState('')
@@ -119,6 +120,20 @@ export function Members({ a, data, run, notify }) {
   }
   return (
     <>
+      {data.klubiPreview && (
+        <>
+          {list.map(
+            (m) =>
+              m.managed && (
+                <MemberProfile
+                  key={m.id + '-' + m.profile.revision}
+                  {...{ m, a, run, notify, scope, lang }}
+                />
+              ),
+          )}
+          <KlubiImport {...{ a, run, scope }} />
+        </>
+      )}
       <form className="editor-body" onSubmit={save} ref={editor}>
         <h2>{form.id ? a('Muokkaa jäsentä', 'Edit member') : a('Uusi Klubi-jäsen', 'New Klubi member')}</h2>
         <p>
@@ -197,45 +212,52 @@ export function Members({ a, data, run, notify }) {
               <button className="secondary" onClick={() => edit(m)}>
                 {a('Muokkaa', 'Edit')}
               </button>
-              <button
-                onClick={async () => {
-                  if (
-                    !confirm(
-                      a(
-                        'Luodaanko uusi koodi ja suljetaanko jäsenen istunnot?',
-                        'Replace the code and sign this member out?',
-                      ),
-                    )
-                  )
-                    return
-                  const result = await run('/rotate/' + m.id, {})
-                  if (result) {
-                    edit()
-                    show({ email: m.email, access: result.access })
-                  }
-                }}
-              >
-                {a('Uusi koodi', 'Replace code')}
-              </button>
-              <button
-                className="tool"
-                aria-label={a('Poista jäsen', 'Remove member') + ' · ' + m.email}
-                onClick={async () => {
-                  if (
-                    confirm(
-                      (data.role
-                        ? a('Poistetaanko jäsen tältä kampukselta?', 'Remove member from this campus?')
-                        : a('Poistetaanko jäsen molemmilta kampuksilta?', 'Remove member from both campuses?')) +
-                        ' ' +
-                        m.email,
-                    ) &&
-                    (await run('/remove-member/' + m.id, {}, true))
-                  )
-                    edit()
-                }}
-              >
-                <Icon name="Trash2" size={18} />
-              </button>
+              {!m.managed && (
+                <>
+                  <button
+                    onClick={async () => {
+                      if (
+                        !confirm(
+                          a(
+                            'Luodaanko uusi koodi ja suljetaanko jäsenen istunnot?',
+                            'Replace the code and sign this member out?',
+                          ),
+                        )
+                      )
+                        return
+                      const result = await run('/rotate/' + m.id, {})
+                      if (result) {
+                        edit()
+                        show({ email: m.email, access: result.access })
+                      }
+                    }}
+                  >
+                    {a('Uusi koodi', 'Replace code')}
+                  </button>
+                  <button
+                    className="tool"
+                    aria-label={a('Poista jäsen', 'Remove member') + ' · ' + m.email}
+                    onClick={async () => {
+                      if (
+                        confirm(
+                          (data.role
+                            ? a('Poistetaanko jäsen tältä kampukselta?', 'Remove member from this campus?')
+                            : a(
+                                'Poistetaanko jäsen molemmilta kampuksilta?',
+                                'Remove member from both campuses?',
+                              )) +
+                            ' ' +
+                            m.email,
+                        ) &&
+                        (await run('/remove-member/' + m.id, {}, true))
+                      )
+                        edit()
+                    }}
+                  >
+                    <Icon name="Trash2" size={18} />
+                  </button>
+                </>
+              )}
             </div>
           </div>
         ))}

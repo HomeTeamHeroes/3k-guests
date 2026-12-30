@@ -208,7 +208,10 @@ export function installSurveys({
   app.get(
     staff,
     inspect('dashboard', async (sql, req) => {
-      if (!db) return pilotDashboard(sql, req, readCoupons)
+      if (!db) {
+        if (mail?.inbox && req.staff.role === 'reception') return { klubiPreview: true }
+        return pilotDashboard(sql, req, readCoupons)
+      }
       const { campus } = req.params
       const programmes = (
         await sql.all('SELECT * FROM programmes WHERE campus=? ORDER BY title', campus)

@@ -1,4 +1,5 @@
 import { randomInt } from 'node:crypto'
+import { consent, record, registration, identity, locked } from './klubiMembers.js'
 import { z } from 'zod'
 import { rejected } from './guestRoutes.js'
 import { loginLimiter } from './loginLimits.js'
@@ -51,56 +52,74 @@ export function transactionalKlubiMail(transport, from) {
 // Keep short-lived challenges in the existing expiring login counters. The
 // worker expires them and recovery clears them. No email, code or browser
 // secret is stored in the counter. Only one challenge per address is current.
-export function installKlubiEmail({ app, path, campusOnly, write, read, cookie, options, session, mail }) {
+export function installKlubiEmail({
+  app,
+  path,
+  staff,
+  update,
+  campusOnly,
+  write,
+  read,
+  cookie,
+  options,
+  session,
+  mail,
+}) {
   const limit = loginLimiter('klubi-email', 4)
   const challenge = cookie + '-challenge'
   const match = new RegExp('(?:^|; *)' + challenge + '=([a-f0-9]{64})(?:;|$)')
   const nonceOf = (req) => req.headers.cookie?.match(match)?.[1]
   const prefix = (campus, email) => 'klubi:' + digest(campus + ':' + email) + ':'
   const proof = (nonce, intent, code, member) =>
-    digest(JSON.stringify([nonce, intent, code, member?.id, member?.accessHash]))
+    digest(
+      JSON.stringify([nonce, intent, code, member?.id, member?.accessHash, member?.profile.securityVersion]),
+    )
   const invalid = () => rejected(403, 'invalid-code')
   const find = (sql, email) =>
-    sql.get('SELECT id,"accessHash" FROM klubi_members WHERE email=? FOR UPDATE', email)
+    sql.get('SELECT id,profile,"accessHash" FROM klubi_members WHERE email=? FOR UPDATE', email)
   const lock = (sql, key) => sql.get('SELECT pg_advisory_xact_lock(hashtextextended(?, 0))', key)
 
+  async function send(sql, req, { email, lang, intent }) {
+    // Staff imports and address changes must always use the fictional inbox.
+    const real = typeof intent === 'string' && mail.real?.accepts(email)
+    if (!real && !mail.accepts(email)) return rejected(400, mail.real ? 'restricted-address' : 'test-address')
+    const campus = req.params.campus
+    const key = prefix(campus, email)
+    await lock(sql, key)
+    const now = Date.now()
+    const previous = await sql.get('SELECT expires FROM login_limits WHERE bucket LIKE ?', key + '%')
+    if (previous?.expires > now + lifetime - 30000) return rejected(429, 'cooldown')
+    if (!(await limit(sql, req, email, now))) return rejected(429, 'rate')
+    const member = await find(sql, email)
+    const nonce = secret()
+    const code = String(randomInt(1000000)).padStart(6, '0')
+    await sql.run('DELETE FROM login_limits WHERE bucket LIKE ?', key + '%')
+    await sql.run(
+      'INSERT INTO login_limits(bucket,attempts,expires) VALUES(?,0,?)',
+      key + digest(nonce) + ':' + proof(nonce, intent, code, member),
+      now + lifetime,
+    )
+    // Send only after commit, never while holding a database connection.
+    return async (res) => {
+      try {
+        const message = klubiMessage({ lang, campus, email, code })
+        if (real) {
+          await mail.real.send(message)
+          mail.clear(res, challenge, options)
+        } else {
+          await mail.send(message, res, { nonce, challenge, options, lifetime })
+        }
+      } catch {
+        return res.status(503).json({ error: 'delivery' })
+      }
+      res.cookie(challenge, nonce, { ...options, maxAge: lifetime })
+      res.json(real ? { ok: true, delivery: 'email' } : { ok: true })
+    }
+  }
   app.post(
     path + '/code',
     campusOnly,
-    write(async (sql, req) => {
-      const { email, lang, intent } = issued.parse(req.body)
-      if (!mail.accepts(email)) return rejected(400, 'test-address')
-      const campus = req.params.campus
-      const key = prefix(campus, email)
-      await lock(sql, key)
-      const now = Date.now()
-      const previous = await sql.get('SELECT expires FROM login_limits WHERE bucket LIKE ?', key + '%')
-      if (previous?.expires > now + lifetime - 30000) return rejected(429, 'cooldown')
-      if (!(await limit(sql, req, email, now))) return rejected(429, 'rate')
-      const member = await find(sql, email)
-      const nonce = secret()
-      const code = String(randomInt(1000000)).padStart(6, '0')
-      await sql.run('DELETE FROM login_limits WHERE bucket LIKE ?', key + '%')
-      await sql.run(
-        'INSERT INTO login_limits(bucket,attempts,expires) VALUES(?,0,?)',
-        key + digest(nonce) + ':' + proof(nonce, intent, code, member),
-        now + lifetime,
-      )
-      // Send only after commit, never while holding a database connection.
-      return async (res) => {
-        try {
-          await mail.send(klubiMessage({ lang, campus, email, code }), res, {
-            nonce,
-            challenge,
-            options,
-            lifetime,
-          })
-        } catch {
-          return res.status(503).json({ error: 'delivery' })
-        }
-        res.cookie(challenge, nonce, { ...options, maxAge: lifetime }).json({ ok: true })
-      }
-    }),
+    write((sql, req) => send(sql, req, issued.parse(req.body))),
   )
 
   if (mail.inbox)
@@ -114,49 +133,165 @@ export function installKlubiEmail({ app, path, campusOnly, write, read, cookie, 
       }),
     )
 
+  async function verify(sql, req, { email, intent, code, remember }, changing) {
+    const nonce = nonceOf(req)
+    if (!nonce || !(mail.accepts(email) || (!changing && mail.real?.accepts(email)))) return invalid()
+    const key = prefix(req.params.campus, email)
+    await lock(sql, key)
+    const now = Date.now()
+    const selected = key + digest(nonce) + ':'
+    const attempt = await sql.get(
+      'UPDATE login_limits SET attempts=attempts+1 WHERE bucket LIKE ? AND attempts<5 AND expires>? RETURNING bucket',
+      selected + '%',
+      now,
+    )
+    if (!attempt) return invalid()
+    const member = await find(sql, email)
+    if (attempt.bucket !== selected + proof(nonce, intent, code, member)) return invalid()
+    await sql.run('DELETE FROM login_limits WHERE bucket=?', attempt.bucket)
+    if (changing) {
+      if (member) return rejected(409, 'duplicate')
+      const { id, profile, email: old } = changing
+      profile.verifiedAt = now
+      profile.securityVersion = (profile.securityVersion ?? 0) + 1
+      if (profile.marketing) consent(profile, false, 'email-change')
+      record(profile, 'email-change', req.staff.username)
+      profile.audit.at(-1).previousEmail = old
+      await sql.run('UPDATE klubi_members SET email=?,profile=? WHERE id=?', email, profile, id)
+      await sql.run('DELETE FROM klubi_sessions WHERE member=?', id)
+      return (res) => {
+        clear(res)
+        res.json({ ok: true, simulatedNotice: { to: old, subject: 'Klubi · Email changed' } })
+      }
+    }
+    if (!member) {
+      if (intent === 'recover') return rejected(409, 'join-first')
+      // Replace the consumed OTP with a short-lived, browser-bound registration grant.
+      const token = secret()
+      await sql.run(
+        'INSERT INTO login_limits VALUES(?,0,?)',
+        key + 'register:' + digest(token),
+        now + lifetime,
+      )
+      return (res) => {
+        mail.clear?.(res, challenge, options)
+        res.cookie(challenge, token, { ...options, maxAge: lifetime }).json({ register: true })
+      }
+    }
+    if (member.accessHash !== 'preview-email' || member.profile.suspended) return rejected(403, 'reception')
+    if (!member.profile.verifiedAt) {
+      member.profile.verifiedAt = now
+      await sql.run('UPDATE klubi_members SET profile=? WHERE id=?', member.profile, member.id)
+    }
+    if (intent === 'recover') {
+      await sql.run('DELETE FROM klubi_sessions WHERE member=?', member.id)
+      await sql.run(
+        `UPDATE klubi_members SET profile=profile || jsonb_build_object('securityVersion',?::int) WHERE id=?`,
+        (member.profile.securityVersion ?? 0) + 1,
+        member.id,
+      )
+    }
+    return signIn(sql, req, member.id, remember)
+  }
+  function clear(res) {
+    res.clearCookie(challenge, options)
+    mail.clear?.(res, challenge, options)
+  }
+  async function signIn(sql, req, id, remember) {
+    const now = Date.now()
+    await sql.run('DELETE FROM klubi_sessions WHERE key=? OR expires<=?', session(req), now)
+    const token = secret()
+    const duration = remember ? 90 * day : day
+    await sql.run('INSERT INTO klubi_sessions VALUES(?,?,?)', digest(token), id, now + duration)
+    return (res) => {
+      clear(res)
+      res.cookie(cookie, token, remember ? { ...options, maxAge: duration } : options).json({ ok: true })
+    }
+  }
   app.post(
     path + '/verify',
     campusOnly,
+    write((sql, req) => verify(sql, req, submitted.parse(req.body))),
+  )
+  app.post(
+    path + '/register',
+    campusOnly,
     write(async (sql, req) => {
-      const { email, intent, code, remember } = submitted.parse(req.body)
+      const { email, firstName, lastName, marketing, lang, remember } = registration
+        .extend({
+          email: input.shape.email,
+          lang: issued.shape.lang,
+          remember: z.boolean(),
+        })
+        .parse(req.body)
       const nonce = nonceOf(req)
-      if (!nonce || !mail.accepts(email)) return invalid()
+      const real = mail.real?.accepts(email)
+      if (!nonce || !mail.inbox || (!real && !mail.accepts(email))) return invalid()
       const key = prefix(req.params.campus, email)
       await lock(sql, key)
       const now = Date.now()
-      const selected = key + digest(nonce) + ':'
-      const attempt = await sql.get(
-        'UPDATE login_limits SET attempts=attempts+1 WHERE bucket LIKE ? AND attempts<5 AND expires>? RETURNING bucket',
-        selected + '%',
-        now,
+      if (
+        !(await sql.run(
+          'DELETE FROM login_limits WHERE bucket=? AND expires>?',
+          key + 'register:' + digest(nonce),
+          now,
+        ))
       )
-      if (!attempt) return invalid()
-      let member = await find(sql, email)
-      if (attempt.bucket !== selected + proof(nonce, intent, code, member)) return invalid()
-      await sql.run('DELETE FROM login_limits WHERE bucket=?', attempt.bucket)
-      // Do not convert a reception account or import a preview identity on sign-in.
-      const method = mail.inbox ? 'preview-email' : 'email'
-      if (member && member.accessHash !== method) return invalid()
-      if (!member) {
-        if (intent !== 'join') return rejected(409, 'join-first')
-        member = await sql.get(
-          `INSERT INTO klubi_members(name,email,tags,"accessHash") VALUES('',?,'[]',?)
-         ON CONFLICT(email) DO NOTHING RETURNING id`,
-          email,
-          method,
-        )
-        if (!member) return invalid()
+        return invalid()
+      const profile = {
+        firstName,
+        lastName,
+        registeredAt: now,
+        verifiedAt: now,
+        terms: { version: real ? 'preview-email-v1' : 'preview-v1', lang, at: now },
       }
-      if (intent === 'recover') await sql.run('DELETE FROM klubi_sessions WHERE member=?', member.id)
-      await sql.run('DELETE FROM klubi_sessions WHERE key=? OR expires<=?', session(req), now)
-      const token = secret()
-      const duration = remember ? 90 * day : day
-      await sql.run('INSERT INTO klubi_sessions VALUES(?,?,?)', digest(token), member.id, now + duration)
-      return (res) => {
-        res.clearCookie(challenge, options)
-        mail.clear?.(res, challenge, options)
-        res.cookie(cookie, token, remember ? { ...options, maxAge: duration } : options).json({ ok: true })
-      }
+      consent(profile, !real && marketing, 'registration', lang, now)
+      const member = await sql.get(
+        `INSERT INTO klubi_members(name,email,tags,"accessHash",profile) VALUES('',?,'[]','preview-email',?)
+        ON CONFLICT(email) DO NOTHING RETURNING id`,
+        email,
+        profile,
+      )
+      return member ? signIn(sql, req, member.id, remember) : rejected(409, 'changed')
     }),
   )
+
+  // Reception must attest an independent identity check. Bind the new-address
+  // challenge to this operator, member and revision, separate from guest login.
+  if (mail.inbox) {
+    const change = identity.extend({
+      email: input.shape.email,
+      checked: z.literal(true),
+      lang: issued.shape.lang,
+      code: submitted.shape.code.optional(),
+    })
+    app.post(
+      staff + '/klubi/change-email',
+      update('reception', async (sql, req) => {
+        const data = change.parse(req.body)
+        const member = await locked(sql, data)
+        if (
+          !member ||
+          !mail.accepts(member.email) ||
+          member.accessHash !== 'preview-email' ||
+          member.profile.suspended
+        )
+          return rejected(409, 'changed')
+        if (await sql.get('SELECT id FROM klubi_members WHERE email=?', data.email))
+          return rejected(409, 'duplicate')
+        const args = {
+          ...data,
+          intent: [
+            'change',
+            req.staff.username,
+            data.id,
+            data.revision,
+            member.email,
+            member.profile.securityVersion,
+          ],
+        }
+        return data.code ? verify(sql, req, args, member) : send(sql, req, args)
+      }),
+    )
+  }
 }
