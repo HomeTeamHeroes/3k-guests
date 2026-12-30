@@ -1,6 +1,6 @@
 # Modernization plan
 
-**Option B · 30 December 2026 · Phase 1B · Awaiting user review**
+**Option B · 31 December 2026 · Phase 1C · Awaiting user review**
 
 Preserve all supported workflows, interfaces and branding. Simplify packaging and selected application code, strengthen authorization, data integrity and recovery, and measure performance and operating costs before a controlled launch. Keep the existing stack. Require a measurable benefit before adding a major dependency or changing architecture. [Functionality preservation matrix](tests/PRESERVATION.md) tracks behavior and acceptance gaps. [FUTURE_PLANS.md](FUTURE_PLANS.md) owns product milestones.
 
@@ -8,9 +8,21 @@ Preserve all supported workflows, interfaces and branding. Simplify packaging an
 
 - The independent audit covered [9f3a697](https://github.com/HomeTeamHeroes/3k-guests/tree/9f3a697). At intake local and remote `review` matched it. [PR 50](https://github.com/HomeTeamHeroes/3k-guests/pull/50) merged as `ff34394` with the same tree. Both [original CI jobs](https://github.com/HomeTeamHeroes/3k-guests/actions/runs/52788736589) passed. Local review fast-forwarded to that merge before committing.
 - **1A · Completed.** [PR 51](https://github.com/HomeTeamHeroes/3k-guests/pull/51) delivered the baseline and [reimport cases](https://github.com/HomeTeamHeroes/3k-guests/commit/8d1e757). Approved head `cdf960e` merged as `1f7e71c` with the same tree. Verified the public sample. Local review fast-forwarded to that merge before 1B.
-- **1B · Awaiting user review.** [Removal safeguard and tests](https://github.com/HomeTeamHeroes/3k-guests/commit/d79ad0c) plus updated operating notes and preservation matrix. This app change needs both protected PostgreSQL previews. No migration, grant, job or configuration change.
+- **1B · Completed.** [PR 52](https://github.com/HomeTeamHeroes/3k-guests/pull/52) delivered the shared removal safeguard. Approved head `388be1c` merged as `7a27ea4` with the same tree. Verified the public sample, retained review and fast-forwarded locally before 1C.
+- **1C · Awaiting user review.** [Shared confirmation fix and tests](https://github.com/HomeTeamHeroes/3k-guests/commit/2bd23da) plus updated guidance. Both protected guides require the same app update. No change to grants, deployed schema, workers, customer access or UI.
 - Use the [review PR](https://github.com/HomeTeamHeroes/3k-guests/pulls?q=is%3Apr+head%3Areview+base%3Amain) for the exact combined head, checks and review evidence. Follow [AGENTS.md](AGENTS.md) for each package. Verify the [protected phone preview](https://3k-guests-git-review-jussi-saarinens-projects.vercel.app/) and wait for explicit approval of that SHA. Revisions require fresh approval. At the next update record the approved head and verified merge before moving on.
-- **Next after approval** is 1C. Customer access stays closed. The root preview demonstrates sample behavior only. For 1B, look up an existing fictional code member under Klubi on [Pajulahti](https://pajulahti-guide-stg-1228.vercel.app/admin/surveys) and [Kisakallio](https://kisakallio-guide-stg-1228.vercel.app/admin/surveys). Check FI and EN scope, no removal control, and visible edit and replacement controls. Leave records and codes unchanged.
+- **Next after approval** is 1D. Review 1C with an existing fictional account on [Pajulahti](https://pajulahti-guide-stg-1228.vercel.app/) and [Kisakallio](https://kisakallio-guide-stg-1228.vercel.app/). Check both campuses in Klubi history and only the current campus under Used coupons. Reload and compare titles and times. Exercise concurrent confirmations and interruptions only in disposable tests. The root demo keeps separate browser history.
+
+### Concurrent coupon redemption
+
+**Reproduced on the 1B tree.** [Campus commit](postgres/store.js) releases the offer lock before [shared commit](postgres/shared.js). Two requests can both see no prior receipt. The shared primary key preserved one row, but the second caller received HTTP 400 on both campuses. In the baseline run an immediate retry after an interrupted reply also returned 400 on Kisakallio.
+
+**1C safeguard.** Only [shared member confirmations](coupons.js) handle a conflict on the exact campus, member and coupon. After waiting, the server checks the session and eligibility again and reads the committed snapshot in a fresh statement. An authorized duplicate receives the original receipt with `alreadyUsed: true`. No overwrite, automatic retry or extra query for a successful first use. Stay receipts and local membership rules remain unchanged.
+
+- **Evidence.** The [paired regression](tests/shared-redemption.js) holds the shared commit in a disposable database, observes PostgreSQL lock waits and sends real HTTP requests to the packaged guides. The test trigger never enters a deployment.
+- **Local results.** PostgreSQL 18.7 passed 23/23 across shared, coupon and staging tests. SQLite coupon and preview policy tests passed 7/7. Each campus passed four new cases. Two eligible phones received one new receipt and one exact replay. A lost reply recovered on retry. The waiting caller received 409 after the other campus removed eligibility and 401 after logout. Eight original receipts survived offer edits and removal, with matching campus histories, no coupon codes and zero local receipt copies.
+- **Boundary.** A disconnected client can still miss a committed result. Check history before acting again. Failed commits, a concurrent rollback with eligibility changes, multiple network failures and coordination of other writes remain in 5A–B and 5D.
+- **Rollback.** Revert the handler through paired review and retain all receipts. The old version can again return 400 on a duplicate. No database rollback.
 
 ### Shared member removal
 
@@ -69,7 +81,7 @@ Local Vite output from `npm run build:production` and `npm run test:phone`. Gzip
 | Audit area | Evidence checked against this tree | Packages |
 | --- | --- | --- |
 | Identity and privacy | [Shared adapter](postgres/shared.js) accepts test/staging, returns the local store if both settings are absent and checks only its own binding. [Production profile](scripts/production-profile.js) is local. [Member routes](coupons.js) depend on simulated inbox capability. Review global deletion above. | 1B, 4A–C |
-| Consistency | [Campus transaction](postgres/store.js) can commit before the shared transaction. [Staff activity](postgres/staff.js) records an authorized attempt. A unique receipt protects persistence, but simultaneous shared confirmations could still return different outcomes. This race remains unproven. | 1C, 5A–B |
+| Consistency | [1C](#concurrent-coupon-redemption) reproduced the gap between the campus and shared commits. [Staff activity](postgres/staff.js) records an authorized attempt. Other multi-database outcomes still require reconciliation. | 1C, 5A–B |
 | Recovery | [Campus backup](postgres/recovery.js) covers 18 application tables and eight sequences, outside the shared schema. Rewinding a numeric coupon sequence could reuse an ID held in newer shared history. No independent shared recovery proof. | 6A–C |
 | Guest and editor behavior | Reproduced [meal selection](src/Guestbook.jsx) choosing lunch before breakfast at 07:00 when lunch was listed first. [Programme](surveys.js) and coupon draft saves lack a prior-version check. Logout, survey errors, storage denial and clock changes need failure tests. | 1D–E, 5C–E |
 | Simplification | [Packaging](scripts/build-staging.js) repeats manifests and [campus pinning](scripts/package-campus.js) edits source text. Wallet and [staff lookup](klubiMembers.js) repeat receipt summaries. [Campus readiness](lifecycle.js) can succeed without opening the lazy shared connection. [Campus outbox](postgres/outbox.js) does not clean shared challenges. | 3A–B, 7A, 9B, 10A |
@@ -81,8 +93,8 @@ Estimates are engineering days per row, excluding approval, provider and observa
 | Phase and package | Depends on | Risk · days | Acceptance for review | Status |
 | --- | --- | --- | --- | --- |
 | 1A Baseline and reimports | Audited tree | Low · 1–2 | Matrix, measurements and paired confirmed replays preserve one ID and withdrawal | Completed |
-| 1B Removal scope | 1A | High · 1–2 | Refuse shared removal on both hosts for both member types. Preserve original receipts and local rules. Check FI/EN staff controls. | Awaiting user review |
-| 1C Shared benefits | 1A | Medium · 1–2 | Real API, equal campus-local offer numbers, exact receipts, lost replies and controlled simultaneous confirmations. Record any failure without relaxing assertions. | Planned |
+| 1B Removal scope | 1A | High · 1–2 | Refuse shared removal on both hosts for both member types. Preserve original receipts and local rules. Check FI/EN staff controls. | Completed |
+| 1C Shared benefits | 1A | Medium · 1–2 | Real API, equal campus-local offer numbers, exact receipts, lost replies and controlled simultaneous confirmations. Record any failure without relaxing assertions. | Awaiting user review |
 | 1D Shared lifecycle | 1A | Medium · 2–3 | Race registration and imports, verify old address denial, recovery, consent, revocation, every grant and interrupted handoffs in both directions. | Planned |
 | 1E Visual and failure contracts | 1A | Low · 2–4 | Repeatable paired screenshots, staff roles, assistive checks, local map, public and interactive boundaries, interruption and clock fixtures. | Planned |
 | 2A Review CI | 1A | Low · 1–2 | Exercise phone demo and isolated load at appropriate triggers. Review action pins, Pages and proof, PR source, changed head and staging authorization. | Planned |

@@ -27,7 +27,9 @@ On the Node app, open **Guests and surveys → Coupons** for the selected campus
 
 Open a coupon to read the terms and optional shared code. Show the screen to the cashier. The cashier checks the confirmation box and taps **Use coupon**. Closing or cancelling before that final tap leaves the coupon available. The receipt shows Helsinki date and time. Open **Used coupons** on the same campus to see receipts, newest first. The checkbox is a handoff to the cashier. The app does not verify staff identity or apply a discount at the register.
 
-On the account-backed guide, everyone can see public offers. Sign in to Klubi to reveal the code and use a public or member coupon once per account. The server checks eligibility again, saves the time and keeps the original title and benefit without the shared code. Signing in to the same account on a new phone or after clearing browser data restores **Used coupons** with the original timestamps. A second confirmation returns the existing receipt.
+On the account-backed guide, everyone can see public offers. Sign in to Klubi to reveal the code and use a public or member coupon once per account. The server checks eligibility again, saves the time and keeps the original title and benefit without the shared code. Signing in to the same account on a new phone or after clearing browser data restores **Used coupons** with the original timestamps. A second valid confirmation returns the existing receipt, even when two phones confirm together.
+
+If a confirmation is interrupted, check **Used coupons** on the original campus before trying again. An edited, expired or removed offer can reject the old confirmation while its original receipt remains in history. Shared Klubi history identifies each campus separately.
 
 Event coupons are limited to one use per qualifying stay. A tagged offer uses the member if both the member and stay qualify. Deleting a local member or stay removes its receipts. Reception cannot remove a [shared Klubi membership](ops/SHARED_KLUBI.md#shared-membership-removal) from either campus. To issue a new use, create a new coupon.
 
