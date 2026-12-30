@@ -171,12 +171,13 @@ export function installCoupons({ app, db, staff, currentVisit, campusOnly, cooki
         })
         .parse(req.body)
       const campus = req.params.campus
-      // Serialize confirmation with edits and other redemptions, including a first use.
+      // The campus lock serializes offer edits and local redemptions.
       const row = await sql.get('SELECT rule FROM coupons WHERE campus=? AND id=?' + sql.lock, campus, id)
       if (!row) return rejected(404, 'missing')
       const { member, stay } = await viewer(sql, req)
       const usedAt = Date.now()
-      const active = availableCoupon({ ...JSON.parse(row.rule), id }, member, stay, usedAt, digest, { demo })
+      const rule = { ...JSON.parse(row.rule), id }
+      const active = availableCoupon(rule, member, stay, usedAt, digest, { demo })
       if (active?.offer.requiresLogin) return rejected(401, 'login')
       if (!active || active.offer.version !== version) return rejected(409, 'changed')
       const { offer, memberId, stayId } = active
@@ -185,8 +186,11 @@ export function installCoupons({ app, db, staff, currentVisit, campusOnly, cooki
       if (!memberId && !stayId) return rejected(401, 'login')
       const [previous] = await history(sql, campus, member, stay, id)
       if (previous) return { ...previous, alreadyUsed: true }
-      await (memberId ? await accountDb(sql) : sql).run(
-        'INSERT INTO coupon_uses(campus,coupon,member,stay,used_at,title,benefit) VALUES(?,?,?,?,?,?,?)',
+      const target = memberId ? await accountDb(sql) : sql
+      const sharedMember = !!sql.accounts && memberId !== null
+      const inserted = await target.run(
+        'INSERT INTO coupon_uses(campus,coupon,member,stay,used_at,title,benefit) VALUES(?,?,?,?,?,?,?)' +
+          (sharedMember ? ' ON CONFLICT (campus,member,coupon) DO NOTHING' : ''),
         campus,
         id,
         memberId,
@@ -195,6 +199,16 @@ export function installCoupons({ app, db, staff, currentVisit, campusOnly, cooki
         JSON.stringify(offer.title),
         offer.benefit,
       )
+      if (sharedMember && inserted === 0) {
+        // The campus lock can be released before the winning shared transaction commits.
+        // Recheck access after the wait and read its receipt in a new statement.
+        const { member: current } = await viewer(sql, req)
+        if (current?.id !== memberId) return rejected(401, 'login')
+        if (availableCoupon(rule, current, null, Date.now(), digest)?.offer.version !== version)
+          return rejected(409, 'changed')
+        const [saved] = await historyRows(target, campus, current, null, id)
+        return saved ? { ...saved, alreadyUsed: true } : rejected(409, 'changed')
+      }
       return receipt
     }),
   )
