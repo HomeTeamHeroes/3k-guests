@@ -11,6 +11,7 @@ import { URI } from 'otpauth'
 import pg from 'pg'
 import { staffFactor } from '../postgres/mfa.js'
 import { freshPostgres } from './guide-fixture.js'
+import { checkSharedRedemption } from './shared-redemption.js'
 import { postgresConfig } from '../postgres/store.js'
 import { digest } from '../surveyQueue.js'
 
@@ -237,12 +238,13 @@ test('One protected roster and staff MFA with two independent campus guides', as
       await app.guideStore.close()
     })
     const cookies = new Map()
-    const api = async (path, data, status = 200, override) => {
+    const api = async (path, data, status = 200, override, signal) => {
       const result = await new Promise((ok, fail) => {
         const req = request(
           {
             hostname: '127.0.0.1',
             port: server.address().port,
+            signal,
             path: '/api/' + path,
             method: data ? 'POST' : 'GET',
             headers: {
@@ -280,7 +282,7 @@ test('One protected roster and staff MFA with two independent campus guides', as
       const { code } = await api(offers + '/test-inbox', {})
       return api(offers + '/verify', { ...base, code, remember: false })
     }
-    clients.push({ api, offers, admin, sign, cookies })
+    clients.push({ api, offers, admin, sign, cookies, campus, owner: target.owner })
   }
   const [a, b] = clients
   const offer = 'admin-switch/offer', accept = 'admin-switch/accept'
@@ -340,6 +342,9 @@ test('One protected roster and staff MFA with two independent campus guides', as
     await api('docs/' + campus + '/publish', { draft: saved.draft, version: saved.version })
     assert.equal((await api(admin + 'lookup', { id: 1 })).members[0].receipts[0].campus, campuses[0])
   }
+  await t.test('Shared coupon confirmations and original receipts', (t) =>
+    checkSharedRedemption(t, db, clients, email()),
+  )
   const privateAddress = 'member@example.org',
     access = randomBytes(16).toString('hex')
   const {
