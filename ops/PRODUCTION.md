@@ -62,6 +62,10 @@ All 23 runtime, scheduling and database recovery tests passed. Two additional lo
 3. Use scoped storage access to place the [private marker](#verify-the-closed-application) at the recorded path without a suffix or overwrite. Check the exact private origin and path with the SDK. Both live markers are pending. Keep the stores unconnected until approved setup.
 4. Configure only the [writer inputs](#prepare-independent-recovery) for the corresponding campus. Keep the offline identity off the writer. Use a separate read-only verifier and receipt directory. Verify the manual run and retry before scheduling a single writer per campus. Follow the [activation checks](#activation-decisions) for scheduled copies, isolated restore and owner-approved restart.
 
+### Restricted administration
+
+The [one-use administration procedure](PRODUCTION_ADMIN.md) is separate from the application, worker, backup reader and staging commands. The initial paired rehearsal used disposable databases only. Do not install a case in either customer database or activate any login based on that exercise. Recheck the approved inventory, operator permissions, receipt handling and revocation in an authorised isolated managed environment first.
+
 ### Before opening customer access
 
 - [ ] **Rehearse recovery with the owner.** Agree privately where the owner will retrieve the offline key. After approval, use a representative fictional dataset and [fresh isolated stores](#restore-into-an-isolated-project). Record the snapshot time, incident time, key retrieval, verified restore and authorised test restart in UTC. Count provisioning and owner response. Confirm at most one hour of lost changes and recovery within four hours.
