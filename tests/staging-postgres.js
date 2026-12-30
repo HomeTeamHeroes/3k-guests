@@ -495,7 +495,13 @@ async function checkDelivery(call, campus, email, messages, disconnect) {
     assert.deepEqual(JSON.parse(issued.text), { ok: true, delivery: 'email' })
     assert.equal((await call(path + '/test-inbox', {}, browser(issued))).status, 403)
     assert.equal(messages.length, 1)
-    const code = messages.shift().textContent.match(/\n\n(\d{6})\n\n/)[1]
+    const message = messages.shift()
+    const code = message.textContent.match(/\n\n(\d{6})\n\n/)[1]
+    const heading = { join: 'Vahvista sähköpostisi', login: 'Kirjaudu Klubiin', recover: 'Palauta tilisi käyttö' }[intent]
+    assert.ok(message.subject.includes(heading))
+    assert.ok(message.htmlContent.includes(heading))
+    assert.ok(message.htmlContent.includes('>' + code + '<'))
+    assert.ok(!message.htmlContent.includes(email))
     const challenge = browser(issued)
     assert.doesNotMatch(challenge.cookie, /-mail=[^;]/)
     const body = { email, intent, code, remember: true }
@@ -533,6 +539,7 @@ async function checkKlubi(call, campus, other, owner) {
   async function issue(intent, address = email) {
     const sent = await call(path + '/code', { ...request, email: address, intent })
     assert.equal(sent.status, 200)
+    assert.ok(sent.headers['set-cookie'].every((cookie) => cookie.length < 4096))
     assert.deepEqual(JSON.parse(sent.text), { ok: true })
     const browser = { cookie: sent.headers['set-cookie'].map((c) => c.split(';')[0]).join('; ') }
     const inbox = JSON.parse((await call(path + '/test-inbox', {}, browser)).text)

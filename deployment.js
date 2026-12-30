@@ -33,7 +33,7 @@ function brevo(env) {
   const name = campus === 'pajulahti' ? 'Pajulahti Klubi' : 'Kisakallio Klubi'
   return {
     accepts: (email) => email === recipient,
-    async send({ to, subject, text }) {
+    async send({ to, subject, text, html }) {
       if (to !== recipient) throw Error('Unapproved staging recipient')
       const response = await fetch('https://api.brevo.com/v3/smtp/email', {
         method: 'POST',
@@ -45,6 +45,7 @@ function brevo(env) {
           to: [{ email: recipient }],
           subject: '[TEST] ' + subject,
           textContent: text,
+          htmlContent: html,
         }),
       })
       if (response.status !== 201 || !(await response.json()).messageId)
@@ -60,8 +61,9 @@ export function klubiMail(env) {
   return {
     real: brevo(env),
     accepts: (email) => /^test-[a-f0-9]{24}@klubi\.example\.invalid$/.test(email),
-    send(message, res, { nonce, challenge, options, lifetime }) {
-      const envelope = Buffer.from(JSON.stringify({ nonce, message })).toString('base64url')
+    send({ text }, res, { nonce, challenge, options, lifetime }) {
+      // The simulated inbox only needs the plain fallback. Keep HTML out of cookies.
+      const envelope = Buffer.from(JSON.stringify({ nonce, message: { text } })).toString('base64url')
       res.cookie(challenge + '-mail', envelope, { ...options, maxAge: lifetime })
     },
     inbox(req, nonce, challenge) {

@@ -8,6 +8,8 @@ await import('./build-demo.js')
 // Only preview builds also include the interactive, browser-local sandbox.
 // Reuse the same static guide and allowlisted photos. No server, uploads or credentials.
 if (process.env.VERCEL_ENV !== 'production') {
+  const { buildEmailPreview } = await import('./klubi-email-preview.js')
+  await buildEmailPreview('dist-demo/klubi-emails')
   const root = 'dist-demo/demo'
   const outDir = join(root, 'app')
   await build({

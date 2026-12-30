@@ -2,6 +2,12 @@
 
 Use fictional records except for the single approved verification inbox described below. The customer deployment has no simulated mail or membership import. The public sample has browser-local data. Each protected preview has its own database. Anyone with preview access and an exact test address can retrieve a simulated code for that address.
 
+## Verification email templates
+
+Open the [protected email gallery](https://3k-guests-git-review-jussi-saarinens-projects.vercel.app/klubi-emails/) to compare signup, sign-in, recovery and reception address changes in Finnish, English and Swedish. The sample code has no access to the app. Previewing a message sends no email.
+
+The app renders [HTML and plain text](../klubiTemplates.js) together. The same guest form selects signup for a new address and sign-in for an existing member. Recovery has its own instructions. Reception address changes remain simulated. The official white logo is a PNG rendered from the supplied SVG. Use an immutable public image URL without recipient details so email readers can fetch it without Vercel sign-in.
+
 ## Brevo phone test
 
 The two protected guide projects can deliver verification codes to one approved mailbox. Without configuration only generated test addresses work. Do not configure the public sample, workers, backups or customer apps. Do not add a real address, sender or key to Git.
