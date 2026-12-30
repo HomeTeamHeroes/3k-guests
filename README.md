@@ -29,7 +29,7 @@ Open a coupon to read the terms and optional shared code. Show the screen to the
 
 On the account-backed guide, everyone can see public offers. Sign in to Klubi to reveal the code and use a public or member coupon once per account. The server checks eligibility again, saves the time and keeps the original title and benefit without the shared code. Signing in to the same account on a new phone or after clearing browser data restores **Used coupons** with the original timestamps. A second confirmation returns the existing receipt.
 
-Event coupons are limited to one use per qualifying stay. A tagged offer uses the member if both the member and stay qualify. Deleting the member or stay removes the associated receipts. To issue a new use, create a new coupon.
+Event coupons are limited to one use per qualifying stay. A tagged offer uses the member if both the member and stay qualify. Deleting a local member or stay removes its receipts. Reception cannot remove a [shared Klubi membership](ops/SHARED_KLUBI.md#shared-membership-removal) from either campus. To issue a new use, create a new coupon.
 
 The separate demos still keep public receipts in the browser. Earlier anonymous receipts cannot be attributed to a Klubi member and are excluded from account history.
 

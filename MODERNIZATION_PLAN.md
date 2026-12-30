@@ -1,21 +1,26 @@
 # Modernization plan
 
-**Option B · 30 December 2026 · Phase 1A · Awaiting user review**
+**Option B · 30 December 2026 · Phase 1B · Awaiting user review**
 
 Preserve all supported workflows, interfaces and branding. Simplify packaging and selected application code, strengthen authorization, data integrity and recovery, and measure performance and operating costs before a controlled launch. Keep the existing stack. Require a measurable benefit before adding a major dependency or changing architecture. [Functionality preservation matrix](tests/PRESERVATION.md) tracks behavior and acceptance gaps. [FUTURE_PLANS.md](FUTURE_PLANS.md) owns product milestones.
 
 ## Review record and next action
 
 - The independent audit covered [9f3a697](https://github.com/HomeTeamHeroes/3k-guests/tree/9f3a697). At intake local and remote `review` matched it. [PR 50](https://github.com/HomeTeamHeroes/3k-guests/pull/50) merged as `ff34394` with the same tree. Both [original CI jobs](https://github.com/HomeTeamHeroes/3k-guests/actions/runs/52788736589) passed. Local review fast-forwarded to that merge before committing.
-- **1A** adds [two regression cases](https://github.com/HomeTeamHeroes/3k-guests/commit/8d1e757) and these baseline documents. No runtime, settings, schema, visual or deployment configuration changes. Roll back by reverting the package through review. No database rollback.
+- **1A · Completed.** [PR 51](https://github.com/HomeTeamHeroes/3k-guests/pull/51) delivered the baseline and [reimport cases](https://github.com/HomeTeamHeroes/3k-guests/commit/8d1e757). Approved head `cdf960e` merged as `1f7e71c` with the same tree. Verified the public sample. Local review fast-forwarded to that merge before 1B.
+- **1B · Awaiting user review.** [Removal safeguard and tests](https://github.com/HomeTeamHeroes/3k-guests/commit/d79ad0c) plus updated operating notes and preservation matrix. This app change needs both protected PostgreSQL previews. No migration, grant, job or configuration change.
 - Use the [review PR](https://github.com/HomeTeamHeroes/3k-guests/pulls?q=is%3Apr+head%3Areview+base%3Amain) for the exact combined head, checks and review evidence. Follow [AGENTS.md](AGENTS.md) for each package. Verify the [protected phone preview](https://3k-guests-git-review-jussi-saarinens-projects.vercel.app/) and wait for explicit approval of that SHA. Revisions require fresh approval. At the next update record the approved head and verified merge before moving on.
-- **Next after approval** is 1B. Customer access stays closed. No phone exercise should remove a shared member. The root preview demonstrates sample behavior only. Use disposable fixtures to verify 1A.
+- **Next after approval** is 1C. Customer access stays closed. The root preview demonstrates sample behavior only. For 1B, look up an existing fictional code member under Klubi on [Pajulahti](https://pajulahti-guide-stg-1228.vercel.app/admin/surveys) and [Kisakallio](https://kisakallio-guide-stg-1228.vercel.app/admin/surveys). Check FI and EN scope, no removal control, and visible edit and replacement controls. Leave records and codes unchanged.
 
 ### Shared member removal
 
-**High impact, independently reproduced.** The [confirmation](src/CouponAdmin.jsx) uses the presence of a staff role to describe campus-only removal. The [handler](coupons.js) can delete a reception-code member from the shared database. [Cascades](postgres/shared.sql) then affect both campuses. In a separate loopback experiment, each host independently removed a fresh fictional account with two sessions, two legacy mappings and two receipts. All four counts fell to zero. This route rejects managed email accounts. No hosted deletion was attempted.
+**Before 1B.** The staff confirmation described a local action. Either host could remove a reception-code member globally. A disposable experiment took one membership, two sessions, two legacy mappings and two receipts to zero through [cascades](postgres/shared.sql). The new test reproduced HTTP 200 on Pajulahti and loss of the Kisakallio session. No hosted deletion was attempted.
 
-Until scope, authority, receipt retention and holds are decided, avoid this operation on the shared previews. Review the safeguard separately, including the direct API, both UI languages, both hosts and the distinct campus-local behavior. Preserve the existing [privacy process](ops/STAFF_PRIVACY.md#erasure-and-recovery-procedure).
+**1B safeguard.** [Reception removal](coupons.js) now stays on the campus transaction and refuses shared storage before looking up an ID. The [staff screen](src/CouponAdmin.jsx) explains the restriction and retains tag editing and code replacement. The dashboard identifies the shared store independently of mail. Failed initial loading keeps lookup unavailable until scope is known.
+
+- **Local evidence.** The closed build passed. On disposable PostgreSQL 18.7, 22/22 checks passed across `shared-postgres.js`, `staging-postgres.js`, `staff-postgres.js`, `coupons.test.js` and `pilot-phone.js`. For both member types, both hosts returned 403 even for a forged local flag or missing ID. Both guest sessions and mappings, profile, withdrawal history and original receipts survived. Equal coupon numbers retained different titles, benefits and times. Local managed refusal stays 409. Phone fixtures simulated the shared dashboard flag at 360 px in FI and EN. SQLite coupon and preview policy checks passed 7/7. `npm run test:phone` passed 1/1.
+- **Remaining risk.** The [runtime grant template](postgres/shared-grants.sql) still permits direct member deletion. Review narrower database permissions and [shared erasure decisions](ops/SHARED_KLUBI.md#shared-membership-removal) in 4B. This safeguard preserves existing data and cannot recover earlier losses.
+- **Rollback.** Revert the affected changes through review on both guides. Keep the server refusal in place or fence shared removal before serving older code. No database rollback.
 
 ## Architecture and release boundaries
 
@@ -75,8 +80,8 @@ Estimates are engineering days per row, excluding approval, provider and observa
 
 | Phase and package | Depends on | Risk · days | Acceptance for review | Status |
 | --- | --- | --- | --- | --- |
-| 1A Baseline and reimports | Audited tree | Low · 1–2 | Matrix, measurements and paired confirmed replays preserve one ID and withdrawal | Awaiting user review |
-| 1B Removal scope | 1A | High · 1–2 | Disposable regression for both hosts and member types. Define safe refusal and retention with owner. Review any behavior fix separately. | Under investigation |
+| 1A Baseline and reimports | Audited tree | Low · 1–2 | Matrix, measurements and paired confirmed replays preserve one ID and withdrawal | Completed |
+| 1B Removal scope | 1A | High · 1–2 | Refuse shared removal on both hosts for both member types. Preserve original receipts and local rules. Check FI/EN staff controls. | Awaiting user review |
 | 1C Shared benefits | 1A | Medium · 1–2 | Real API, equal campus-local offer numbers, exact receipts, lost replies and controlled simultaneous confirmations. Record any failure without relaxing assertions. | Planned |
 | 1D Shared lifecycle | 1A | Medium · 2–3 | Race registration and imports, verify old address denial, recovery, consent, revocation, every grant and interrupted handoffs in both directions. | Planned |
 | 1E Visual and failure contracts | 1A | Low · 2–4 | Repeatable paired screenshots, staff roles, assistive checks, local map, public and interactive boundaries, interruption and clock fixtures. | Planned |

@@ -48,7 +48,7 @@ POST JSON to `/api/surveys/{campus}/klubi/import` with the same-origin reception
 
 Generate a fresh 24-character random hexadecimal suffix for each address. For CSV send a single `csv` string with a UTF-8 header `externalId,email,firstName,lastName`. Both formats optionally accept `registeredAt` and the complete group `marketing` (granted or withdrawn), `marketingAt` and `wording` (source wording version). Use UTC ISO timestamps ending in Z. Missing permission leaves marketing off.
 
-Review `add`, `skipped` and one-based record numbers in `errors`. A clean preview returns `version`. Send the same payload with that value in `confirm` to commit. A stale preview, duplicate within a batch or conflicting email or ID blocks the entire write. Matching pairs are skipped even if other fields differ. Correct existing records separately. Re-import cannot override an in-app withdrawal. The preview stores preferences and audit events on the member record. A member deletion also removes them.
+Review `add`, `skipped` and one-based record numbers in `errors`. A clean preview returns `version`. Send the same payload with that value in `confirm` to commit. A stale preview, duplicate within a batch or conflicting email or ID blocks the entire write. Matching pairs are skipped even if other fields differ. Correct existing records separately. Re-import cannot override an in-app withdrawal. The preview stores preferences and audit events on the member record. Reception cannot [remove shared members](SHARED_KLUBI.md#shared-membership-removal) from either guide.
 
 ## Database rollout
 
