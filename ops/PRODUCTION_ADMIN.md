@@ -67,4 +67,23 @@ The first run exposed an asynchronous assertion error in the test. A subsequent 
 
 To repeat, use Node 24, install dependencies, build the packages and follow the [disposable PostgreSQL setup](../postgres/README.md#run-the-contracts). Run `node --test --test-concurrency=1 tests/production-postgres.js tests/production-runtime.js tests/staff-privacy.js` in the disposable shell. The administration tests also run under `npm run test:postgres`. Do not point the fixtures at an existing service.
 
-**Before real use**, rehearse with approval on separate, isolated managed targets using only fictional data. Verify the actual owner's role administration rights, default grants, direct endpoint binding, login expiration, encrypted handover, disconnection and removal. Demonstrate a lost response and cancellation, independently archive a redacted receipt and verify the source stayed unchanged. Record any metered cost. If provider permissions differ, stop and review them. Do not grant the service roles owner access or weaken the staging checks.
+## Hosted rehearsal
+
+On 30 December 2026, [PR #46](https://github.com/HomeTeamHeroes/3k-guests/pull/46) merged as `c5ba3f8` with the approved `257e6ec` tree. A private runner used that release against two separate, expiring Neon branches in Frankfurt. Each had a fresh PostgreSQL 18 database with schema 8, its own restricted owner and service roles, and fictional fixtures. The runner verified the direct TLS connection, project, branch, environment, database and owner before issuing cases. It never installed the procedure on a default branch.
+
+| Result | Pajulahti | Kisakallio |
+| --- | ---: | ---: |
+| Cases committed once | 6 | 6 |
+| Cases sealed without a change | 4 | 4 |
+| Redacted receipts verified | 10 | 10 |
+| Approximate case run, excluding branch setup and removal | 64 s | 60 s |
+| Temporary branch compute reported at 10:38 UTC | 53 CU-seconds | 51 CU-seconds |
+
+- Each operator could invoke only the approved action. Direct table access and service-role assumption failed. Application credentials could not execute the operator routine. Wrong targets, altered requests and reuse were rejected.
+- An editor required MFA. A reset to reception and subsequent disable each invalidated the previous session. The runner discarded the disable response and confirmed the committed result from the owner receipt without retrying. Separate erasures removed a stay, membership and detached survey with the expected linked records. An unrelated stay survived.
+- The four uncommitted cases covered cancellation before login, a simulated expired deadline, a binding mismatch in the disposable database and a stale erasure plan after new activity. The expiry simulation did not wait out the full login window.
+- Sealing revoked access on an existing connection and prevented reconnection. After disconnection the owner removed the case roles and schemas. Both branches had no remaining rehearsal sessions or enabled rehearsal logins before expiry. Neon subsequently listed only the original branch per project. Both originals matched the preflight data and permission checks, with two guide documents, two publications, zero staff, zero stays and all service logins disabled.
+
+The compute figures are provisional usage for the temporary branches. Confirm the final charge against the provider statement. A second process checked all 20 receipts, including distinct references, release, counts and timing. The encrypted records remain separate by campus on the rehearsal workstation. The encrypted operator and MFA handovers used disposable identities on that same machine.
+
+**Before real use**, verify the named participants and separate delivery channels, transfer the redacted receipts to independently controlled private storage and record sign-off. Recheck the target inventory, grants, expiry and recovery prerequisites for each authorised case. Stop if provider permissions differ. Keep owner access out of service roles and retain all staging restrictions.

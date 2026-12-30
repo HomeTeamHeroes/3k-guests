@@ -64,7 +64,7 @@ All 23 runtime, scheduling and database recovery tests passed. Two additional lo
 
 ### Restricted administration
 
-The [one-use administration procedure](PRODUCTION_ADMIN.md) is separate from the application, worker, backup reader and staging commands. The initial paired rehearsal used disposable databases only. Do not install a case in either customer database or activate any login based on that exercise. Recheck the approved inventory, operator permissions, receipt handling and revocation in an authorised isolated managed environment first.
+The [one-use administration procedure](PRODUCTION_ADMIN.md) is separate from the application, worker, backup reader and staging commands. Both campuses passed [isolated Neon rehearsals](PRODUCTION_ADMIN.md#hosted-rehearsal) on 30 December 2026. Both temporary branches are gone. Keep administration inactive until the owner approves a specific live case, including named participants, credential delivery, independent receipt custody and any required recovery evidence.
 
 ### Before opening customer access
 
