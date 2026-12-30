@@ -6,6 +6,8 @@ Launch the full standalone app, excluding the campus map, at **`opas.kolmekampus
 
 ## Pajulahti launch progress
 
+**30 December 2026 · Preview backup verification in review.** [The paired verifier](ops/PREVIEW_VERIFICATION.md) checks recent signed copies and the daily recovery point on Vercel without querying Neon. Confirm scheduled results for both campuses and review failures in the private logs. Production verification and independent alert delivery remain open.
+
 **29 December 2026 · Physical phone rehearsal passed.** The project owner reported a green result for the [staff exercise](ops/PILOT.md). Both hosted previews also passed automated checks for the [readiness dashboard](README.md#check-content-readiness) and live English and Swedish translations. [PR #38](https://github.com/HomeTeamHeroes/3k-guests/pull/38) fixed equivalent clock formats. [All four checks passed](https://github.com/HomeTeamHeroes/3k-guests/pull/38/checks) on `bd818ca`, the build tested on both previews. The merge `f84ef48` has the same file tree.
 
 **GPT-6.3 Astra passed live tests on [Pajulahti](https://pajulahti-guide-stg-1228.vercel.app/admin/translations) and [Kisakallio](https://kisakallio-guide-stg-1228.vercel.app/admin/translations).** On each preview, ten fictional Finnish examples and one editor title produced English and Finland Swedish suggestions through Vercel AI Gateway. The tests covered official names and facility signs. Editors accepted each language separately, saved and reopened the draft, then restored the original content. Guest pages and publication history stayed unchanged. The [phone exercise](https://3k-guests-git-review-jussi-saarinens-projects.vercel.app/demo/app/admin/translations/) uses saved examples.
