@@ -305,7 +305,9 @@ export function installCoupons({ app, db, staff, currentVisit, campusOnly, cooki
   )
   app.post(
     staff + '/remove-member/:id',
-    shared.update('reception', async (sql, req) => {
+    update('reception', async (sql, req) => {
+      // Reception removal is local only. A shared delete would cascade to both campuses' receipts.
+      if (sql.accounts) return rejected(403, 'forbidden')
       if (
         mail?.inbox &&
         (await sql.get(

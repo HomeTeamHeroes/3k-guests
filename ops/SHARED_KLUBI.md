@@ -13,6 +13,12 @@ Pajulahti and Kisakallio use one Klubi database per environment as the source of
 
 Keep customer and staff identities distinct. Klubi registration, a matching email domain or a customer verification code never grants staff access. Do not copy authentication secrets, session cookies or staff account rows between campus databases.
 
+## Shared membership removal
+
+Neither reception nor a staging administrator can remove a shared membership from either guide. The Klubi screen explains this in Finnish and English. Staff can still edit tags and replace a reception code. Replacing a code ends the member's sessions. A direct removal request returns HTTP 403 before checking the ID, including for email accounts. It leaves both campuses' sessions, legacy links, preferences and original receipts intact.
+
+Refer erasure requests to the privacy owner under the [erasure and recovery procedure](STAFF_PRIVACY.md#erasure-and-recovery-procedure). The campus privacy command addresses local records only. Never substitute a shared ID for a campus record ID. Shared erasure authority, holds, retention and restore reconciliation still require a separate decision.
+
 ## Staging administrator
 
 Assign the designated work identity these permissions **on both campuses**. Keep the actual email and enrolment material in the private access process. The personal test mailbox is for Klubi only.

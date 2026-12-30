@@ -209,8 +209,8 @@ export function installSurveys({
     staff,
     inspect('dashboard', async (sql, req) => {
       if (!db) {
-        if (mail?.inbox && ['reception', 'staging-admin'].includes(req.staff.role))
-          return { klubiPreview: true, ...(sql.accounts && { sharedKlubi: true }) }
+        if ((sql.accounts || mail?.inbox) && ['reception', 'staging-admin'].includes(req.staff.role))
+          return { ...(mail?.inbox && { klubiPreview: true }), ...(sql.accounts && { sharedKlubi: true }) }
         return pilotDashboard(sql, req, readCoupons)
       }
       const { campus } = req.params
