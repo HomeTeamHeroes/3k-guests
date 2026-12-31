@@ -35,6 +35,29 @@ const variables = [
 ].map((key) => ({ key, target: ['production'] }))
 const domains = [{ name: host }]
 
+test('both outboxes run once each morning, separately from backups and verification', () => {
+  const job = { path: '/api/cron', schedule: '0 7 * * *' }
+  const pair = ['pajulahti', 'kisakallio'].map((campus) => ({
+    ...p,
+    name: campus + '-outbox-stg-1228',
+    crons: { definitions: [job] },
+    targets: { production: { readyState: 'READY', meta: { rehearsalSha: sha } } },
+    env: ['GUIDE_PREVIEW_CAMPUS', 'GUIDE_PG_URL', 'CRON_SECRET', 'SURVEY_QUEUE_PAUSED'].map((key) => ({
+      key, type: 'encrypted', target: ['production'],
+    })),
+  }))
+  assert.deepEqual(checkCampusPair('outbox', ...pair), [sha, sha])
+  for (const definitions of [
+    [], [job, job], [{ ...job, schedule: '0,30 * * * *' }], [{ ...job, schedule: '0 0 * * *' }],
+    [{ ...job, schedule: '10 0 * * *' }], [{ ...job, path: '/api/backup' }],
+  ]) {
+    for (const campus of [0, 1]) {
+      const changed = pair.with(campus, { ...pair[campus], crons: { definitions } })
+      assert.throws(() => checkCampusPair('outbox', ...changed), /schedule/)
+    }
+  }
+})
+
 test('both verifiers must have one daily check after the midnight writer', () => {
   const job = { path: '/api/verify', schedule: '10 0 * * *' }
   const pair = ['pajulahti', 'kisakallio'].map((campus) => ({

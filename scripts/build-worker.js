@@ -32,7 +32,7 @@ include('pg')
 for (const [file, data] of Object.entries({
   'package.json': manifest,
   'package-lock.json': { ...lock, name: manifest.name, packages },
-  'vercel.json': { regions: ['fra1'], crons: [{ path: '/api/cron', schedule: '0,30 * * * *' }] },
+  'vercel.json': { regions: ['fra1'], crons: [{ path: '/api/cron', schedule: '0 7 * * *' }] },
 }))
   await writeFile(join(root, file), JSON.stringify(data, null, 2))
 console.log(root)

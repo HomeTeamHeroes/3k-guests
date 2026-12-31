@@ -6,7 +6,9 @@ Launch the full standalone app, excluding the campus map, at **`opas.kolmekampus
 
 ## Pajulahti launch progress
 
-**30 December 2026 · Preview backup verification in review.** [The paired verifier](ops/PREVIEW_VERIFICATION.md) checks recent signed copies and the daily recovery point on Vercel without querying Neon. Confirm scheduled results for both campuses and review failures in the private logs. Production verification and independent alert delivery remain open.
+**31 December 2026 · Daily survey processing proposed for both previews.** Replace the half-hourly schedules with [one morning run per campus](postgres/README.md#scheduled-test-outbox) at 07:00 UTC. Verify both first runs after approval and check that the midnight backups and 00:10 UTC verification continue. Results are saved on submission. Before enabling Brevo, agree the Finnish send time and daylight-saving policy, check eligibility again before sending, test duplicate prevention and retries with fictional recipients, and obtain separate live mail approval.
+
+**Preview backup verification.** The [paired verifier](ops/PREVIEW_VERIFICATION.md) is scheduled daily on Vercel without querying Neon. Confirm scheduled results for both campuses and review failures in the private logs. Production verification and independent alert delivery remain open.
 
 **29 December 2026 · Physical phone rehearsal passed.** The project owner reported a green result for the [staff exercise](ops/PILOT.md). Both hosted previews also passed automated checks for the [readiness dashboard](README.md#check-content-readiness) and live English and Swedish translations. [PR #38](https://github.com/HomeTeamHeroes/3k-guests/pull/38) fixed equivalent clock formats. [All four checks passed](https://github.com/HomeTeamHeroes/3k-guests/pull/38/checks) on `bd818ca`, the build tested on both previews. The merge `f84ef48` has the same file tree.
 

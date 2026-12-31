@@ -54,12 +54,15 @@ export function previewCampus(value = process.env.GUIDE_PREVIEW_CAMPUS ?? 'pajul
   return value
 }
 
-export function postgresStore({ url, id, environment, operator = false, campus: selected, accounts, backupReader = false }) {
+export function postgresStore({
+  url, id, environment, operator = false, campus: selected, accounts, backupReader = false, dailyWorker = false,
+}) {
   const campus = previewCampus(selected)
   if (!id || !['test', 'staging'].includes(environment)) throw new Error('Missing private database identity')
   const config = postgresConfig(url)
-  // The once-daily reader can encounter a suspended compute on its first connection.
-  if (backupReader && operator && environment === 'staging') config.connectionTimeoutMillis = 30000
+  // Both daily jobs may need to wake a suspended compute. Keep interactive requests at 10 seconds.
+  if (environment === 'staging' && ((backupReader && operator) || (dailyWorker && !operator)))
+    config.connectionTimeoutMillis = 30000
   const pool = new pg.Pool({ ...config, max: 5 })
   pool.on('error', () => console.error('Idle PostgreSQL connection failed'))
   // A publication updates live and appends history in one transaction. Read the

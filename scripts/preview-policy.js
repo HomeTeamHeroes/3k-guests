@@ -16,7 +16,7 @@ const allowed = new Set([
 
 const cronJobs = {
   guide: null,
-  outbox: { path: '/api/cron', schedule: '0,30 * * * *' },
+  outbox: { path: '/api/cron', schedule: '0 7 * * *' },
   backup: { path: '/api/backup', schedule: '0 0 * * *' },
   verify: { path: '/api/verify', schedule: '10 0 * * *' },
 }

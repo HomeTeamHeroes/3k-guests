@@ -142,11 +142,30 @@ test('Version 3 upgrade assigns delivery keys to existing invitations and retain
   assert.deepEqual({ ...after, delivery_key: before.delivery_key }, before)
 })
 
+test('Daily runs catch up after a missed morning without releasing future links or rotating ready ones', async (t) => {
+  const { store, rows } = await fixture(t, 3, '2026-03-28T09:00')
+  await store.write(async (sql) => {
+    await sql.run("UPDATE invitations SET due='2026-03-28T09:01' WHERE id=2")
+    await sql.run("UPDATE invitations SET due='2026-03-30T10:01' WHERE id=3")
+  })
+  const morning = (day) => () => new Date('2026-03-' + day + 'T07:00Z')
+  assert.equal((await runOutbox(store, morning(28))).released, 1)
+  const [first] = await rows()
+  assert.equal((await runOutbox(store, morning(30))).released, 1)
+  const [ready, late, future] = await rows()
+  assert.deepEqual(ready, first)
+  assert.equal(late.status, 'ready')
+  assert.equal(future.status, 'scheduled')
+  assert.equal(future.token, null)
+  assert.equal((await runOutbox(store, morning(30))).released, 0)
+  assert.equal((await runOutbox(store, morning(31))).released, 1)
+})
+
 test('The isolated worker build requires its own secret, respects pauses and returns only aggregate counts', async (t) => {
   const { target, rows } = await fixture(t, 1, '2020-01-01T00:00')
   const root = execFileSync(process.execPath, ['scripts/build-worker.js'], { encoding: 'utf8' }).trim()
   const config = JSON.parse(readFileSync(resolve(root, 'vercel.json')))
-  assert.deepEqual(config.crons, [{ path: '/api/cron', schedule: '0,30 * * * *' }])
+  assert.deepEqual(config.crons, [{ path: '/api/cron', schedule: '0 7 * * *' }])
   const backup = execFileSync(process.execPath, ['scripts/build-backup.js'], { encoding: 'utf8' }).trim()
   const backupConfig = JSON.parse(readFileSync(resolve(backup, 'vercel.json')))
   assert.deepEqual(backupConfig.crons, [{ path: '/api/backup', schedule: '0 0 * * *' }])
