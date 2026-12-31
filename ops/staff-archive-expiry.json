@@ -1,0 +1,16 @@
+{
+  "rules": [
+    {
+      "id": "staff-daily-seven-days",
+      "enabled": true,
+      "conditions": { "prefix": "daily/" },
+      "deleteObjectsTransition": { "condition": { "type": "Age", "maxAge": 604800 } }
+    },
+    {
+      "id": "staff-frequent-seven-days",
+      "enabled": true,
+      "conditions": { "prefix": "frequent/" },
+      "deleteObjectsTransition": { "condition": { "type": "Age", "maxAge": 604800 } }
+    }
+  ]
+}

@@ -5,7 +5,7 @@ import { euArchive } from '../postgres/archive.js'
 import { backup } from '../postgres/recovery.js'
 import { backupWindow, scheduledBackup } from '../postgres/backupSchedule.js'
 
-export async function run(env) {
+export async function run(env, clock = Date.now) {
   const {
     GUIDE_PG_ID: source,
     GUIDE_BACKUP_URL: url,
@@ -35,7 +35,8 @@ export async function run(env) {
     env.GUIDE_STAFF_MFA_KEY
   )
     throw Error('Unexpected backup environment')
-  if (Date.now() < window.start || Date.now() >= window.end) return { status: 'stopped' }
+  const now = clock()
+  if (now < window.start || now >= window.end) return { status: 'stopped' }
   const db = new URL(url)
   if (
     !db.hostname.endsWith('.eu-central-1.aws.neon.tech') ||
@@ -43,20 +44,23 @@ export async function run(env) {
     db.username !== 'guide_stage_backup'
   )
     throw Error('Use the direct staging backup login')
+  if (now % 86400000 >= 1800000) throw Error('Outside the daily backup window')
   const archive = euArchive(env)
   let store
   try {
-    store = postgresStore({ url, id: source, environment: 'staging', operator: true })
+    store = postgresStore({ url, id: source, environment: 'staging', operator: true, backupReader: true })
     const result = await scheduledBackup({
       store,
       archive,
       source,
       ...window,
       key,
-      clock: Date.now,
+      clock: () => now,
       capture: async () => {
         const images = await previewBackupImages(env, source)
-        const point = await backup({ store, archive, images, recipient, release: window.release })
+        const point = await backup({
+          store, archive, images, recipient, release: window.release, selfContained: true,
+        })
         return { ...point, blobAuth: images.auth }
       },
     })

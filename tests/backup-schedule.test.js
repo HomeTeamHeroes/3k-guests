@@ -408,11 +408,25 @@ test('A loopback receiver acknowledges test alerts and recoveries independently 
     }
   }
 })
+test('staff expiry covers the two set prefixes including receipts and local images, never legacy shared media', () => {
+  const { rules } = JSON.parse(readFileSync('ops/staff-archive-expiry.json'))
+  assert.equal(rules.length, 2)
+  for (const prefix of ['daily/', 'frequent/']) {
+    const rule = rules.find((r) => r.conditions.prefix === prefix)
+    assert.equal(rule.enabled, true)
+    assert.deepEqual(rule.deleteObjectsTransition.condition, { type: 'Age', maxAge: 7 * 86400 })
+    for (const suffix of ['receipts/source/slot.json', 'set/docs-0.age', 'set/media/id/image.age']) {
+      assert.equal(rules.filter((r) => (prefix + suffix).startsWith(r.conditions.prefix)).length, 1)
+    }
+  }
+  assert.equal(rules.some((r) => 'media/shared.age'.startsWith(r.conditions.prefix)), false)
+})
+
 test('A protected backup build omits the application and refuses the wrong project, secrets or method', async (t) => {
   const dir = execFileSync(process.execPath, ['scripts/build-backup.js'], { encoding: 'utf8' }).trim()
   const cfg = JSON.parse(readFileSync(resolve(dir, 'vercel.json')))
   assert.deepEqual(cfg.regions, ['fra1'])
-  assert.deepEqual(cfg.crons, [{ path: '/api/backup', schedule: '0,30 * * * *' }])
+  assert.deepEqual(cfg.crons, [{ path: '/api/backup', schedule: '0 0 * * *' }])
   for (const name of [
     'server.js',
     'src',
@@ -440,6 +454,13 @@ test('A protected backup build omits the application and refuses the wrong proje
     GUIDE_BACKUP_STOP: '2025-01-08T00:00:00Z',
   }
   assert.deepEqual(await run(past), { status: 'stopped' })
+  await assert.rejects(
+    run(
+      { ...past, GUIDE_BACKUP_URL: 'postgres://guide_stage_backup@fictional.eu-central-1.aws.neon.tech/test' },
+      () => Date.parse('2025-01-02T00:30:00Z'),
+    ),
+    /Outside the daily backup window/,
+  )
   for (const change of [
     { VERCEL_PROJECT_ID: 'other' },
     { VERCEL_ENV: 'preview' },

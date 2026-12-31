@@ -149,7 +149,7 @@ test('The isolated worker build requires its own secret, respects pauses and ret
   assert.deepEqual(config.crons, [{ path: '/api/cron', schedule: '0,30 * * * *' }])
   const backup = execFileSync(process.execPath, ['scripts/build-backup.js'], { encoding: 'utf8' }).trim()
   const backupConfig = JSON.parse(readFileSync(resolve(backup, 'vercel.json')))
-  assert.deepEqual(backupConfig.crons, [{ path: '/api/backup', schedule: config.crons[0].schedule }])
+  assert.deepEqual(backupConfig.crons, [{ path: '/api/backup', schedule: '0 0 * * *' }])
   const { default: cron } = await import(pathToFileURL(resolve(root, 'api/cron.js')))
   const server = createServer(cron).listen(0, '127.0.0.1')
   t.after(() => server.close())

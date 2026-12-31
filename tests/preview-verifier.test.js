@@ -7,9 +7,8 @@ import { join } from 'node:path'
 import { backupWindow, pointKey, scheduledBackup } from '../postgres/backupSchedule.js'
 import { verifyPreview, handleVerifier } from '../scripts/preview-verifier.js'
 
-const midnight = Date.parse('2026-12-30T00:00:00Z')
-const half = 1800000
-const due = midnight + 2 * half
+const due = Date.parse('2027-01-10T00:00:00Z')
+const day = 86400000
 const secret = () => randomBytes(32).toString('base64url')
 
 async function fixture(campus = 'pajulahti', change = {}) {
@@ -22,7 +21,7 @@ async function fixture(campus = 'pajulahti', change = {}) {
     VERCEL_PROJECT_ID: 'test',
     GUIDE_VERIFIER_PROJECT_ID: 'test',
     GUIDE_R2_BUCKET: campus + '-recovery-stg-1228',
-    GUIDE_BACKUP_START: new Date(midnight - 2 * 86400000).toISOString(),
+    GUIDE_BACKUP_START: new Date(due - 9 * day).toISOString(),
     GUIDE_BACKUP_STOP: 'continuous',
     GUIDE_RELEASE: 'b'.repeat(40),
     GUIDE_BACKUP_SIGNING_KEY: secret(),
@@ -32,17 +31,9 @@ async function fixture(campus = 'pajulahti', change = {}) {
   const get = async (k) => objects.get(k) ?? null
   const source = env.GUIDE_PG_ID
   const key = env.GUIDE_BACKUP_SIGNING_KEY
-  for (const ms of [
-    midnight - 86400000,
-    midnight - 2 * half,
-    midnight - half,
-    midnight,
-    midnight + half,
-    due,
-  ]) {
+  for (let ms = due - 6 * day; ms <= due; ms += day) {
     const data = randomBytes(24)
-    const tier = ms % 86400000 ? 'frequent' : 'daily'
-    const set = [tier, randomUUID(), createHash('sha256').update(data).digest('hex')].join('/')
+    const set = ['daily', randomUUID(), createHash('sha256').update(data).digest('hex')].join('/')
     objects.set(set + '.age', data)
     await scheduledBackup({
       ...backupWindow(env),
@@ -62,24 +53,34 @@ async function fixture(campus = 'pajulahti', change = {}) {
       }),
     })
   }
-  const run = (now = due + 120000) => verifyPreview(env, now, () => ({ get, close() {} }))
+  const run = (now = due + 300000) => verifyPreview(env, now, () => ({ get, close() {} }))
   return { env, run, objects, path: (ms) => pointKey({ source }, ms) }
 }
 
-test('both previews check the due slot, preceding copy and daily copy across midnight', async () => {
+test('both campuses require seven daily sets, with a five-minute grace at UTC midnight', async () => {
   for (const campus of ['pajulahti', 'kisakallio']) {
     const { run, objects, path } = await fixture(campus)
     assert.equal(await run(), new Date(due).toISOString())
-    objects.delete(path(midnight))
-    assert.equal(await run(midnight + 119999), new Date(midnight - half).toISOString())
-    await assert.rejects(run(midnight + 120000))
+    assert.equal(await run(due + day - 1), new Date(due).toISOString())
+    objects.delete(path(due))
+    assert.equal(await run(due + 299999), new Date(due - day).toISOString())
     await assert.rejects(run())
-    for (const slot of [due, due - half]) {
+    for (const slot of [due - day, due - 6 * day]) {
       const x = await fixture(campus)
       x.objects.delete(x.path(slot))
       await assert.rejects(x.run())
     }
   }
+})
+
+test('the first week checks only due midnights and enforces the pinned transition', async () => {
+  const { env, run, objects, path } = await fixture()
+  env.GUIDE_BACKUP_START = new Date(due - day - 1000).toISOString()
+  objects.delete(path(due - 2 * day))
+  assert.equal(await run(), new Date(due).toISOString())
+  env.GUIDE_PREVIOUS_RELEASE = 'a'.repeat(40)
+  env.GUIDE_RELEASE_FROM = new Date(due).toISOString()
+  await assert.rejects(run())
 })
 
 test('reject invalid signatures, manifest changes, fallback credentials and scope drift', async () => {

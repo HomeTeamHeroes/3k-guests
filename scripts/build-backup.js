@@ -36,7 +36,7 @@ lock.packages[''] = manifest
 const config = {
   regions: ['fra1'],
   git: { deploymentEnabled: false },
-  crons: [{ path: '/api/backup', schedule: '0,30 * * * *' }],
+  crons: [{ path: '/api/backup', schedule: '0 0 * * *' }],
   functions: { 'api/backup.js': { maxDuration: 300 } },
 }
 for (const [name, value] of Object.entries({

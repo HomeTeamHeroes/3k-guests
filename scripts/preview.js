@@ -2,12 +2,12 @@ import { execFileSync } from 'node:child_process'
 import { readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import {
-  host,
-  project,
+  guides,
   scope,
   checkCampusPair,
   previewTarget,
   previewCandidate,
+  promotePair,
   testedRevision,
   appOnly,
 } from './preview-policy.js'
@@ -54,10 +54,10 @@ delete env.VERCEL_ORG_ID
 const vc = (args, cwd) => command('vercel', [...args, '--scope', scope], cwd, env)
 const api = (path) => JSON.parse(vc(['api', path, '--raw']))
 
-function inspect(p = api('/v9/projects/' + project)) {
+function inspect(project, p = api('/v9/projects/' + project)) {
   const { domains } = api('/v9/projects/' + project + '/domains')
   const { envs } = api('/v10/projects/' + project + '/env')
-  return previewTarget(p, domains, envs)
+  return previewTarget(p, domains, envs, project)
 }
 
 async function protectedUrl(address) {
@@ -95,59 +95,56 @@ function revision() {
 async function run() {
   if (action !== undefined && (!publish || !/^[1-9]\d*$/.test(number) || extra.length))
     throw Error('Usage: npm run preview:publish -- <PR number>')
-  const guide = api('/v9/projects/' + project)
-  const target = inspect(guide)
+  const pair = guides.map((name) => api('/v9/projects/' + name))
+  const targets = guides.map((name, i) => inspect(name, pair[i]))
+  if (targets[0].id === targets[1].id) throw Error('Expected separate staff projects')
   for (const service of ['guide', 'outbox', 'backup']) {
-    const first =
-      service === 'guide' ? guide : api('/v9/projects/pajulahti-' + service + '-stg-1228')
-    const second = api('/v9/projects/kisakallio-' + service + '-stg-1228')
-    const [a, b] = checkCampusPair(service, first, second)
-    console.log(service, 'Vercel settings checked. Pajulahti', a, 'Kisakallio', b)
+    const projects = service === 'guide' ? pair : ['pajulahti', 'kisakallio'].map(
+      (campus) => api('/v9/projects/' + campus + '-' + service + '-stg-1228'),
+    )
+    const [a, b] = checkCampusPair(service, ...projects)
+    if (a !== b) throw Error('Check matched releases for ' + service)
+    console.log(service, 'Vercel settings checked for both campuses', a)
   }
-  await Promise.all([protectedUrl(host), protectedUrl('kisakallio-guide-stg-1228.vercel.app')])
-  console.log('Protected preview', host, target.sha)
+  await Promise.all(targets.map((t) => protectedUrl(t.host)))
   if (!publish) return
   const sha = revision()
-  appOnly(git('diff', '--no-renames', '--name-only', target.sha, sha).split(/\r?\n/))
+  for (const t of targets) appOnly(git('diff', '--no-renames', '--name-only', t.sha, sha).split(/\r?\n/))
+  if (targets.every((t) => t.sha === sha)) return
   const output = command(process.execPath, [process.env.npm_execpath, 'run', 'build:staging'])
   const path = output.split(/\r?\n/).at(-1)
   if (!/^tmp[\\/]guide-staging-[a-zA-Z0-9]+$/.test(path) || revision() !== sha)
     throw Error('Inspect the isolated build')
   const cwd = resolve(root, path)
-  env.VERCEL_ORG_ID = target.team
-  env.VERCEL_PROJECT_ID = target.id
-  // This is the stable slot of the dedicated preview project. Never upload
-  // the repository root or assign a domain before checking the staged build.
-  const staged = JSON.parse(
-    vc(
-      [
-        'deploy',
-        '.',
-        '--prod',
-        '--skip-domain',
-        '--non-interactive',
-        '--json',
-        '--project',
-        target.id,
-        '--meta',
-        'rehearsalSha=' + sha,
-      ],
-      cwd,
-    ),
-  )
-  const id = staged.deployment?.id
-  if (!/^dpl_[a-zA-Z0-9]+$/.test(id)) throw Error('Inspect the staged deployment')
-  const d = api('/v13/deployments/' + id)
-  if (d.id !== id) throw Error('Unexpected candidate ID')
-  previewCandidate(d, target, sha)
-  await protectedUrl(d.url)
-  if (JSON.stringify(inspect()) !== JSON.stringify(target) || revision() !== sha)
+  // Use the same allowlisted build with each project's own restricted settings.
+  function deploy(target, args) {
+    return command('vercel', [...args, '--scope', scope], cwd, {
+      ...env, VERCEL_ORG_ID: target.team, VERCEL_PROJECT_ID: target.id,
+    })
+  }
+  const candidates = []
+  for (const target of targets) {
+    const staged = JSON.parse(deploy(target, [
+      'deploy', '.', '--prod', '--skip-domain', '--non-interactive', '--json',
+      '--project', target.id, '--meta', 'rehearsalSha=' + sha,
+    ]))
+    const id = staged.deployment?.id
+    if (!/^dpl_[a-zA-Z0-9]+$/.test(id)) throw Error('Inspect the staged deployment')
+    const d = api('/v13/deployments/' + id)
+    if (d.id !== id) throw Error('Unexpected candidate ID')
+    previewCandidate(d, target, sha)
+    await protectedUrl(d.url)
+    candidates.push({ target, id })
+  }
+  const unchanged = (t) => JSON.stringify(inspect(t.name)) === JSON.stringify(t)
+  if (!targets.every(unchanged) || revision() !== sha)
     throw Error('Preview or revision changed during staging')
-  vc(['promote', d.id, '--non-interactive', '--yes'], cwd)
-  const updated = inspect()
-  if (updated.active !== d.id || updated.sha !== sha) throw Error('Check active preview')
-  await protectedUrl(host)
-  console.log('Updated protected preview', host, sha)
+  const promote = (t, id) => deploy(t, ['promote', id, '--non-interactive', '--yes'])
+  await promotePair(candidates, sha, {
+    inspect, promote, protectedUrl,
+    check: () => checkCampusPair('guide', ...guides.map((name) => api('/v9/projects/' + name))),
+  })
+  console.log('Updated both protected staff addresses', sha)
 }
 
 run().catch((error) => {
