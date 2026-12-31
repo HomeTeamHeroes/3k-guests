@@ -10,7 +10,12 @@ export async function scheduled(env) {
     env.GUIDE_MIGRATION_URL
   )
     throw new Error('Invalid worker environment')
-  const store = postgresStore({ url: env.GUIDE_PG_URL, id: env.GUIDE_PG_ID, environment: env.GUIDE_PG_ENV })
+  const store = postgresStore({
+    url: env.GUIDE_PG_URL,
+    id: env.GUIDE_PG_ID,
+    environment: env.GUIDE_PG_ENV,
+    dailyWorker: true,
+  })
   try {
     return await runOutbox(store)
   } finally {
