@@ -1,10 +1,10 @@
 # Cloud checks for preview backups
 
-Each protected Frankfurt project, `pajulahti-verify-stg-1228` or `kisakallio-verify-stg-1228`, runs `/api/verify` every five minutes. Coordinate the [daily writer transition](RECOVERY.md#daily-staff-backups) with both verifiers. No database or image queries, restore keys, CSV files or outbound alerts are involved.
+Each protected Frankfurt project, `pajulahti-verify-stg-1228` or `kisakallio-verify-stg-1228`, runs `/api/verify` once daily at 00:10 UTC. The [backup writer](RECOVERY.md#daily-staff-backups) starts at midnight UTC and has a five-minute limit. The verifier runs independently so it can detect a writer that never started. It reads only archive receipts and encrypted manifests.
 
 ## What to check
 
-In each verifier's Vercel function invocations, look for a scheduled GET every five minutes and status 204. Its private log records the verified UTC slot. A 503 or a missing execution needs investigation. Confirm the corresponding writer ran and compare the signed receipt history with the separate read-only operator monitor. Preserve the evidence. Never recreate a missing receipt or skip an unrecognised release.
+In each verifier's Vercel function invocations, look for one scheduled GET at 00:10 UTC and status 204. Its private log must identify that day's UTC midnight slot. A 503 or a missing execution needs investigation. The next scheduled check is a day later. Check the writer and run the independent read-only receipt check after resolving a failure. Never recreate a missing receipt or skip an unrecognised release.
 
 The daily verifier checks every due UTC midnight from the last seven calendar dates within the configured backup window. Allow five minutes for today's writer to finish. A missing due copy fails verification even if yesterday's copy is intact. Check each receipt signature, source path, pinned writer release, snapshot time, distinct set, 18 tables, OIDC image access and encrypted manifest digest. The historical 29 December 2026 receipts predate the image authentication field. Keep the independent continuity checks and restore drills. A passing result cannot prove every data chunk restores, detect a stopped verifier on its own or deliver an independent alert.
 

@@ -14,7 +14,12 @@ const allowed = new Set([
   'SURVEY_QUEUE_PAUSED',
 ])
 
-const cronPaths = { guide: null, outbox: '/api/cron', backup: '/api/backup' }
+const cronJobs = {
+  guide: null,
+  outbox: { path: '/api/cron', schedule: '0,30 * * * *' },
+  backup: { path: '/api/backup', schedule: '0 0 * * *' },
+  verify: { path: '/api/verify', schedule: '10 0 * * *' },
+}
 const sharedKeys = ['GUIDE_KLUBI_URL', 'GUIDE_KLUBI_MFA_KEY']
 function sharedSettings(envs, service) {
   const values = envs.filter((e) => sharedKeys.includes(e.key))
@@ -33,7 +38,7 @@ function rejectMailSettings(envs) {
 }
 
 export function checkCampusPair(service, pajulahti, kisakallio) {
-  const path = cronPaths[service]
+  const job = cronJobs[service]
   const settings = [pajulahti, kisakallio].map((p, index) => {
     const campus = index ? 'kisakallio' : 'pajulahti'
     const name = campus + '-' + service + '-stg-1228'
@@ -41,7 +46,7 @@ export function checkCampusPair(service, pajulahti, kisakallio) {
     const active = p.targets?.production
     const jobs = p.crons?.definitions ?? []
     if (
-      !Object.hasOwn(cronPaths, service) ||
+      !Object.hasOwn(cronJobs, service) ||
       p.name !== name ||
       p.link ||
       p.ssoProtection?.deploymentType !== 'all' ||
@@ -50,10 +55,10 @@ export function checkCampusPair(service, pajulahti, kisakallio) {
       p.nodeVersion !== '24.x' ||
       active?.readyState !== 'READY' ||
       !/^[a-f0-9]{40}$/.test(active.meta?.rehearsalSha) ||
-      jobs.length !== (path ? 1 : 0) ||
-      (path &&
-        (jobs[0].path !== path ||
-          jobs[0].schedule !== (service === 'backup' ? '0 0 * * *' : '0,30 * * * *') ||
+      jobs.length !== (job ? 1 : 0) ||
+      (job &&
+        (jobs[0].path !== job.path ||
+          jobs[0].schedule !== job.schedule ||
           p.crons.disabled ||
           p.crons.enabled === false))
     )
@@ -67,9 +72,14 @@ export function checkCampusPair(service, pajulahti, kisakallio) {
       !keys.size ||
       keys.size !== p.env.length ||
       p.env.some((e) => e.target?.join() !== 'production' || e.gitBranch || e.customEnvironmentIds?.length) ||
-      (index && !keys.has('GUIDE_PREVIEW_CAMPUS'))
+      ((index || service === 'verify') && !keys.has('GUIDE_PREVIEW_CAMPUS'))
     )
       throw Error('Check environment scopes for ' + name)
+    if (service === 'verify' && (
+      !keys.has('GUIDE_VERIFIER_PROJECT_ID') ||
+      p.env.some((e) => e.type !== 'sensitive' || /BLOB|URL|RECOVERY_KEY/.test(e.key))
+    ))
+      throw Error('Check verifier credentials for ' + name)
     keys.delete('GUIDE_PREVIEW_CAMPUS')
     if (service === 'backup') {
       const previous = keys.delete('GUIDE_PREVIOUS_RELEASE')
