@@ -20,8 +20,26 @@ export async function blockedBy(db, pid, lock, request) {
   assert.fail('Expected a blocked ' + lock + ' request')
 }
 
+// Hold the first request until PostgreSQL shows that it in turn blocks the second.
+export async function queued(db, lock, start, follow, wait = 'transactionid') {
+  let first, second
+  await db.query('BEGIN')
+  try {
+    await db.query("SET LOCAL lock_timeout='5s'")
+    await db.query(lock)
+    first = start()
+    const pid = await blockedBy(db, db.processID, 'relation', first)
+    second = follow()
+    await blockedBy(db, pid, wait, second)
+  } finally {
+    await db.query('ROLLBACK')
+    await Promise.allSettled([first, second])
+  }
+  return Promise.all([first, second])
+}
+
 // Each guest device and staff browser has its own cookies, even on the same host.
-export function sharedBrowser(server, host, origin, campus) {
+export function sharedBrowser(server, host, origin, campus, peer = '192.0.2.1') {
   const cookies = new Map()
   const api = async (path, data, status = 200, override, signal) => {
     const timeout = AbortSignal.timeout(20000)
@@ -37,7 +55,7 @@ export function sharedBrowser(server, host, origin, campus) {
             host,
             origin,
             'x-guide': 'staff',
-            'x-vercel-forwarded-for': '192.0.2.1',
+            'x-vercel-forwarded-for': peer,
             'x-forwarded-proto': 'https',
             'content-type': 'application/json',
             cookie: override ?? Array.from(cookies.values()).join('; '),

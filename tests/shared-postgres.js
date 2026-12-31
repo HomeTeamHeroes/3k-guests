@@ -13,6 +13,7 @@ import { staffFactor } from '../postgres/mfa.js'
 import { freshPostgres } from './guide-fixture.js'
 import { sharedBrowser } from './shared-fixture.js'
 import { checkSharedConsent } from './shared-consent.js'
+import { checkSharedRegistration } from './shared-registration.js'
 import { checkSharedRedemption } from './shared-redemption.js'
 import { postgresConfig } from '../postgres/store.js'
 import { digest } from '../surveyQueue.js'
@@ -245,8 +246,9 @@ test('One protected roster and staff MFA with two independent campus guides', as
       server.closeAllConnections()
       await app.guideStore.close()
     })
-    const browser = () => sharedBrowser(server, host, origin, campus)
-    clients.push({ ...browser(), browser, owner: target.owner })
+    const browser = (peer) => sharedBrowser(server, host, origin, campus, peer)
+    // Keep staff and guest devices on separate fictional IPs under the normal email limits.
+    clients.push({ ...browser('192.0.2.3'), browser, owner: target.owner })
   }
   const [a, b] = clients
   const offer = 'admin-switch/offer', accept = 'admin-switch/accept'
@@ -382,6 +384,7 @@ test('One protected roster and staff MFA with two independent campus guides', as
     checkReimport(b, a, 'csv'),
   )
   await checkSharedConsent(t, db, clients, email, username)
+  await checkSharedRegistration(t, db, clients, email, username)
   await t.test('Coupon editing needs an explicit campus grant and cannot publish or delete through save', async () => {
     const { sampleCoupons } = await import('../scripts/couponSamples.js')
     const draft = { ...sampleCoupons()[0], enabled: false }

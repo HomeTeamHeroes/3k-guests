@@ -1,25 +1,6 @@
 import assert from 'node:assert/strict'
 import { digest } from '../surveyQueue.js'
-import { blockedBy } from './shared-fixture.js'
-
-// Hold the first write after it has locked the member. The other host must actually
-// be waiting for that transaction before the fixture lets the first request finish.
-async function queued(db, lock, start, follow) {
-  let first, second
-  await db.query('BEGIN')
-  try {
-    await db.query("SET LOCAL lock_timeout='5s'")
-    await db.query(lock)
-    first = start()
-    const pid = await blockedBy(db, db.processID, 'relation', first)
-    second = follow()
-    await blockedBy(db, pid, 'transactionid', second)
-  } finally {
-    await db.query('ROLLBACK')
-    await Promise.allSettled([first, second])
-  }
-  return Promise.all([first, second])
-}
+import { blockedBy, queued } from './shared-fixture.js'
 
 const sessions = 'LOCK TABLE klubi.klubi_sessions IN SHARE MODE'
 const members = 'LOCK TABLE klubi.klubi_members IN SHARE MODE'
