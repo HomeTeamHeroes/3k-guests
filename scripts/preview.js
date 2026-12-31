@@ -98,7 +98,7 @@ async function run() {
   const pair = guides.map((name) => api('/v9/projects/' + name))
   const targets = guides.map((name, i) => inspect(name, pair[i]))
   if (targets[0].id === targets[1].id) throw Error('Expected separate staff projects')
-  for (const service of ['guide', 'outbox', 'backup']) {
+  for (const service of ['guide', 'outbox', 'backup', 'verify']) {
     const projects = service === 'guide' ? pair : ['pajulahti', 'kisakallio'].map(
       (campus) => api('/v9/projects/' + campus + '-' + service + '-stg-1228'),
     )

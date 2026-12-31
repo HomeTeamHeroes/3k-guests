@@ -35,6 +35,34 @@ const variables = [
 ].map((key) => ({ key, target: ['production'] }))
 const domains = [{ name: host }]
 
+test('both verifiers must have one daily check after the midnight writer', () => {
+  const job = { path: '/api/verify', schedule: '10 0 * * *' }
+  const pair = ['pajulahti', 'kisakallio'].map((campus) => ({
+    ...p,
+    name: campus + '-verify-stg-1228',
+    crons: { definitions: [job] },
+    targets: { production: { readyState: 'READY', meta: { rehearsalSha: sha } } },
+    env: ['GUIDE_PREVIEW_CAMPUS', 'GUIDE_VERIFIER_PROJECT_ID', 'CRON_SECRET'].map((key) => ({
+      key, type: 'sensitive', target: ['production'],
+    })),
+  }))
+  assert.deepEqual(checkCampusPair('verify', ...pair), [sha, sha])
+  for (const definitions of [
+    [], [job, job], [{ ...job, schedule: '*/5 * * * *' }], [{ ...job, schedule: '0 0 * * *' }],
+    [{ ...job, path: '/api/backup' }],
+  ]) {
+    for (const campus of [0, 1]) {
+      const changed = pair.with(campus, { ...pair[campus], crons: { definitions } })
+      assert.throws(() => checkCampusPair('verify', ...changed), /schedule/)
+    }
+  }
+  const unsafe = pair.map((target) => ({
+    ...target,
+    env: [...target.env, { key: 'GUIDE_PG_URL', type: 'sensitive', target: ['production'] }],
+  }))
+  assert.throws(() => checkCampusPair('verify', ...unsafe), /credentials/)
+})
+
 test('Campus checks distinguish isolated backup history from operational drift', () => {
   const backup = {
     ...p,

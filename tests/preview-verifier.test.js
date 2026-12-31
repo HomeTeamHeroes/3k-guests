@@ -60,9 +60,12 @@ async function fixture(campus = 'pajulahti', change = {}) {
 test('both campuses require seven daily sets, with a five-minute grace at UTC midnight', async () => {
   for (const campus of ['pajulahti', 'kisakallio']) {
     const { run, objects, path } = await fixture(campus)
+    const scheduled = due + 10 * 60000
+    assert.equal(await run(scheduled), new Date(due).toISOString())
     assert.equal(await run(), new Date(due).toISOString())
     assert.equal(await run(due + day - 1), new Date(due).toISOString())
     objects.delete(path(due))
+    await assert.rejects(run(scheduled))
     assert.equal(await run(due + 299999), new Date(due - day).toISOString())
     await assert.rejects(run())
     for (const slot of [due - day, due - 6 * day]) {
@@ -157,6 +160,6 @@ test('standalone verifier build excludes guide, database and backup writer entry
   assert.deepEqual((await readdir(join(dir, 'postgres'))).sort(), ['archive.js', 'backupSchedule.js'])
   assert.deepEqual(Object.keys((await read('package.json')).dependencies), ['@aws-sdk/client-s3'])
   const v = await read('vercel.json')
-  assert.deepEqual(v.crons, [{ path: '/api/verify', schedule: '*/5 * * * *' }])
+  assert.deepEqual(v.crons, [{ path: '/api/verify', schedule: '10 0 * * *' }])
   assert.deepEqual(v.regions, ['fra1'])
 })

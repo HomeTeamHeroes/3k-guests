@@ -22,7 +22,8 @@ lock.packages[''] = pkg
 const config = {
   regions: ['fra1'],
   git: { deploymentEnabled: false },
-  crons: [{ path: '/api/verify', schedule: '*/5 * * * *' }],
+  // Run independently so a missed midnight writer still triggers a check.
+  crons: [{ path: '/api/verify', schedule: '10 0 * * *' }],
   functions: { 'api/verify.js': { maxDuration: 30 } },
 }
 for (const [file, contents] of Object.entries({
