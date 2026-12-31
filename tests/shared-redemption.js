@@ -1,24 +1,6 @@
 import assert from 'node:assert/strict'
-import { setTimeout as delay } from 'node:timers/promises'
+import { blockedBy } from './shared-fixture.js'
 import { sampleCoupons } from '../scripts/couponSamples.js'
-
-// Prove the wait in PostgreSQL. Scheduling two HTTP calls together alone rarely hits the commit gap.
-async function blockedBy(db, pid, lock, request) {
-  const early = request.then(() => assert.fail('Request finished before the ' + lock + ' wait'))
-  const deadline = Date.now() + 10000
-  do {
-    const { rows } = await Promise.race([
-      early,
-      db.query(
-        'SELECT pid FROM pg_locks WHERE NOT granted AND locktype=$2 AND $1=ANY(pg_blocking_pids(pid))',
-        [pid, lock],
-      ),
-    ])
-    if (rows.length) return rows[0].pid
-    await delay(20)
-  } while (Date.now() < deadline)
-  assert.fail('Expected a blocked shared receipt transaction')
-}
 
 async function confirm(db, send, { interrupt, duringWait, error }) {
   const controller = new AbortController()

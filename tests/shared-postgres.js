@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomBytes, randomUUID } from 'node:crypto'
-import { createServer, request } from 'node:http'
+import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -11,6 +11,8 @@ import { URI } from 'otpauth'
 import pg from 'pg'
 import { staffFactor } from '../postgres/mfa.js'
 import { freshPostgres } from './guide-fixture.js'
+import { sharedBrowser } from './shared-fixture.js'
+import { checkSharedConsent } from './shared-consent.js'
 import { checkSharedRedemption } from './shared-redemption.js'
 import { postgresConfig } from '../postgres/store.js'
 import { digest } from '../surveyQueue.js'
@@ -99,6 +101,12 @@ async function checkReimport(source, other, format) {
   const [withdrawn] = await lookup(source)
   assert.equal(withdrawn.id, id)
   assert.equal(withdrawn.profile.marketing, false)
+  assert.deepEqual(withdrawn.profile.consents[0], {
+    granted: true,
+    source: format,
+    at: Date.parse(row.marketingAt),
+    wording: row.wording,
+  })
   assert.deepEqual(
     withdrawn.profile.consents.map(({ granted, source }) => [granted, source]),
     [
@@ -237,52 +245,8 @@ test('One protected roster and staff MFA with two independent campus guides', as
       server.closeAllConnections()
       await app.guideStore.close()
     })
-    const cookies = new Map()
-    const api = async (path, data, status = 200, override, signal) => {
-      const result = await new Promise((ok, fail) => {
-        const req = request(
-          {
-            hostname: '127.0.0.1',
-            port: server.address().port,
-            signal,
-            path: '/api/' + path,
-            method: data ? 'POST' : 'GET',
-            headers: {
-              host,
-              origin,
-              'x-guide': 'staff',
-              'x-vercel-forwarded-for': '192.0.2.1',
-              'x-forwarded-proto': 'https',
-              'content-type': 'application/json',
-              cookie: override ?? Array.from(cookies.values()).join('; '),
-            },
-          },
-          async (res) => {
-            let body = ''
-            for await (const b of res) body += b
-            for (const c of res.headers['set-cookie'] ?? []) cookies.set(c.split('=')[0], c.split(';')[0])
-            ok({ status: res.statusCode, body })
-          },
-        )
-        req.on('error', fail)
-        req.end(data ? JSON.stringify(data) : undefined)
-      })
-      assert.equal(
-        result.status,
-        status,
-        path + ' ' + result.status + ' ' + (result.status === status ? '' : result.body.slice(0, 80)),
-      )
-      return result.body.startsWith('{') ? JSON.parse(result.body) : {}
-    }
-    const offers = 'offers/' + campus,
-      admin = 'surveys/' + campus + '/klubi/'
-    const sign = async (address) => {
-      const base = { email: address, intent: 'login' }
-      await api(offers + '/code', { ...base, lang: 'en' })
-      const { code } = await api(offers + '/test-inbox', {})
-      return api(offers + '/verify', { ...base, code, remember: false })
-    }
-    clients.push({ api, offers, admin, sign, cookies, campus, owner: target.owner })
+    const browser = () => sharedBrowser(server, host, origin, campus)
+    clients.push({ ...browser(), browser, owner: target.owner })
   }
   const [a, b] = clients
   const offer = 'admin-switch/offer', accept = 'admin-switch/accept'
@@ -417,6 +381,7 @@ test('One protected roster and staff MFA with two independent campus guides', as
   await t.test('Kisakallio CSV import preserves a Pajulahti withdrawal on API and CSV replay', () =>
     checkReimport(b, a, 'csv'),
   )
+  await checkSharedConsent(t, db, clients, email, username)
   await t.test('Coupon editing needs an explicit campus grant and cannot publish or delete through save', async () => {
     const { sampleCoupons } = await import('../scripts/couponSamples.js')
     const draft = { ...sampleCoupons()[0], enabled: false }
