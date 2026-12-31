@@ -29,6 +29,8 @@ Open [Pajulahti](https://pajulahti-guide-stg-1228.vercel.app/admin/surveys) or [
 3. Look up the exact email or numeric membership ID. Check the name, status and used coupons. Try a name correction. Ending sessions leaves the account active. Suspending it blocks sign-in until reactivation.
 4. Verify the fictional member's identity independently before starting an email change. Generate a new test address, confirm the identity check, request a test code, fill it from the test inbox and confirm. The response simulates the old-address notice. Prior sessions end and email marketing turns off. Verify the same ID and receipts after signing in with the new address. Reception-code accounts stay separate.
 
+If another registration or import claims the address during the verified change, reception gets the existing duplicate-address message (HTTP 409). The original member keeps their address, sessions, consent and receipts. Check the two records independently before proceeding. A self-registered member has no external ID. Importing the same address with a new external ID requires reconciliation and blocks the batch.
+
 ## API contract
 
 POST JSON to `/api/surveys/{campus}/klubi/import` with the same-origin reception session and `X-Guide: staff`. Use `pajulahti` or `kisakallio` on its own host. The API accepts a push of up to 250 records. There is no live external connector, scheduled sync or API key. The admin sample exercises this endpoint.
