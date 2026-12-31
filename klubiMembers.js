@@ -207,14 +207,24 @@ export function installKlubiMembers({ app, staff, routes, mail, path, campusOnly
       const { marketing, lang } = z
         .strictObject({ marketing: z.boolean(), lang: z.enum(['fi', 'en', 'sv']) })
         .parse(req.body)
+      const key = session(req)
       const member = await sql.get(
         `SELECT m.id,m.email,m.profile FROM klubi_members m JOIN klubi_sessions s ON s.member=m.id
       WHERE s.key=? AND s.expires>? AND m."accessHash"='preview-email' FOR UPDATE OF m`,
-        session(req),
+        key,
         Date.now(),
       )
       if (!member || !mail.accepts(member.email) || member.profile.suspended)
         return rejected(401, 'unavailable')
+      // Only the member was locked. The join can still see a session revoked during the wait.
+      // Read it again in a fresh statement, even for an unchanged preference.
+      const active = await sql.get(
+        'SELECT 1 FROM klubi_sessions WHERE key=? AND member=? AND expires>?',
+        key,
+        member.id,
+        Date.now(),
+      )
+      if (!active) return rejected(401, 'unavailable')
       const { profile } = member
       if (marketing !== !!profile.marketing) {
         consent(profile, marketing, 'account', lang)
