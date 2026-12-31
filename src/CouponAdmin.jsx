@@ -506,7 +506,7 @@ export function Coupons({ a, data, run, notify, eventOptions }) {
           >
             {a('Tallenna kuponki', 'Save coupon')}
           </button>
-          {form.id && !(data.role && form.enabled) && (
+          {form.id && data.role !== 'staging-admin' && !(data.role && form.enabled) && (
             <button
               type="button"
               onClick={async () => {

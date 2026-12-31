@@ -14,14 +14,16 @@ const normalize = (name) =>
 // Every account has one operator-assigned role. No client-supplied grants.
 const grants = {
   editor: ['guide', 'edit'],
-  marketing: ['guide', 'edit', 'campaigns', 'dashboard'],
+  marketing: ['guide', 'edit', 'campaigns', 'coupon-edit', 'dashboard'],
   publisher: ['guide', 'publish'],
   reception: ['reception', 'dashboard'],
   'export-lead': ['export', 'dashboard'],
 }
 export function permits(staff, permission) {
-  if (staff?.role === 'staging-admin' && staff.shared === true)
+  if (staff?.role === 'staging-admin' && staff.shared === true) {
+    if (permission === 'coupon-edit') return staff.coupon_editor === true
     return ['guide', 'edit', 'publish', 'reception', 'dashboard'].includes(permission)
+  }
   return !!staff && Object.hasOwn(grants, staff.role) && grants[staff.role].includes(permission)
 }
 
@@ -81,7 +83,8 @@ export function staffAccounts(store, staffCookie, options, fail, factor = null) 
     if (shared) {
       const db = sql.accounts ? await sql.accounts() : sql
       return db.get(
-        `SELECT a.username,g.campus,g.staff_role AS role,true AS shared FROM sessions s
+        `SELECT a.username,g.campus,g.staff_role AS role,true AS shared,
+          COALESCE(to_jsonb(g)->'coupon_editor' = 'true'::jsonb,false) AS coupon_editor FROM sessions s
         JOIN auth a ON a.username=s.username JOIN staff_grants g ON g.username=a.username AND g.campus=s.campus
         WHERE s.key=? AND s.expires>? AND s.campus=? AND NOT a.disabled AND a.hash IS NOT NULL` +
           (lock ? ' FOR SHARE OF a,g,s' : ''),
