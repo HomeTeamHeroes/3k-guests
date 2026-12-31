@@ -38,12 +38,13 @@ export default function SurveyAdmin({ a, lang, scope, expired, campus, role }) {
     ([key]) =>
       !role ||
       (reception
-        ? ['people', 'members'].includes(key)
+        ? ['people', 'members'].includes(key) ||
+          (role === 'staging-admin' && data?.couponEditor && key === 'coupons')
         : marketing
           ? !['people', 'members'].includes(key)
           : key === 'results'),
   )
-  const Panel = tabs.find(([key]) => key === tab)[3]
+  const Panel = tabs.find(([key]) => key === tab)?.[3]
   function handleError(e) {
     if (e.message === 'login' || e.message === 'forbidden') return expired()
     const messages = {
@@ -72,6 +73,7 @@ export default function SurveyAdmin({ a, lang, scope, expired, campus, role }) {
     setData((previous) => ({
       klubiPreview: previous?.klubiPreview,
       sharedKlubi: previous?.sharedKlubi,
+      couponEditor: previous?.couponEditor,
       members: [],
       stays: [],
       programmes: [],
@@ -101,7 +103,7 @@ export default function SurveyAdmin({ a, lang, scope, expired, campus, role }) {
         lookup.current = extended && result.members.length ? { id: result.members[0].id } : body
         store(result)
       } else if (!endpoint || reload) {
-        if (reception && lookup.current) store(await find(lookup.current))
+        if (reception && tab !== 'coupons' && lookup.current) store(await find(lookup.current))
         else store(!endpoint ? result : await request(path))
       }
       return result
@@ -166,9 +168,9 @@ export default function SurveyAdmin({ a, lang, scope, expired, campus, role }) {
       </nav>
       {error && <p role="alert">{error}</p>}
       <div role="status">{busy ? '…' : message}</div>
-      {data && (
+      {data && Panel && (
         <div inert={busy} className="survey-section">
-          {reception && (
+          {reception && tab !== 'coupons' && (
             <Lookup key={tab} {...{ a, run, clear }} member={tab === 'members' && data.klubiPreview} />
           )}
           <Panel {...{ a, lang, campus, scope, data, run, notify, report, select, eventOptions, tab }} />

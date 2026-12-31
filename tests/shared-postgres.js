@@ -417,6 +417,39 @@ test('One protected roster and staff MFA with two independent campus guides', as
   await t.test('Kisakallio CSV import preserves a Pajulahti withdrawal on API and CSV replay', () =>
     checkReimport(b, a, 'csv'),
   )
+  await t.test('Coupon editing needs an explicit campus grant and cannot publish or delete through save', async () => {
+    const { sampleCoupons } = await import('../scripts/couponSamples.js')
+    const draft = { ...sampleCoupons()[0], enabled: false }
+    await db.query(file('shared-coupon-edit'))
+    for (const { api } of clients) {
+      const campus = (await api('session')).campus
+      const path = 'surveys/' + campus
+      const save = path + '/coupon'
+      await api(save, { ...draft, coupon_editor: true }, 403)
+      assert.equal((await api(path)).coupons, undefined)
+      await db.query('UPDATE klubi.staff_grants SET coupon_editor=true WHERE campus=$1 AND username=$2', [
+        campus,
+        username,
+      ])
+      assert.equal((await api('session')).logged, false)
+      await db.query('UPDATE klubi.auth SET mfa_step=NULL')
+      await api('login', { username, password, otp: totp.generate() })
+      const dashboard = await api(path)
+      assert.equal(dashboard.couponEditor, true)
+      assert.equal(dashboard.campaigns, undefined)
+      await api(save, { ...draft, enabled: true }, 403)
+      const created = await api(save, draft)
+      const edit = { ...draft, id: created.id, benefit: campus }
+      await api(save, edit)
+      const stored = (await api(path)).coupons.find((c) => c.id === created.id)
+      assert.equal(stored.benefit, campus)
+      assert.equal(stored.enabled, false)
+      await api(path + '/remove-coupon/' + created.id, {}, 403)
+      await api(path + '/campaign', {}, 403)
+      await api(path + '/export', { campaign: 1 }, 403)
+      await api('surveys/' + campuses.find((c) => c !== campus) + '/coupon', edit, 404)
+    }
+  })
   await db.query("DELETE FROM klubi.staff_grants WHERE campus='pajulahti'")
   assert.equal((await a.api('session')).logged, false)
   assert.ok((await b.api('session')).logged)

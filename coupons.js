@@ -336,7 +336,7 @@ export function installCoupons({ app, db, staff, currentVisit, campusOnly, cooki
   )
   app.post(
     staff + '/coupon',
-    update('campaigns', async (sql, req) => {
+    update('coupon-edit', async (sql, req) => {
       const { id, ...coupon } = couponInput.parse(req.body)
       if (!db && (coupon.enabled || (await active(sql, req.params.campus, id))))
         return rejected(403, 'forbidden')

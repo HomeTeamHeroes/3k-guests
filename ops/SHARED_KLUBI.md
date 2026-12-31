@@ -27,10 +27,15 @@ Assign the designated work identity these permissions **on both campuses**. Keep
 | --- | --- |
 | Reception, member lookup, API and CSV imports, verified email changes | Bulk exports, staff provisioning and changes to other people's grants |
 | Edit and preview guide content, publish a reviewed revision | Production, deployment controls, database ownership and secrets |
+| Create and edit unpublished coupons with an explicit campus grant | Coupon deletion, invitations, campaign editing and guest exports |
 
 Existing reception, editor and publisher accounts retain their current permissions. Record the actor, action, campus, timestamp and affected record for changes. Verify that changing the destination in a request cannot switch the authorised campus. Revoking just one campus grant must leave the other campus usable.
 
 ## Staging operation
+
+Install [shared-coupon-edit.sql](../postgres/shared-coupon-edit.sql) once on the shared staging database. The operator sets `coupon_editor` only for the designated administrator's two existing campus grants in one transaction. Verify both rows before committing. A grant change ends that campus session. Changing roles clears the permission. Without the extension or the opt-in, administrators retain their existing rights. Marketing retains its existing coupon tools.
+
+After signing in again, choose **Osallistujat ja kyselyt → Kupongit → Uusi kuponki**. Save the draft, then review and publish it separately in **Ohjelmat ja kupongit**. Withdraw a published coupon there before editing it. Check the campus selector first. Each campus owns its own offers.
 
 The **Campus** selector in the staff sidebar moves the active admin session between the two protected guides in the same tab. The **Editing** selector stays local to the selected guide. Finish or discard unsaved changes before switching. Each host continues to serve only its own documents, previews, uploads and reception screens.
 

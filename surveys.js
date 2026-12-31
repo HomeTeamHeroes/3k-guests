@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { guestDate } from './src/guestDay.js'
 import { address, answers, campaign, programme, readStays, activitySelection } from './surveyModel.js'
 import { immediate } from './postgres/outbox.js'
+import { permits } from './postgres/staff.js'
 import { guestPlanner, validEntries } from './activityPlan.js'
 import { installCoupons } from './coupons.js'
 import {
@@ -209,8 +210,21 @@ export function installSurveys({
     staff,
     inspect('dashboard', async (sql, req) => {
       if (!db) {
-        if ((sql.accounts || mail?.inbox) && ['reception', 'staging-admin'].includes(req.staff.role))
-          return { ...(mail?.inbox && { klubiPreview: true }), ...(sql.accounts && { sharedKlubi: true }) }
+        if ((sql.accounts || mail?.inbox) && ['reception', 'staging-admin'].includes(req.staff.role)) {
+          const dashboard = { ...(mail?.inbox && { klubiPreview: true }), ...(sql.accounts && { sharedKlubi: true }) }
+          if (!sql.accounts || !permits(req.staff, 'coupon-edit')) return dashboard
+          const { campus } = req.params
+          return {
+            ...dashboard,
+            couponEditor: true,
+            publicRequiresLogin: true,
+            coupons: await readCoupons(sql, campus),
+            codes: (await sql.all(
+              'SELECT code FROM stays WHERE campus=? UNION SELECT code FROM programmes WHERE campus=?',
+              campus, campus,
+            )).map((r) => r.code),
+          }
+        }
         return pilotDashboard(sql, req, readCoupons)
       }
       const { campus } = req.params
