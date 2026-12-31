@@ -4,6 +4,8 @@ import {
   appOnly,
   checkCampusPair,
   host,
+  guides,
+  promotePair,
   project,
   previewCandidate,
   previewTarget,
@@ -37,7 +39,7 @@ test('Campus checks distinguish isolated backup history from operational drift',
   const backup = {
     ...p,
     name: 'pajulahti-backup-stg-1228',
-    crons: { definitions: [{ path: '/api/backup', schedule: '0,30 * * * *' }] },
+    crons: { definitions: [{ path: '/api/backup', schedule: '0 0 * * *' }] },
     targets: { production: { readyState: 'READY', meta: { rehearsalSha: sha } } },
     env: ['CRON_SECRET', 'GUIDE_RELEASE', 'GUIDE_PREVIOUS_RELEASE', 'GUIDE_RELEASE_FROM'].map(
       (key) => ({ key, type: 'sensitive', target: ['production'], value: 'private-a' }),
@@ -59,6 +61,7 @@ test('Campus checks distinguish isolated backup history from operational drift',
     { name: 'kisakallio-backup-production' },
     { crons: {} },
     { crons: { definitions: [{ path: '/api/backup', schedule: '0 * * * *' }] } },
+    { crons: { definitions: [{ path: '/api/backup', schedule: '0,30 * * * *' }] } },
     { crons: { ...other.crons, disabled: true } },
     { ssoProtection: { deploymentType: 'preview' } },
     { resourceConfig: { ...p.resourceConfig, functionDefaultTimeout: 45 } },
@@ -109,6 +112,52 @@ test('Preview publication is restricted to the protected guide and its isolated 
     variables[1],
   ])
     assert.throws(() => previewTarget(p, domains, [extra, ...variables.slice(1)]))
+})
+
+test('both staff addresses require their own project, domain and campus scope', () => {
+  const name = 'kisakallio-guide-stg-1228'
+  const second = { ...p, name, id: 'prj_second' }
+  const address = [{ name: name + '.vercel.app' }]
+  const keys = [...variables, { key: 'GUIDE_PREVIEW_CAMPUS', target: ['production'] }]
+  const target = previewTarget(second, address, keys, name)
+  assert.equal(target.host, address[0].name)
+  assert.throws(() => previewTarget(second, domains, keys, name))
+  assert.throws(() => previewTarget(second, address, variables, name))
+  assert.throws(() => previewTarget(p, address, keys, name))
+  assert.throws(() => previewTarget(p, domains, keys, project))
+  const d = {
+    name, projectId: target.id, ownerId: target.team, readyState: 'READY', regions: ['fra1'],
+    target: 'production', meta: { rehearsalSha: merge }, id: 'dpl_second', url: name + '-123.vercel.app',
+  }
+  previewCandidate(d, target, merge)
+  assert.throws(() => previewCandidate(d, previewTarget(p, domains, variables), merge))
+  assert.throws(() => previewCandidate({ ...d, url: project + '-123.vercel.app' }, target, merge))
+  assert.throws(() => appOnly(['scripts/backup-cron.js']))
+})
+
+test('paired promotion rolls back a partial switch and preserves concurrent releases', async () => {
+  for (const mode of ['success', 'failure', 'concurrent']) {
+    const candidates = guides.map((name, i) => ({
+      target: { name, active: 'old' + i, sha, team: p.accountId }, id: 'new' + i,
+    }))
+    const active = new Map(candidates.map(({ target }) => [target.name, target]))
+    const run = promotePair(candidates, merge, {
+      inspect: (name) => active.get(name),
+      promote: (target, id) => {
+        if (id === 'new1' && mode !== 'success') {
+          if (mode === 'concurrent') active.set(guides[0], { active: 'other' })
+          throw Error('promotion failed')
+        }
+        active.set(target.name, id === target.active ? target : { ...target, active: id, sha: merge })
+      },
+      protectedUrl: async () => {},
+      check: () => {},
+    })
+    if (mode === 'success') await run
+    else await assert.rejects(run, mode === 'failure' ? /promotion failed/ : /Rollback/)
+    const expected = mode === 'success' ? ['new0', 'new1'] : [mode === 'failure' ? 'old0' : 'other', 'old1']
+    assert.deepEqual(guides.map((name) => active.get(name).active), expected)
+  }
 })
 
 test('Only the latest checked review revision or its matching merge is eligible', () => {

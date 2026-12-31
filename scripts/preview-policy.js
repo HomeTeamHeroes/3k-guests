@@ -2,6 +2,7 @@
 export const project = 'pajulahti-guide-stg-1228'
 export const scope = 'jussi-saarinens-projects'
 export const host = project + '.vercel.app'
+export const guides = [project, 'kisakallio-guide-stg-1228']
 const allowed = new Set([
   'GUIDE_STAGING_ORIGIN',
   'GUIDE_STAGING_PROJECT_ID',
@@ -52,7 +53,7 @@ export function checkCampusPair(service, pajulahti, kisakallio) {
       jobs.length !== (path ? 1 : 0) ||
       (path &&
         (jobs[0].path !== path ||
-          jobs[0].schedule !== '0,30 * * * *' ||
+          jobs[0].schedule !== (service === 'backup' ? '0 0 * * *' : '0,30 * * * *') ||
           p.crons.disabled ||
           p.crons.enabled === false))
     )
@@ -94,12 +95,14 @@ export function checkCampusPair(service, pajulahti, kisakallio) {
   return [pajulahti, kisakallio].map((p) => p.targets.production.meta.rehearsalSha)
 }
 
-export function previewTarget(p, domains, envs) {
+export function previewTarget(p, domains, envs, name = project) {
   const active = p.targets?.production
   rejectMailSettings(envs)
   const expected = new Set([...allowed, ...sharedSettings(envs, 'guide')])
+  if (name === guides[1]) expected.add('GUIDE_PREVIEW_CAMPUS')
   if (
-    p.name !== project ||
+    !guides.includes(name) ||
+    p.name !== name ||
     !/^prj_[a-zA-Z0-9]+$/.test(p.id) ||
     !/^team_[a-zA-Z0-9]+$/.test(p.accountId) ||
     p.link ||
@@ -109,7 +112,7 @@ export function previewTarget(p, domains, envs) {
     p.nodeVersion !== '24.x' ||
     p.crons?.definitions?.length ||
     domains.length !== 1 ||
-    domains[0].name !== host ||
+    domains[0].name !== name + '.vercel.app' ||
     domains[0].redirect ||
     !active?.id ||
     !/^[a-f0-9]{40}$/.test(active.meta?.rehearsalSha) ||
@@ -118,7 +121,7 @@ export function previewTarget(p, domains, envs) {
     envs.some((e) => !expected.has(e.key) || e.target?.join() !== 'production' || e.gitBranch)
   )
     throw Error('Check the protected preview project, domain and environment scopes')
-  return { id: p.id, team: p.accountId, active: active.id, sha: active.meta.rehearsalSha }
+  return { name, host: domains[0].name, id: p.id, team: p.accountId, active: active.id, sha: active.meta.rehearsalSha }
 }
 
 export function testedRevision(pr, sha, parents) {
@@ -151,7 +154,8 @@ export function previewCandidate(d, target, sha) {
   if (
     d.projectId !== target.id ||
     d.ownerId !== target.team ||
-    d.name !== project ||
+    !guides.includes(target.name) ||
+    d.name !== target.name ||
     d.readyState !== 'READY' ||
     d.target !== 'production' ||
     d.regions?.join() !== 'fra1' ||
@@ -159,10 +163,46 @@ export function previewCandidate(d, target, sha) {
     d.alias?.length ||
     d.crons?.length ||
     !/^dpl_[a-zA-Z0-9]+$/.test(d.id) ||
-    !d.url?.startsWith(project + '-') ||
+    !d.url?.startsWith(target.name + '-') ||
     !/^[a-z0-9-]+\.vercel\.app$/.test(d.url)
   )
     throw Error('Check the staged preview before assigning its address')
+}
+
+export async function promotePair(candidates, sha, { inspect, promote, protectedUrl, check }) {
+  if (
+    candidates.length !== guides.length ||
+    candidates.some(({ target }, i) => target.name !== guides[i]) ||
+    candidates[0].target.team !== candidates[1].target.team
+  ) throw Error('Expected both protected guides')
+  const unchanged = (t) => JSON.stringify(inspect(t.name)) === JSON.stringify(t)
+  const attempted = []
+  try {
+    for (const { target, id } of candidates) {
+      if (!unchanged(target)) throw Error('Preview changed before promotion')
+      attempted.push({ target, id })
+      await promote(target, id)
+      const active = inspect(target.name)
+      if (active.active !== id || active.sha !== sha) throw Error('Check active preview')
+      await protectedUrl(target.host)
+    }
+    check()
+    if (candidates.some(({ target, id }) => inspect(target.name).active !== id))
+      throw Error('Staff deployment changed during promotion')
+  } catch (error) {
+    // Restore only candidates promoted by this run. Never replace a concurrent release.
+    let restored = true
+    for (const { target, id } of attempted.reverse()) {
+      try {
+        if (inspect(target.name).active === id) await promote(target, target.active)
+        if (!unchanged(target)) restored = false
+      } catch {
+        restored = false
+      }
+    }
+    if (!restored) throw Error('Check both staff addresses immediately. Rollback could not be verified.')
+    throw error
+  }
 }
 
 export function appOnly(changes) {
@@ -173,6 +213,11 @@ export function appOnly(changes) {
     'postgres/scheduled.js',
     'scripts/build-worker.js',
     'scripts/cron.js',
+    'scripts/backup-cron.js',
+    'scripts/build-backup.js',
+    'scripts/preview-verifier.js',
+    'postgres/backupSchedule.js',
+    'postgres/recovery.js',
     'src/guestDay.js',
   ])
   if (changes.some((s) => coordinated.has(s) || /^postgres\/.*\.sql$/.test(s)))

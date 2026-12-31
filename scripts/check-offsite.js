@@ -1,7 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { euArchive } from '../postgres/archive.js'
-import { backupWindow, checkSchedule } from '../postgres/backupSchedule.js'
+import { backupWindow, checkDailySchedule } from '../postgres/backupSchedule.js'
 
 // The monitor takes a separate, read-only bucket key. It never needs a database
 // connection, an age identity, an image token or the cron bearer.
@@ -29,7 +29,7 @@ async function monitor(env) {
     throw Error('Use an isolated monitor')
   const archive = euArchive(env)
   try {
-    const { latest, ageMinutes } = await checkSchedule({
+    const { latest, ageMinutes } = await checkDailySchedule({
       source,
       ...window,
       key,
@@ -44,7 +44,6 @@ async function monitor(env) {
       if (error.code !== 'EEXIST' || (await readFile(path, 'utf8')) !== data) throw error
     }
     console.log('Verified off-site checkpoint age in minutes', ageMinutes)
-    if (latest.blobAuth === 'fallback') console.warn('Preview backup used the fallback Blob credential')
   } finally {
     archive.close()
   }

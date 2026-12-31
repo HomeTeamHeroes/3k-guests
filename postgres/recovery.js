@@ -120,7 +120,7 @@ async function verifiedPut(archive, path, data) {
 
 // The backup host holds a public recipient only. A complete set is identified
 // by the encrypted manifest's digest in the operator's separate job log.
-export async function backup({ store, images, archive, recipient, release }) {
+export async function backup({ store, images, archive, recipient, release, selfContained = false }) {
   verify(/^[a-f0-9]{40}$/.test(release))
   const encrypt = async (bytes) => {
     const e = new Encrypter()
@@ -130,6 +130,7 @@ export async function backup({ store, images, archive, recipient, release }) {
   const { snapshot, source, files, names } = await capture(store)
   const tier = snapshot.getUTCHours() === 0 && snapshot.getUTCMinutes() < 30 ? 'daily' : 'frequent'
   const root = tier + '/' + randomUUID()
+  if (selfContained) verify(source.environment !== 'production')
   const manifest = { format: 1, release, source, snapshot, tables: {}, media: [] }
   for (const [table, { chunks, count, sequence }] of Object.entries(files)) {
     const parts = []
@@ -143,8 +144,8 @@ export async function backup({ store, images, archive, recipient, release }) {
   for (const name of names) {
     // Published, draft and historical paths are immutable. Reuse an existing
     // encrypted object only after reading it back and verifying its receipt.
-    const path = 'media/' + digest(utf8([source.id, recipient, name]))
-    const receipt = await archive.get(path + '.json')
+    const path = (selfContained ? root + '/' : '') + 'media/' + digest(utf8([source.id, recipient, name]))
+    const receipt = selfContained ? null : await archive.get(path + '.json')
     let hashes
     if (receipt) {
       hashes = parse(receipt)
@@ -155,7 +156,7 @@ export async function backup({ store, images, archive, recipient, release }) {
       const encrypted = await encrypt(data)
       const checksum = await verifiedPut(archive, path + '/' + digest(encrypted) + '.age', encrypted)
       hashes = { checksum, sha256: digest(data) }
-      await verifiedPut(archive, path + '.json', utf8(hashes))
+      if (!selfContained) await verifiedPut(archive, path + '.json', utf8(hashes))
     }
     manifest.media.push({ name, path, ...hashes })
   }
@@ -266,7 +267,10 @@ export async function recovery({ set, archive, identity, release, imagesFor, exp
     const images = imagesFor(id)
     for (const [i, name] of names.entries()) {
       const file = manifest.media[i]
-      verify(file.name === name && /^media\/[a-f0-9]{64}$/.test(file.path))
+      // Old sets share immutable objects. New staff sets expire with their own images.
+      const local = environment !== 'production' && file.path.startsWith(root + '/')
+      const path = local ? file.path.slice(root.length + 1) : file.path
+      verify(file.name === name && /^media\/[a-f0-9]{64}$/.test(path))
       const data = await decrypt(file.path + '/' + file.checksum + '.age', file.checksum, file.sha256)
       await images.save(name, data)
       verify(digest(await imageBytes(images, name)) === file.sha256)

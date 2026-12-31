@@ -1,10 +1,7 @@
 import { timingSafeEqual } from 'node:crypto'
 import { euArchive } from '../postgres/archive.js'
-import { backupWindow, readPoint } from '../postgres/backupSchedule.js'
+import { backupWindow, checkDailySchedule } from '../postgres/backupSchedule.js'
 
-const halfHour = 1800000
-const day = 86400000
-const grace = 120000
 const allowed = new Set([
   'GUIDE_PREVIEW_CAMPUS',
   'GUIDE_VERIFIER_PROJECT_ID',
@@ -43,27 +40,15 @@ export async function verifyPreview(env, now = Date.now(), connect = euArchive) 
   )
     throw Error('Invalid verifier scope')
 
-  // At :00 and :30 the writer may still be uploading. Never fall back to
-  // an older valid receipt when a specific due slot is missing.
-  const due = Math.floor((now - grace) / halfHour) * halfHour
-  const midnight = Math.floor(due / day) * day
-  if (Math.min(due - halfHour, midnight) < window.start) throw Error('Incomplete history')
   const archive = connect(env)
   try {
-    const options = { ...window, source: env.GUIDE_PG_ID, key: env.GUIDE_BACKUP_SIGNING_KEY, archive }
-    const seen = new Set()
-    for (const ms of new Set([due, due - halfHour, midnight])) {
-      const point = await readPoint(options, ms)
-      if (
-        !point ||
-        Date.parse(point.snapshot) > now ||
-        seen.has(point.set) ||
-        point.tables !== 18 ||
-        point.blobAuth !== 'oidc'
-      )
-        throw Error('Invalid checkpoint')
-      seen.add(point.set)
-    }
+    const { due } = await checkDailySchedule({
+      ...window,
+      source: env.GUIDE_PG_ID,
+      key: env.GUIDE_BACKUP_SIGNING_KEY,
+      archive,
+      clock: () => now,
+    })
     return new Date(due).toISOString()
   } finally {
     archive.close()

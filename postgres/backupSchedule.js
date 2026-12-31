@@ -146,6 +146,32 @@ export async function scheduledBackup(opts) {
   })
 }
 
+// The staff app writes once at midnight UTC. During the writer's five-minute
+// budget the prior day remains due. Never depend on a set already aging out.
+export async function checkDailySchedule(opts) {
+  const now = opts.clock()
+  const midnight = Math.floor(now / day) * day
+  const due = now < midnight + 300000 ? midnight - day : midnight
+  requirePoint(due >= opts.start && now < opts.end)
+  let latest
+  const seen = new Set()
+  for (let ms = due; ms >= midnight - 6 * day && ms >= opts.start; ms -= day) {
+    const point = await readPoint(opts, ms)
+    // Both independently pinned 29 December receipts predate the auth field.
+    const legacy = ms === Date.UTC(2026, 11, 29) && ms < due && point?.blobAuth === undefined
+    requirePoint(
+      point &&
+        Date.parse(point.snapshot) <= now &&
+        point.tables === 18 &&
+        (point.blobAuth === 'oidc' || legacy) &&
+        !seen.has(point.set),
+    )
+    latest ??= point
+    seen.add(point.set)
+  }
+  return { latest, ageMinutes: Math.floor((now - Date.parse(latest.snapshot)) / 60000), due }
+}
+
 // Fail closed on a malformed receipt. A missing current slot can mean the job is in progress.
 export async function checkSchedule(opts) {
   const now = opts.clock()

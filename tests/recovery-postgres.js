@@ -108,6 +108,13 @@ test('An independent encrypted set restores history, exact undo, survey relation
   await backup(config)
   assert.equal(completed().length, 2)
   assert.equal([...archive.data.keys()].filter((k) => k.startsWith('media/') && k.endsWith('.age')).length, 2)
+  const daily = storage()
+  const old = await backup({ ...config, archive: daily, selfContained: true })
+  const retained = await backup({ ...config, archive: daily, selfContained: true })
+  const expired = old.set.slice(0, old.set.lastIndexOf('/') + 1)
+  for (const key of daily.data.keys()) if (key.startsWith(expired)) daily.data.delete(key)
+  assert.ok([...daily.data.keys()].every((k) => k.startsWith(retained.set.split('/').slice(0, 2).join('/') + '/')))
+  assert.equal([...daily.data.keys()].filter((k) => k.includes('/media/')).length, 2)
   assert.ok(
     [...archive.data.values()].every(
       (item) => !item.includes('guest@example.org') && !item.includes('Private fictional revision'),
@@ -145,6 +152,13 @@ test('An independent encrypted set restores history, exact undo, survey relation
     /verification/,
   )
   archive.data.set(media, encrypted)
+  const isolated = storage()
+  const fromDaily = await recovery({
+    ...restore, set: retained.set, archive: daily, imagesFor: () => isolated,
+  })
+  const dailyDB = await freshPostgres(null, false, fromDaily)
+  await dailyDB.close()
+  assert.deepEqual(isolated.data, expected)
   const start = performance.now()
   const recovered = await freshPostgres(null, false, await recovery(restore))
   const runtime = postgresStore({ url: recovered.runtime, id: recovered.id, environment: 'test' })
