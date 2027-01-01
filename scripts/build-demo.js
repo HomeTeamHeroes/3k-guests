@@ -128,8 +128,11 @@ await writeFile(join(outDir, 'guide.json'), JSON.stringify(guide))
 await mkdir(join(outDir, 'images'), { recursive: true })
 for (const file of files) await copyFile(join('public', file), join(outDir, file))
 
-// Both static hosts serve directories directly, including on a fresh load of a deep link.
-for (const route of routes) {
-  await mkdir(join(outDir, route), { recursive: true })
-  await copyFile(join(outDir, 'index.html'), join(outDir, route, 'index.html'))
+// The sample and phone app have the same guest deep links.
+export async function writeRoutes(root, extra = []) {
+  for (const route of [...routes, ...extra]) {
+    await mkdir(join(root, route), { recursive: true })
+    await copyFile(join(root, 'index.html'), join(root, route, 'index.html'))
+  }
 }
+await writeRoutes(outDir)

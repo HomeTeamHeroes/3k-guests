@@ -32,8 +32,26 @@ const variables = [
   'GUIDE_STAFF_MFA_KEY',
   'GUIDE_BLOB_READ_WRITE_TOKEN',
   'SURVEY_QUEUE_PAUSED',
-].map((key) => ({ key, target: ['production'] }))
+  'GUIDE_KLUBI_URL',
+  'GUIDE_KLUBI_MFA_KEY',
+].map((key) => ({ key, type: 'sensitive', target: ['production'] }))
 const domains = [{ name: host }]
+
+test('the adopted guides cannot both drop shared accounts and still pass the publication checks', () => {
+  const pair = (env) => guides.map((name, i) => ({
+    ...p, name,
+    targets: { production: { readyState: 'READY', meta: { rehearsalSha: sha } } },
+    env: i ? [...env, { key: 'GUIDE_PREVIEW_CAMPUS', type: 'sensitive', target: ['production'] }] : env,
+  }))
+  assert.deepEqual(checkCampusPair('guide', ...pair(variables)), [sha, sha])
+  for (const invalid of [
+    variables.slice(0, -2), variables.slice(0, -1),
+    variables.with(-1, { ...variables.at(-1), type: 'encrypted' }),
+  ]) {
+    assert.throws(() => checkCampusPair('guide', ...pair(invalid)), /shared Klubi/)
+    assert.throws(() => previewTarget(p, domains, invalid), /shared Klubi/)
+  }
+})
 
 test('both outboxes run once each morning, separately from backups and verification', () => {
   const job = { path: '/api/cron', schedule: '0 7 * * *' }
@@ -187,15 +205,19 @@ test('both staff addresses require their own project, domain and campus scope', 
 })
 
 test('paired promotion rolls back a partial switch and preserves concurrent releases', async () => {
-  for (const mode of ['success', 'failure', 'concurrent']) {
+  for (const mode of ['success', 'failure', 'concurrent', 'stale-first', 'stale-second', 'stale-final']) {
     const candidates = guides.map((name, i) => ({
       target: { name, active: 'old' + i, sha, team: p.accountId }, id: 'new' + i,
     }))
     const active = new Map(candidates.map(({ target }) => [target.name, target]))
+    let guard = 0
+    const promotions = []
     const run = promotePair(candidates, merge, {
+      current: () => mode !== ['stale-first', 'stale-second', 'stale-final'][guard++],
       inspect: (name) => active.get(name),
       promote: (target, id) => {
-        if (id === 'new1' && mode !== 'success') {
+        promotions.push(id)
+        if (id === 'new1' && (mode === 'failure' || mode === 'concurrent')) {
           if (mode === 'concurrent') active.set(guides[0], { active: 'other' })
           throw Error('promotion failed')
         }
@@ -205,8 +227,15 @@ test('paired promotion rolls back a partial switch and preserves concurrent rele
       check: () => {},
     })
     if (mode === 'success') await run
-    else await assert.rejects(run, mode === 'failure' ? /promotion failed/ : /Rollback/)
-    const expected = mode === 'success' ? ['new0', 'new1'] : [mode === 'failure' ? 'old0' : 'other', 'old1']
+    else if (mode.startsWith('stale')) {
+      await assert.rejects(run, /changed/)
+      assert.deepEqual(promotions, {
+        'stale-first': [],
+        'stale-second': ['new0', 'old0'],
+        'stale-final': ['new0', 'new1', 'old1', 'old0'],
+      }[mode])
+    } else await assert.rejects(run, mode === 'failure' ? /promotion failed/ : /Rollback/)
+    const expected = mode === 'success' ? ['new0', 'new1'] : [mode === 'concurrent' ? 'other' : 'old0', 'old1']
     assert.deepEqual(guides.map((name) => active.get(name).active), expected)
   }
 })

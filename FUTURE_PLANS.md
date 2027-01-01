@@ -162,7 +162,7 @@ Guests can show a coupon to the cashier and reopen a dated receipt. The checkbox
 
 ## Already built
 
-These features are implemented in the app. The [public guide](https://3k-guests.vercel.app/) uses sample content. The [interactive preview](https://3k-demo.vercel.app/) requires Vercel sign-in and stores fictional data in each tester’s browser. See the [staff workflow](README.md#staff-workflow) for the full app.
+These features are implemented in the app. The [public guide](https://3k-guests.vercel.app/) uses sample content. The [interactive preview](https://3k-guests-git-review-jussi-saarinens-projects.vercel.app/demo/?lang=en) requires Vercel sign-in and stores fictional data in each tester’s browser. Use the [paired guest and staff guides](README.md#test-a-feature-on-vercel) for the full app.
 
 | Feature | Benefit | Difficulty |
 | --- | --- | --- |

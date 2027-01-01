@@ -11,7 +11,7 @@ Sign in to Vercel to open either full preview. The [shared account rules](ops/SH
 | Pajulahti | [Guide](https://pajulahti-guide-stg-1228.vercel.app/) | [Admin](https://pajulahti-guide-stg-1228.vercel.app/admin) |
 | Kisakallio | [Guide](https://kisakallio-guide-stg-1228.vercel.app/) | [Admin](https://kisakallio-guide-stg-1228.vercel.app/admin) |
 
-Developers can [check or update the preview](ops/STAGING.md#publish-a-reviewed-app-change) without deploying to production. The browser-only sample below resets independently.
+Use these four bookmarks for day-to-day phone testing. After the [paired workflow](.github/workflows/paired-preview.yml) lands on main, eligible owner updates to an open `review` → `main` PR publish one checked application to both protected guides. Wait for **Paired development guides** to report both addresses updated at the expected commit. See [eligibility, retry and rollback](ops/STAGING.md#publish-a-reviewed-app-change). Merging into main still needs approval of the exact version and updates only the public sample. Customer access stays closed.
 
 ## Try Joulu Pajulahdessa with guests and staff
 
