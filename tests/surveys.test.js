@@ -620,3 +620,124 @@ test('Staff import, programme, invitation, mobile guest form and reporting in se
   assert.doesNotMatch(csv, /aino@example.com/)
   assert.deepEqual(errors, [])
 })
+
+// Use the two-campus SQLite guide. Forward lost replies outside the browser's
+// cookie jar so the server can commit without delivering a Set-Cookie header.
+for (const campus of pg ? [] : ['pajulahti', 'kisakallio']) {
+  test(campus + ' interrupted stay sessions and survey replies on a phone', async (t) => {
+    const admin = cookieOf(await api('login', { ...account, password }))
+    async function staff(path = '', data) {
+      const result = await api('surveys/' + campus + path, data, admin)
+      assert.equal(result.status, 200, path)
+      return result.json()
+    }
+    const day = guestDate()
+    const email = campus + '@example.invalid'
+    const code = 'OFFLINE'
+    const tomorrow = new Date(day + 'T12:00Z')
+    tomorrow.setUTCDate(tomorrow.getUTCDate() + 1)
+    const csv = 'email,checkIn,checkOut,eventCode\n' + [email, day, guestDate(tomorrow), code].join(',')
+    await staff('/import', { csv, save: true })
+    const { id } = (await staff()).stays.find((stay) => stay.email === email)
+    const { access } = await staff('/access/' + id)
+    const body = { fi: '', en: 'Private meeting in ' + campus, sv: '' }
+    await staff('/programme', { code, title: 'Weekend', body, url: '', visible: true })
+    const browser = await chromium.launch({ executablePath: chrome })
+    t.after(() => browser.close())
+    const page = await browser.newPage({
+      baseURL: host, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block',
+    })
+    page.setDefaultTimeout(10000)
+    const errors = []
+    page.on('pageerror', (e) => errors.push(e.name))
+    await page.route('**/*', (route) =>
+      new URL(route.request().url()).origin === host ? route.continue() : route.abort(),
+    )
+    const tap = (name) => () => btn(page, name).tap()
+    async function interrupt(path, stage, trigger) {
+      const url = host + '/api/' + path
+      let status
+      async function cut(route) {
+        const request = route.request()
+        if (request.method() !== 'POST') return route.continue()
+        if (stage === 'truncated body') {
+          const response = await route.fetch({ maxRedirects: 0 })
+          status = response.status()
+          return route.fulfill({ response, body: '{' })
+        }
+        if (stage === 'before headers')
+          status = (await api(path, request.postDataJSON(), (await request.allHeaders()).cookie)).status
+        return route.abort('connectionclosed')
+      }
+      await page.route(url, cut)
+      try {
+        await Promise.all([
+          page.waitForEvent(
+            stage === 'truncated body' ? 'requestfinished' : 'requestfailed',
+            (r) => r.url() === url && r.method() === 'POST',
+          ),
+          trigger(),
+        ])
+      } finally {
+        await page.unroute(url, cut)
+      }
+      assert.equal(status, stage === 'before request' ? undefined : 200)
+    }
+
+    const visit = 'visit/' + campus
+    const sessions = () =>
+      owner.read((sql) => sql.get('SELECT count(*) AS n FROM visit_sessions WHERE stay=?', id).n)
+    await page.goto('/' + campus + '?lang=en')
+    await page.getByText('My course or camp', { exact: true }).tap()
+    await page.getByLabel('Email', { exact: true }).fill(email)
+    await page.getByLabel('Personal code').fill(access)
+    await interrupt(visit, 'before request', tap('Show my programme'))
+    await page.getByRole('alert').waitFor()
+    assert.equal(await sessions(), 0)
+    await interrupt(visit, 'truncated body', tap('Show my programme'))
+    await page.getByText(body.en).waitFor()
+    assert.equal(await sessions(), 1)
+    await page.reload()
+    await page.getByText(body.en).waitFor()
+    await interrupt(visit + '/close', 'before request', tap('Sign out'))
+    await page.getByRole('alert').waitFor()
+    assert.equal(await sessions(), 1)
+    await page.reload()
+    await interrupt(visit + '/close', 'before headers', tap('Sign out'))
+    await page.getByText('My course or camp', { exact: true }).waitFor()
+    assert.equal(await sessions(), 0)
+    await page.reload()
+    await page.getByText('My course or camp', { exact: true }).waitFor()
+    assert.equal(await page.getByText(body.en).count(), 0)
+
+    const draft = { ...settings, code, date: '2020-12-26', lang: 'en' }
+    const { fingerprint } = await staff('/campaign', { settings: draft })
+    const batch = await staff('/campaign', { settings: draft, confirmation: fingerprint })
+    const item = (await staff()).invitations.find((i) => i.campaign === batch.id)
+    const { path } = await staff('/outbox/' + item.id)
+    const stored = () =>
+      owner.read((sql) => sql.get('SELECT answers, responded FROM invitations WHERE id=?', item.id))
+    await interrupt('survey', 'before request', () => page.goto(path))
+    const notice = page.locator('main [role=status], main [role=alert]').filter({ hasNotText: '…' })
+    await notice.waitFor()
+    assert.doesNotMatch(await notice.textContent(), /already been completed|Thank you/)
+    assert.equal((await stored()).responded, null)
+    await page.reload()
+    await page.locator('[name=overall][value="4"]').check()
+    await page.locator('[name=recommend][value="0"]').check()
+    await interrupt('survey', 'before request', tap('Submit feedback'))
+    await page.getByRole('alert').waitFor()
+    assert.deepEqual({ ...(await stored()) }, { answers: null, responded: null })
+    await interrupt('survey', 'before headers', tap('Submit feedback'))
+    await notice.waitFor()
+    const saved = await stored()
+    assert.ok(saved.responded)
+    assert.deepEqual(JSON.parse(saved.answers), { overall: 4, recommend: 0 })
+    await page.reload()
+    await page.getByText('This survey has already been completed.').waitFor()
+    const retry = await api('survey', { token: path.split('#')[1], answers: { overall: 1, recommend: 10 } })
+    assert.equal(retry.status, 409)
+    assert.deepEqual(await stored(), saved)
+    assert.deepEqual(errors, [])
+  })
+}

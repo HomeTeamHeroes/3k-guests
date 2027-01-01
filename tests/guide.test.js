@@ -33,9 +33,14 @@ const chrome =
     '/usr/bin/chromium',
     '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   ].find(existsSync)
-let browser
+let browser, captures
 const errors = []
-before(async () => {
+before(async (t) => {
+  if (process.env.CAPTURE) {
+    mkdirSync('tmp', { recursive: true })
+    captures = mkdtempSync('tmp/guide-views-')
+    t.diagnostic(captures)
+  }
   browser = await chromium.launch({ executablePath: chrome })
 })
 after(async () => {
@@ -47,16 +52,14 @@ after(async () => {
   assert.deepEqual(errors, [])
 })
 const screen = async (page, name) => {
-  if (process.env.CAPTURE) {
-    mkdirSync('tmp', { recursive: true })
-    await page.screenshot({ path: 'tmp/' + name + '.png' })
-  }
+  if (captures) await page.screenshot({ path: join(captures, name + '.png'), animations: 'disabled' })
 }
-async function session(width = 1280, height = 850) {
+async function session(width = 1280, height = 850, timezoneId) {
   const page = await browser.newPage({
     viewport: { width, height },
     baseURL: host,
     hasTouch: width < 550,
+    timezoneId,
   })
   page.on('pageerror', (e) => errors.push(e.message))
   page.setDefaultTimeout(5000)
@@ -299,6 +302,29 @@ test('Check-in, temporary notices and hours follow the Helsinki calendar', () =>
     ['notice-2026-12-22'],
   )
   assert.ok(!onDate(meals.items, '2026-12-24').some((i) => i.from))
+})
+test('Both open guides follow Helsinki midnight and breakfast closing on a device abroad', async () => {
+  for (const id of ['pajulahti', 'kisakallio']) {
+    const p = await session(390, 844, 'America/New_York')
+    await p.clock.install({ time: new Date('2026-12-21T21:00:00Z') })
+    await p.clock.pauseAt(new Date('2026-12-21T21:59:00Z'))
+    await p.goto('/' + id + '?lang=en')
+    const meal = p.locator('.meal-caption')
+    const notice = p.locator('.meal-note').getByText(/No dinner/)
+    await meal.getByText('Breakfast tomorrow').waitFor()
+    assert.equal(await notice.count(), 0)
+    await p.clock.fastForward(60_000)
+    await meal.getByText('Next').waitFor()
+    assert.match(await meal.textContent(), /Breakfast/)
+    assert.equal(await notice.count(), id === 'pajulahti' ? 1 : 0)
+    await p.clock.fastForward('09:29:00')
+    await meal.getByText('Open now').waitFor()
+    assert.match(await meal.textContent(), /Breakfast/)
+    await p.clock.fastForward(60_000)
+    await meal.getByText('Next').waitFor()
+    assert.match(await meal.textContent(), /Lunch/)
+    await p.close()
+  }
 })
 test('Mobile guestbook shows stay details, dining, swipeable activities and campus-specific services', async () => {
   const p = await session(390, 844)
@@ -615,19 +641,63 @@ async function staffSession() {
   assert.equal(existsSync(tokenPath), false)
   return p
 }
-test('Visual admin edits, private media, draft preview, publish, separate guest, history and isolation', async () => {
-  const old = await guide()
-  const p = await staffSession()
-  await screen(p, 'staff')
-  await btn(p, 'QR codes').click()
+async function qrTarget(p) {
   const download = link(p, 'Download QR code')
   await download.waitFor()
   const bytes = Buffer.from((await download.getAttribute('href')).split(',')[1], 'base64')
   const { data: raw, info } = await sharp(bytes).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
   const qr = jsQR(new Uint8ClampedArray(raw), info.width, info.height)
-  assert.equal(qr.data, host + '/pajulahti')
+  assert.ok(qr)
+  return qr.data
+}
+test('Both map QR codes open the right detail and support keyboard exit, zoom and pan', async () => {
+  const staff = await staffSession()
+  for (const id of ['pajulahti', 'kisakallio']) {
+    const title = seed(id).places.find((place) => place.id === 'sauna').title
+    await staff.getByRole('combobox', { name: 'Editing', exact: true }).selectOption(id)
+    await btn(staff, 'QR codes').click()
+    await staff.getByLabel('Destination').selectOption({ label: title.en })
+    const target = await qrTarget(staff)
+    assert.equal(target, host + '/' + id + '/map/sauna')
+    const p = await session()
+    await p.goto(target)
+    await p.getByRole('dialog', { name: title.fi, exact: true }).waitFor()
+    await p.locator('[data-pin="sauna"][aria-pressed="true"]').waitFor()
+    await p.locator('dialog:focus-within').waitFor()
+    await p.keyboard.press('Tab')
+    await p.keyboard.press('Enter')
+    const modal = p.getByRole('dialog', { name: title.en, exact: true })
+    await modal.waitFor()
+    assert.ok(await btn(modal, 'EN · English').evaluate((el) => el === document.activeElement))
+    await audit(p)
+    await p.keyboard.press('Escape')
+    await modal.waitFor({ state: 'hidden' })
+    await p.locator('#main:focus').waitFor()
+    assert.equal(new URL(p.url()).pathname, '/' + id + '/map')
+    const board = p.getByRole('group', { name: 'Map', exact: true })
+    const art = board.locator('.map-art')
+    await board.locator('.pin').first().waitFor()
+    const fit = await art.boundingBox()
+    await board.press('=')
+    const zoom = await art.boundingBox()
+    assert.ok(zoom.width > fit.width)
+    await p.keyboard.press('ArrowRight')
+    assert.ok((await art.boundingBox()).x < zoom.x)
+    await btn(board, 'Fit map').press('Enter')
+    assert.equal((await art.boundingBox()).width, fit.width)
+    await p.close()
+  }
+  await staff.close()
+})
+test('Visual admin edits, private media, draft preview, publish, separate guest, history and isolation', async () => {
+  const old = await guide()
+  const p = await staffSession()
+  await screen(p, 'staff')
+  await btn(p, 'QR codes').click()
+  const target = await qrTarget(p)
+  assert.equal(target, host + '/pajulahti')
   const visitor = await session(390, 844)
-  await visitor.goto(qr.data)
+  await visitor.goto(target)
   await link(visitor, 'Avaa kartta').click()
   await visitor.getByRole('searchbox').fill('Pajulahti-halli')
   await visitor.locator('.directory-list button').first().click()
