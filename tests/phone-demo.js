@@ -6,21 +6,30 @@ import { klubiMessage } from '../klubiTemplates.js'
 import { checkInstituteLogo } from './institute-logo.js'
 import { demoSite, executablePath } from './static-site.js'
 
-test('The review gallery renders each local Klubi sample in HTML and plain text without delivery', async (t) => {
-  const site = await demoSite(t)
-  const browser = await chromium.launch({ executablePath })
-  t.after(() => browser.close())
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' })
-  page.setDefaultTimeout(6000)
-  const errors = []
+async function staticPage(browser, options, prefix, errors) {
+  const page = await browser.newPage({ ...options, serviceWorkers: 'block' })
   page.on('pageerror', (error) => errors.push(error.message))
-  await page.route('**/*', (route) => {
+  page.on('response', (response) => {
+    if (response.status() >= 400) errors.push(response.status() + ' ' + new URL(response.url()).pathname)
+  })
+  await page.context().route('**/*', (route) => {
     const request = route.request()
-    if (request.method() === 'GET' && request.url().startsWith(site + 'klubi-emails/')) return route.continue()
-    errors.push('Unexpected request outside the gallery')
+    if (request.method() === 'GET' && request.url().startsWith(prefix) && !request.url().includes('/api/'))
+      return route.continue()
+    errors.push('Unexpected request outside the static preview')
     return route.abort()
   })
-  await page.goto(site + 'klubi-emails/')
+  return page
+}
+
+test('The review gallery renders each local Klubi sample in HTML and plain text without delivery', async (t) => {
+  const gallery = (await demoSite(t)) + 'klubi-emails/'
+  const browser = await chromium.launch({ executablePath })
+  t.after(() => browser.close())
+  const errors = []
+  const page = await staticPage(browser, { viewport: { width: 390, height: 844 } }, gallery, errors)
+  page.setDefaultTimeout(6000)
+  await page.goto(gallery)
   const frame = page.frameLocator('iframe[title="Sample email"]')
   const plain = page.locator('pre')
   for (const campus of ['pajulahti', 'kisakallio']) {
@@ -52,23 +61,12 @@ test('The review gallery renders each local Klubi sample in HTML and plain text 
 })
 
 test('Static Vercel demo shares a fictional outbox and responses only within the same browser', async (t) => {
-  const baseURL = new URL(await demoSite(t)).origin
+  const baseURL = await demoSite(t)
   const browser = await chromium.launch({ executablePath })
   t.after(() => browser.close())
   const options = { baseURL, viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true }
-  const page = await browser.newPage(options)
   const errors = []
-  page.on('pageerror', (e) => {
-    errors.push(e.message)
-    console.error(e.message)
-  })
-  page.on('request', (r) => {
-    if (!r.url().startsWith(baseURL + '/') || r.url().includes('/api/') || r.method() !== 'GET')
-      errors.push(r.url())
-  })
-  page.on('response', (r) => {
-    if (r.status() >= 400) errors.push(r.status() + ' ' + r.url())
-  })
+  const page = await staticPage(browser, options, baseURL, errors)
   const appFrame = page.frameLocator('iframe')
   const visit = (view) => page.locator('[data-view="' + view + '"]:visible').tap()
   const button = (name) => appFrame.getByRole('button', { name, exact: true })
@@ -184,7 +182,7 @@ test('Static Vercel demo shares a fictional outbox and responses only within the
   assert.equal(await appFrame.locator('.survey-metrics b').nth(2).textContent(), '80%')
   assert.ok((await appFrame.locator('.survey-metrics b').nth(2).boundingBox()).y < 760)
   await check('admin')
-  const other = await browser.newPage(options)
+  const other = await staticPage(browser, options, baseURL, errors)
   await other.goto('/demo/')
   await other.getByText('75%').waitFor()
   await other.close()

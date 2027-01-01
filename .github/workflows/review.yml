@@ -62,16 +62,19 @@ jobs:
           if-no-files-found: error
           retention-days: 1
       - run: npm run test:postgres
-        env:
+        env: &loopback
           GUIDE_TEST_POSTGRES: postgres://postgres:disposable@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres
       - name: Rehearse reception and marketing on both campuses
         run: npm run test:pilot-phone
-        env:
-          GUIDE_TEST_POSTGRES: postgres://postgres:disposable@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres
+        env: *loopback
       - name: Test customer packages and closed fallbacks for both campuses
         run: node --experimental-test-module-mocks --test --test-concurrency=1 tests/customer-rehearsal.js
-        env:
-          GUIDE_TEST_POSTGRES: postgres://postgres:disposable@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres
+        env: *loopback
+      # Each campus gets a fresh database. Use timing only for diagnostics.
+      - name: Rehearse mixed arrivals and private storage recovery on both campuses
+        timeout-minutes: 3
+        run: npm run test:arrival-load
+        env: *loopback
 
   test:
     name: Guestbook tests
@@ -88,7 +91,16 @@ jobs:
       - run: npm ci
       - name: Test the app and GitHub Pages demo
         run: npm run verify
-      - name: Test the Vercel demo at the site root
+      - name: Test the interactive phone demo and Klubi email gallery
+        timeout-minutes: 4
+        env:
+          VERCEL_ENV: preview
+        run: npm run test:phone
+      # Build over the preview so the public checks also catch leftover preview files.
+      - name: Test the public Vercel sample at the site root
         env:
           DEMO_BASE_PATH: /
-        run: npm run test:demo
+          VERCEL_ENV: production
+        run: |
+          npm run build:vercel
+          node --test tests/demo.test.js
