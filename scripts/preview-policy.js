@@ -23,7 +23,7 @@ const cronJobs = {
 const sharedKeys = ['GUIDE_KLUBI_URL', 'GUIDE_KLUBI_MFA_KEY']
 function sharedSettings(envs, service) {
   const values = envs.filter((e) => sharedKeys.includes(e.key))
-  if (!values.length) return []
+  if (!values.length && service !== 'guide') return []
   if (
     service !== 'guide' ||
     new Set(values.map((e) => e.key)).size !== sharedKeys.length ||
@@ -179,7 +179,7 @@ export function previewCandidate(d, target, sha) {
     throw Error('Check the staged preview before assigning its address')
 }
 
-export async function promotePair(candidates, sha, { inspect, promote, protectedUrl, check }) {
+export async function promotePair(candidates, sha, { inspect, promote, protectedUrl, check, current }) {
   if (
     candidates.length !== guides.length ||
     candidates.some(({ target }, i) => target.name !== guides[i]) ||
@@ -189,7 +189,7 @@ export async function promotePair(candidates, sha, { inspect, promote, protected
   const attempted = []
   try {
     for (const { target, id } of candidates) {
-      if (!unchanged(target)) throw Error('Preview changed before promotion')
+      if (!unchanged(target) || !current()) throw Error('Preview changed before promotion')
       attempted.push({ target, id })
       await promote(target, id)
       const active = inspect(target.name)
@@ -197,7 +197,7 @@ export async function promotePair(candidates, sha, { inspect, promote, protected
       await protectedUrl(target.host)
     }
     check()
-    if (candidates.some(({ target, id }) => inspect(target.name).active !== id))
+    if (!current() || candidates.some(({ target, id }) => inspect(target.name).active !== id))
       throw Error('Staff deployment changed during promotion')
   } catch (error) {
     // Restore only candidates promoted by this run. Never replace a concurrent release.
@@ -225,7 +225,16 @@ export function appOnly(changes) {
     'scripts/cron.js',
     'scripts/backup-cron.js',
     'scripts/build-backup.js',
+    'scripts/build-preview-verifier.js',
     'scripts/preview-verifier.js',
+    'scripts/build-klubi-mail.js',
+    'scripts/klubi-mail.js',
+    'scripts/klubi-mail-check.js',
+    'klubiTemplates.js',
+    'imageStorage.js',
+    'postgres/archive.js',
+    'postgres/media.js',
+    'postgres/previewBackupImages.js',
     'postgres/backupSchedule.js',
     'postgres/recovery.js',
     'src/guestDay.js',

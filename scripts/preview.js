@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { readdirSync } from 'node:fs'
+import { appendFileSync, readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import {
   guides,
@@ -11,11 +11,12 @@ import {
   testedRevision,
   appOnly,
 } from './preview-policy.js'
+import { applicationChange, automaticRevision, awaitChecks, repository, reviewRun } from './preview-run.js'
 
 const root = process.cwd()
-const repository = 'HomeTeamHeroes/3k-guests'
 const [action, number, ...extra] = process.argv.slice(2)
-const publish = action === 'publish'
+const automatic = action === 'plan' || action === 'publish-run'
+const publish = action === 'publish' || action === 'publish-run'
 
 function command(name, args, cwd = root, env = process.env) {
   const options = {
@@ -50,14 +51,34 @@ function command(name, args, cwd = root, env = process.env) {
 const git = (...args) => command('git', args)
 const env = { ...process.env }
 delete env.VERCEL_PROJECT_ID
-delete env.VERCEL_ORG_ID
-const vc = (args, cwd) => command('vercel', [...args, '--scope', scope], cwd, env)
-const api = (path) => JSON.parse(vc(['api', path, '--raw']))
+if (!automatic) delete env.VERCEL_ORG_ID
+const inspection = env.PREVIEW_INSPECTION_TOKEN
+delete env.PREVIEW_INSPECTION_TOKEN
+function api(path, inspectOnly = false) {
+  const credentials = automatic && inspectOnly ? { ...env, VERCEL_TOKEN: inspection } : env
+  return JSON.parse(command('vercel', ['api', path, '--raw', '--scope', scope], root, credentials))
+}
 
 function inspect(project, p = api('/v9/projects/' + project)) {
   const { domains } = api('/v9/projects/' + project + '/domains')
-  const { envs } = api('/v10/projects/' + project + '/env')
+  // The automatic publisher has project metadata access only. Missing or
+  // incomplete scopes must fail closed without requesting environment values.
+  const envs = automatic ? p.env : api('/v10/projects/' + project + '/env').envs
+  if (!Array.isArray(envs)) throw Error('Expected staging environment metadata')
   return previewTarget(p, domains, envs, project)
+}
+
+function checkPairs() {
+  const pair = guides.map((name) => api('/v9/projects/' + name))
+  for (const service of ['guide', 'outbox', 'backup', 'verify']) {
+    const projects = service === 'guide' ? pair : ['pajulahti', 'kisakallio'].map(
+      (campus) => api('/v9/projects/' + campus + '-' + service + '-stg-1228', true),
+    )
+    const [a, b] = checkCampusPair(service, ...projects)
+    if (a !== b) throw Error('Check matched releases for ' + service)
+    console.log(service, 'Vercel settings checked for both campuses', a)
+  }
+  return pair
 }
 
 async function protectedUrl(address) {
@@ -70,7 +91,31 @@ async function protectedUrl(address) {
     throw Error('Expected the Vercel sign-in challenge')
 }
 
+const fields = 'state,isDraft,isCrossRepository,mergeStateStatus,mergeCommit,headRefOid,headRefName,baseRefOid,baseRefName,statusCheckRollup,autoMergeRequest'
+const pull = (id) => JSON.parse(command('gh', ['pr', 'view', id, '--repo', repository, '--json', fields]))
+const remote = (branch) => git('ls-remote', '--exit-code', 'origin', 'refs/heads/' + branch).split(/\s/)[0]
+const changes = (from, to) => git('diff', '--no-renames', '--name-only', '-z', from, to).split('\0').filter(Boolean)
+
+function workflowSource() {
+  const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'))
+  const sha = reviewRun(event)
+  const base = git('rev-parse', 'HEAD')
+  if (
+    process.env.GITHUB_REF !== 'refs/heads/main' ||
+    process.env.GITHUB_EVENT_NAME !== 'workflow_run' ||
+    process.env.GITHUB_SHA !== base ||
+    remote('main') !== base || remote('review') !== sha
+  ) throw Error('Review or main moved. Wait for the current review run.')
+  git('merge-base', '--is-ancestor', base, sha)
+  return { sha, run: event.workflow_run, base }
+}
+
 function revision() {
+  if (automatic) {
+    const { sha, run, base } = workflowSource()
+    automaticRevision(pull('review'), run, base)
+    return sha
+  }
   if (
     git('branch', '--show-current') !== 'review' ||
     git('status', '--porcelain') ||
@@ -79,13 +124,9 @@ function revision() {
   )
     throw Error('Use a clean review checkout without local Vite overrides')
   const sha = git('rev-parse', 'HEAD')
-  if (git('ls-remote', '--exit-code', 'origin', 'refs/heads/review').split(/\s/)[0] !== sha)
+  if (remote('review') !== sha)
     throw Error('Use the current remote review revision')
-  const fields =
-    'state,isDraft,isCrossRepository,mergeStateStatus,mergeCommit,headRefOid,headRefName,baseRefName,statusCheckRollup'
-  const pr = JSON.parse(
-    command('gh', ['pr', 'view', number, '--repo', repository, '--json', fields]),
-  )
+  const pr = pull(number)
   testedRevision(pr, sha, git('show', '-s', '--format=%P', sha).split(' '))
   if (pr.state === 'MERGED' && git('diff', '--name-only', pr.headRefOid, sha))
     throw Error('Merge tree differs from the tested head')
@@ -93,26 +134,31 @@ function revision() {
 }
 
 async function run() {
-  if (action !== undefined && (!publish || !/^[1-9]\d*$/.test(number) || extra.length))
+  if (automatic) {
+    if (number || extra.length) throw Error('Unexpected workflow arguments')
+    const { sha, run, base } = workflowSource()
+    const update = applicationChange(changes('HEAD', sha))
+    if (action === 'plan') {
+      if (update) await awaitChecks(() => pull('review'), run, base)
+      appendFileSync(process.env.GITHUB_OUTPUT, 'publish=' + update + '\n')
+      console.log(update ? 'Checked guide source ' + sha : 'Documentation or test changes only')
+      return
+    }
+    if (!update || !inspection || !env.VERCEL_TOKEN || !env.VERCEL_ORG_ID || inspection === env.VERCEL_TOKEN)
+      throw Error('Expected separate staging inspection and guide publication permissions')
+  } else if (action !== undefined && (!publish || !/^[1-9]\d*$/.test(number) || extra.length))
     throw Error('Usage: npm run preview:publish -- <PR number>')
-  const pair = guides.map((name) => api('/v9/projects/' + name))
+  const pair = checkPairs()
   const targets = guides.map((name, i) => inspect(name, pair[i]))
   if (targets[0].id === targets[1].id) throw Error('Expected separate staff projects')
-  for (const service of ['guide', 'outbox', 'backup', 'verify']) {
-    const projects = service === 'guide' ? pair : ['pajulahti', 'kisakallio'].map(
-      (campus) => api('/v9/projects/' + campus + '-' + service + '-stg-1228'),
-    )
-    const [a, b] = checkCampusPair(service, ...projects)
-    if (a !== b) throw Error('Check matched releases for ' + service)
-    console.log(service, 'Vercel settings checked for both campuses', a)
-  }
   await Promise.all(targets.map((t) => protectedUrl(t.host)))
   if (!publish) return
   const sha = revision()
-  for (const t of targets) appOnly(git('diff', '--no-renames', '--name-only', t.sha, sha).split(/\r?\n/))
+  for (const t of targets) appOnly(changes(t.sha, sha))
   if (targets.every((t) => t.sha === sha)) return
-  const output = command(process.execPath, [process.env.npm_execpath, 'run', 'build:staging'])
-  const path = output.split(/\r?\n/).at(-1)
+  const path = automatic
+    ? process.env.PREVIEW_PACKAGE
+    : command(process.execPath, [process.env.npm_execpath, 'run', 'build:staging']).split(/\r?\n/).at(-1)
   if (!/^tmp[\\/]guide-staging-[a-zA-Z0-9]+$/.test(path) || revision() !== sha)
     throw Error('Inspect the isolated build')
   const cwd = resolve(root, path)
@@ -142,7 +188,8 @@ async function run() {
   const promote = (t, id) => deploy(t, ['promote', id, '--non-interactive', '--yes'])
   await promotePair(candidates, sha, {
     inspect, promote, protectedUrl,
-    check: () => checkCampusPair('guide', ...guides.map((name) => api('/v9/projects/' + name))),
+    current: () => revision() === sha,
+    check: checkPairs,
   })
   console.log('Updated both protected staff addresses', sha)
 }
