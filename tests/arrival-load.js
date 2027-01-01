@@ -1,4 +1,4 @@
-// Opt-in benchmark. See ops/ARRIVAL_LOAD.md for the disposable PostgreSQL setup.
+// Run in review CI or locally on disposable PostgreSQL. See ops/ARRIVAL_LOAD.md.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'

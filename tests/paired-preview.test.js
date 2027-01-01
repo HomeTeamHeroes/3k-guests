@@ -38,9 +38,11 @@ test('only the owner’s successful same-repository review run selects the stagi
     { event: 'push' }, { conclusion: 'failure' }, { conclusion: 'cancelled' },
     { head_branch: 'main' }, { head_sha: 'review' }, { actor: { id: 100 } },
     { triggering_actor: { id: 100 } }, { head_repository: { ...repository, id: 456 } },
+    { actor: null }, { triggering_actor: null }, { head_repository: null },
     { path: '.github/workflows/unrelated.yml' }, { name: 'Other' }, { id: undefined },
   ]) assert.throws(() => select({ ...run, ...change }))
   assert.throws(() => reviewRun({ repository: { ...repository, full_name: 'other/repo' }, workflow_run: run }))
+  assert.throws(() => reviewRun({ repository: { ...repository, owner: null }, workflow_run: run }))
 })
 
 test('both CI jobs must belong to this exact run, head and base, with all checks complete', () => {
@@ -48,14 +50,34 @@ test('both CI jobs must belong to this exact run, head and base, with all checks
   verify({})
   for (const change of [
     { state: 'MERGED' }, { headRefOid: base }, { baseRefOid: head }, { isDraft: true },
+    { headRefName: 'other' }, { baseRefName: 'review' },
     { isCrossRepository: true }, { autoMergeRequest: {} }, { mergeStateStatus: 'BLOCKED' },
-    { statusCheckRollup: checks }, { statusCheckRollup: [...pr.statusCheckRollup, { conclusion: 'FAILURE' }] },
+    { statusCheckRollup: checks },
+    { statusCheckRollup: [...pr.statusCheckRollup, { conclusion: 'FAILURE' }] },
+    { statusCheckRollup: [...pr.statusCheckRollup, { conclusion: 'CANCELLED' }] },
+    { statusCheckRollup: pr.statusCheckRollup.with(0, { ...checks[0], detailsUrl: null }) },
+    ...pr.statusCheckRollup.map((missing) => ({
+      statusCheckRollup: pr.statusCheckRollup.filter((check) => check !== missing),
+    })),
     ...checks.map((check, i) => ({
       statusCheckRollup: pr.statusCheckRollup.with(i, {
         ...check, detailsUrl: check.detailsUrl.replace('1234/', '12345/'),
       }),
     })),
   ]) assert.throws(() => verify(change))
+})
+
+test('a change of head or base ends the wait even if Vercel is still pending', async () => {
+  for (const change of [{ headRefOid: '3'.repeat(40) }, { baseRefOid: '4'.repeat(40) }]) {
+    const pending = { ...pr, statusCheckRollup: checks }
+    const states = [pending, { ...pending, ...change }, pr]
+    let pauses = 0
+    await assert.rejects(
+      awaitChecks(() => states.shift(), run, base, async () => { pauses++ }),
+      /checked review PR|current main revision/,
+    )
+    assert.equal(pauses, 1)
+  }
 })
 
 test('planning waits for pending Vercel results with a bound and stops on failure or a new head', async () => {
@@ -82,7 +104,14 @@ test('the backup, verifier and mail packages require coordinated releases', () =
 })
 
 test('skip documentation and tests alone, require coordination for sensitive changes', () => {
-  assert.equal(applicationChange(['tests/phone-demo.js', 'ops/STAGING.md', 'README.md']), false)
+  const docsAndTests = ['tests/phone-demo.js', 'ops/STAGING.md', 'README.md']
+  assert.equal(applicationChange(docsAndTests), false)
+  for (const workflow of ['review', 'pages', 'neon-proof', 'paired-preview']) {
+    assert.throws(
+      () => applicationChange([...docsAndTests, '.github/workflows/' + workflow + '.yml']),
+      /Inspect packaging, deployment or workflow changes separately/,
+    )
+  }
   assert.equal(applicationChange(['MODERNIZATION_PLAN.md', 'src/CouponWallet.jsx']), true)
   assert.equal(applicationChange(['src/Admin.jsx', 'postgres/staff.js']), true)
   for (const path of [
