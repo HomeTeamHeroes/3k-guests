@@ -176,6 +176,7 @@ function Studio({
   a,
   lang,
   expired,
+  signOut,
   campus,
   campusSwitch,
   publish = true,
@@ -527,14 +528,7 @@ function Studio({
             <Icon name="ExternalLink" size={17} />
             {a('Avaa vierasopas', 'Open live guide')}
           </a>
-          <button
-            onClick={async () => {
-              if (allowLoss()) {
-                await request('logout', {})
-                expired()
-              }
-            }}
-          >
+          <button onClick={() => allowLoss() && signOut()}>
             <Icon name="LogOut" size={18} />
             {a('Kirjaudu ulos', 'Sign out')}
           </button>
@@ -722,6 +716,13 @@ export default function Admin() {
     request('session')
       .then(setSession)
       .catch(() => setSession({ failed: true }))
+  async function signOut() {
+    // Hide the studio while checking whether the server consumed this session.
+    setSession(null)
+    await request('logout', {}).catch(() => null)
+    const current = await request('session').catch(() => null)
+    setSession(current?.logged === false ? current : { failed: true, logoutError: true })
+  }
   useEffect(() => {
     continueSwitch(request).then((result) => {
       if (result?.navigating) return
@@ -753,7 +754,15 @@ export default function Admin() {
       ) : session?.failed ? (
         <div className="center">
           {session.switchError && <p role="alert">{a('Kampuksen vaihto keskeytyi. Avaa ylläpito uudelleen.', 'Campus switch interrupted. Reopen the admin panel.')}</p>}
-          <button onClick={reload}>{a('Yritä uudelleen', 'Try again')}</button>
+          {session.logoutError && (
+            <p role="alert">
+              {a(
+                'Uloskirjautumista ei voitu vahvistaa. Yritä uudelleen.',
+                'Could not confirm sign-out. Try signing out again.',
+              )}
+            </p>
+          )}
+          <button onClick={session.logoutError ? signOut : reload}>{a('Yritä uudelleen', 'Try again')}</button>
         </div>
       ) : (
         session &&
@@ -770,6 +779,7 @@ export default function Admin() {
             directUploads={session.directUploads}
             surveys={session.surveys}
             expired={reload}
+            signOut={signOut}
           />
         ) : (
           <Login

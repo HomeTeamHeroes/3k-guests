@@ -4,21 +4,14 @@ import assert from 'node:assert/strict'
 
 // Both the HTTP client and Chromium's intercepted requests go only to loopback.
 // No proxy, DNS resolution of the simulated host, or Vercel access required.
-export async function customerHttp(t, host, app) {
-  const server = createServer(app).listen(0, '127.0.0.1')
-  await once(server, 'listening')
-  t.after(() => {
-    server.close()
-    server.closeAllConnections()
-  })
-  const port = server.address().port
-  const origin = 'https://' + host
-  function send(path, { method = 'GET', headers = {}, body } = {}) {
+export function loopbackHttp(host, port) {
+  return function send(path, { method = 'GET', headers = {}, body } = {}) {
     return new Promise((resolve, reject) => {
       const req = request(
         {
           hostname: '127.0.0.1',
           port,
+          signal: AbortSignal.timeout(20000),
           path,
           method,
           headers: {
@@ -48,6 +41,17 @@ export async function customerHttp(t, host, app) {
       req.end(body)
     })
   }
+}
+
+export async function customerHttp(t, host, app) {
+  const server = createServer(app).listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => {
+    server.close()
+    server.closeAllConnections()
+  })
+  const send = loopbackHttp(host, server.address().port)
+  const origin = 'https://' + host
   async function api(path, status, data, cookie) {
     const headers = {
       origin,

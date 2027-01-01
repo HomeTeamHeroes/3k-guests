@@ -29,7 +29,7 @@ async function sessions(db, username) {
 }
 
 // Each person has one enrollment, two different grants and two independent login cookies.
-async function signInPair(db, factor, hosts, grants, activationHost) {
+export async function signInPair(db, factor, hosts, grants, activationHost) {
   const username = randomUUID() + '@staff.example.invalid'
   const { password, code, totp } = await enrollStaff(db, factor, username)
   const pair = hosts.map((host, i) => ({ ...host.browser('192.0.2.4'), username, role: grants[i] }))
@@ -59,7 +59,7 @@ async function signInPair(db, factor, hosts, grants, activationHost) {
     const state = await local.api('session')
     assert.equal(state.role, local.role)
     assert.equal(state.campus, local.campus)
-    assert.equal(state.campusSwitch, undefined)
+    assert.equal(state.campusSwitch, grants.every((role) => role === 'staging-admin') ? true : undefined)
     await rejectForeignCookie(local, other)
   }
   return pair
@@ -155,6 +155,23 @@ async function revokeWrite(db, factor, host, peer, email, role) {
   )
 }
 
+// Permit the initial identity read but hold the final locking read until
+// the operator commits the change. The same lock gates switch acceptance.
+export async function changeDuringAuthorization(db, request, change) {
+  let pending
+  try {
+    await changeAccess(db, async () => {
+      await db.query('LOCK TABLE klubi.sessions IN EXCLUSIVE MODE')
+      pending = request()
+      await blockedBy(db, db.processID, 'relation', pending)
+      return change()
+    })
+  } finally {
+    await Promise.allSettled([pending])
+  }
+  return pending
+}
+
 async function disableDuringExport(db, factor, host, peer, campaign) {
   const [user, other] = await signInPair(db, factor, [host, peer], ['export-lead', 'publisher'])
   const { username, campus, api } = user
@@ -162,20 +179,12 @@ async function disableDuringExport(db, factor, host, peer, campaign) {
   const peerPath = 'docs/' + peer.campus
   assert.ok((await api(exportPath, { campaign })).csv)
   await other.api(peerPath)
-  // Permit the initial identity read but hold the locking authorization read.
-  // The operator disables this one account before releasing that lock.
-  let pending
-  try {
-    await changeAccess(db, async () => {
-      await db.query('LOCK TABLE klubi.sessions IN EXCLUSIVE MODE')
-      pending = api(exportPath, { campaign }, 401)
-      await blockedBy(db, db.processID, 'relation', pending)
-      return db.query('UPDATE klubi.auth SET disabled=true WHERE username=$1', [username])
-    })
-  } finally {
-    await Promise.allSettled([pending])
-  }
-  assert.deepEqual(await pending, invalid)
+  const result = await changeDuringAuthorization(
+    db,
+    () => api(exportPath, { campaign }, 401),
+    () => db.query('UPDATE klubi.auth SET disabled=true WHERE username=$1', [username]),
+  )
+  assert.deepEqual(result, invalid)
   assert.deepEqual(await sessions(db, username), [])
   assert.deepEqual(await api(exportPath, { campaign }, 401), invalid)
   assert.deepEqual(await other.api(peerPath, undefined, 401), invalid)

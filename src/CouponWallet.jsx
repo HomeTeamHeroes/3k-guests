@@ -5,6 +5,7 @@ import './couponWallet.css'
 import KlubiAccess from './KlubiAccess'
 
 const phone = import.meta.env.MODE === 'phone'
+const isSignOut = (action) => action === 'logout' || action === 'logout-all'
 
 // Only the local survey demo has browser-only public receipts. Never merge them into an account.
 function publicHistory(key) {
@@ -43,7 +44,8 @@ export function useWallet(revision = 0) {
   const historyKey = 'guestbook.public-coupons.' + scope
   const [data, setData] = useState()
   const [change, tick] = useState(0)
-  const [busy, lock] = useState(false)
+  const refresh = () => tick((n) => n + 1)
+  const [pending, setPending] = useState('')
   const [error, report] = useState('')
   useEffect(() => {
     let current = true,
@@ -54,8 +56,17 @@ export function useWallet(revision = 0) {
       clearTimeout(timer)
       const n = ++seq
       if (document.hidden) return
-      const result = await request(path).catch(() => null)
+      let result = await request(path).catch(() => null)
       if (!current || seq !== n) return
+      // Only an explicit null confirms sign-out. Demo members can lack a name.
+      if (
+        !Array.isArray(result?.offers) ||
+        !Array.isArray(result.used) ||
+        !Number.isFinite(result.now) ||
+        (result.member !== null && (typeof result.member !== 'object' || Array.isArray(result.member)))
+      )
+        result = null
+      if (result?.member === null) report((error) => (isSignOut(error) ? '' : error))
       setData(result?.demo && !phone ? withReceipts(result, publicHistory(historyKey)) : result)
       failures = result ? 0 : Math.min(failures + 1, 5)
       const delay = result ? 60000 - (result.now % 60000) + 80 : 15000 * 2 ** (failures - 1)
@@ -88,11 +99,12 @@ export function useWallet(revision = 0) {
       return receipt
     } finally {
       // Discard any older in-flight read and refresh eligibility, including after a lost response.
-      tick((n) => n + 1)
+      refresh()
     }
   }
   async function session(credentials, action = credentials ? 'login' : 'logout') {
-    lock(true)
+    const leaving = isSignOut(action)
+    setPending(action)
     report('')
     try {
       const response = await request(path + '/' + action, credentials || {})
@@ -103,18 +115,30 @@ export function useWallet(revision = 0) {
             ? { ...current, account: { ...current.account, marketing: credentials.marketing } }
             : current,
         )
-        tick((n) => n + 1)
+        refresh()
         return
       }
       setData(null)
-      tick((n) => n + 1)
+      refresh()
     } catch (err) {
-      report(err.message)
+      // The write can commit even if fetch or JSON decoding fails. Read the
+      // wallet again without resubmitting a code, registration or preference.
+      if (leaving) setData(null)
+      report(leaving ? action : err.message)
+      if (leaving || err instanceof TypeError || err instanceof SyntaxError) refresh()
     } finally {
-      lock(false)
+      setPending('')
     }
   }
-  return { data, session, redeem, busy, error, clearError: () => report('') }
+  return {
+    data: isSignOut(pending) ? null : data,
+    session,
+    redeem,
+    refresh,
+    busy: !!pending,
+    error,
+    clearError: () => report(''),
+  }
 }
 
 export default function CouponWallet({ wallet, club = false }) {
@@ -154,6 +178,32 @@ export default function CouponWallet({ wallet, club = false }) {
       positioned.current = true
     }
   }, [data])
+  if (isSignOut(error)) {
+    return (
+      <section className="book-slot coupon-wallet" id="topic-coupons" aria-label={heading}>
+        <p role="alert">
+          {member
+            ? l(
+                'Olet edelleen kirjautuneena. Yritä kirjautua ulos uudelleen.',
+                'Sign-out failed. You’re still signed in. Try signing out again.',
+                'Du är fortfarande inloggad. Försök logga ut igen.',
+              )
+            : l(
+                'Uloskirjautumista ei voitu vahvistaa.',
+                'Could not confirm sign-out.',
+                'Utloggningen kunde inte bekräftas.',
+              )}
+        </p>
+        <button className="secondary" onClick={member ? () => session({}, error) : wallet.refresh}>
+          {!member
+            ? l('Tarkista uloskirjautuminen', 'Check sign-out', 'Kontrollera utloggningen')
+            : error === 'logout-all'
+              ? l('Kirjaudu ulos kaikilta laitteilta', 'Sign out on all devices', 'Logga ut på alla enheter')
+              : l('Kirjaudu ulos Klubista', 'Sign out of Klubi', 'Logga ut ur Klubben')}
+        </button>
+      </section>
+    )
+  }
   if (!data || (!club && !data.offers.length && !data.clubEnabled && !history.length)) return null
   function showLogin() {
     if (emailLogin) show('login')
