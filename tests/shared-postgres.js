@@ -11,6 +11,9 @@ import pg from 'pg'
 import { staffFactor } from '../postgres/mfa.js'
 import { freshPostgres } from './guide-fixture.js'
 import { sharedBrowser } from './shared-fixture.js'
+import { loopbackHttp } from './customer-http.js'
+import { checkInterruptions } from './shared-phone.js'
+import { checkSwitches } from './shared-switch.js'
 import { checkSharedConsent } from './shared-consent.js'
 import { checkSharedRegistration } from './shared-registration.js'
 import { enrollStaff, checkSharedStaff } from './shared-staff.js'
@@ -241,7 +244,8 @@ test('One protected roster and staff MFA with two independent campus guides', as
     })
     const browser = (peer) => sharedBrowser(server, host, origin, campus, peer)
     // Keep staff and guest devices on separate fictional IPs under the normal email limits.
-    clients.push({ ...browser('192.0.2.3'), browser, owner: target.owner })
+    const send = loopbackHttp(host, server.address().port)
+    clients.push({ ...browser('192.0.2.3'), browser, owner: target.owner, origin, send })
   }
   const [a, b] = clients
   const offer = 'admin-switch/offer', accept = 'admin-switch/accept'
@@ -417,6 +421,8 @@ test('One protected roster and staff MFA with two independent campus guides', as
     }
   })
   await checkSharedStaff(t, db, clients, factor, email, username)
+  await checkSwitches(t, db, clients, factor)
+  await checkInterruptions(t, db, clients, factor, email)
   await db.query("DELETE FROM klubi.staff_grants WHERE campus='pajulahti' AND username=$1", [username])
   assert.equal((await a.api('session')).logged, false)
   const remaining = await b.api('session')

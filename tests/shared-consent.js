@@ -13,9 +13,9 @@ const unavailable = { error: 'unavailable' }
 const invalidCode = { error: 'invalid-code' }
 const wording = 'klubi-email-v1'
 
-async function devices(desk, peer, email, marketing) {
-  const phone = desk.browser(),
-    other = peer.browser()
+export async function devices(desk, peer, email, marketing, network) {
+  const phone = desk.browser(network),
+    other = peer.browser(network)
   assert.deepEqual(await phone.sign(email), { register: true })
   await phone.api(phone.offers + '/register', {
     email,
@@ -37,7 +37,7 @@ async function devices(desk, peer, email, marketing) {
   return { phone, other, id, profile }
 }
 
-async function history(db, id) {
+export async function history(db, id) {
   // Two historical uses of the same local number, independent of any currently active offers.
   await db.query(
     `
