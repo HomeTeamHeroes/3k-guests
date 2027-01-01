@@ -10,6 +10,8 @@ Use Node 24, `npm ci` and `npm run build`. The app uses SQLite by default. The p
 
 The [Content API](../tests/content.test.js), [MCP](../tests/mcp.test.js) and [staff browser](../tests/assistant-edits.test.js) suites exercise the same HTTP handlers. The PostgreSQL run holds a row lock until two blocked editors are visible in separate sessions, checks guest reads, then releases the lock. The [import tests](../tests/postgres.js) compare original text, versions, history and recovery records, verify key rotation and use the next generated IDs.
 
+The [shared tests](../tests/shared-postgres.js) package both guides with the built pilot assets. Rebuild after UI changes. The [interruption tests](../tests/shared-phone.js) use Playwright with Chrome or Chromium (set `CHROME_PATH` for a nonstandard installation). Browser requests for the two simulated HTTPS hosts are routed exclusively to the loopback applications. Keep the [switch tests](../tests/shared-switch.js), fixture locks and simulated connection failures in this disposable environment.
+
 ## Rehearse privately with fictional data
 
 Use a separate empty staging database. For Neon use a private Frankfurt staging project and verified TLS. Store credentials in separate process environments. Use a PostgreSQL URL with no query options or just `sslmode=verify-full`. The server ignores generic `DATABASE_URL` and the proof's variables.

@@ -2,6 +2,12 @@
 
 Use fictional records except for the privately provisioned staging identities and any approved verification inbox described below. The customer deployment has no simulated mail or membership import. The public sample has browser-local data. Both guides use [shared Klubi and staff accounts](SHARED_KLUBI.md). Sign in separately on each host using the same account. The privately provisioned test customer uses **Use a reception code** on either campus. The browser test inbox never issues a code for that address. No marketing permission or mailbox verification is inferred from provisioning. Anyone with preview access and an exact test address can retrieve a simulated code for that address.
 
+## Interrupted sessions
+
+After an interrupted sign-in or recovery, the guide checks the wallet on this device. If it still asks you to sign in, request a fresh code. A completed recovery may already have signed out your other devices.
+
+If sign-out is interrupted, the guide hides the account and receipts. **Check sign-out** checks this device again. If it is still signed in, repeat the original sign-out choice. Wait for **Sign in or join Klubi** before handing over a shared device. A signed-out screen on one device cannot confirm that every other device was signed out. Use recovery if you need to close all earlier sessions.
+
 ## Verification email templates
 
 Open the [protected email gallery](https://3k-guests-git-review-jussi-saarinens-projects.vercel.app/klubi-emails/) to compare signup, sign-in, recovery and reception address changes in Finnish, English and Swedish. The sample code has no access to the app. Previewing a message sends no email.
