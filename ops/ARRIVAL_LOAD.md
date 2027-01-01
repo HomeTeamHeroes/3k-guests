@@ -43,6 +43,8 @@ Continue the same UTC window through 5 January 2027 at 08:00 for the first seven
 
 ## Repeat and follow up
 
+[Review CI](../.github/workflows/review.yml) runs the same command last in **PostgreSQL guide workflows** on PRs to main. It reuses that job's build and disposable PostgreSQL 18 service. Each campus fixture creates its own database and restricted application login. The step has three minutes within the ten-minute job. Both campus assertions must pass. Read the two aggregate measurements in the job log as diagnostics only. The step uploads no fixture data or performance artifact.
+
 1. Use Node 24, install dependencies with `npm ci` and run `npm run build` without database variables.
 2. Follow the [disposable cluster setup](../postgres/README.md#run-the-contracts). Set `GUIDE_TEST_POSTGRES` only in the test shell, pointing to the throwaway administrator on `127.0.0.1` and database `postgres`.
 3. Run `npm run test:arrival-load`. Record the two result lines, discard the cluster and close the test shell.
