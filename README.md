@@ -11,7 +11,7 @@ Sign in to Vercel to open either full preview. The [shared account rules](ops/SH
 | Pajulahti | [Guide](https://pajulahti-guide-stg-1228.vercel.app/) | [Admin](https://pajulahti-guide-stg-1228.vercel.app/admin) |
 | Kisakallio | [Guide](https://kisakallio-guide-stg-1228.vercel.app/) | [Admin](https://kisakallio-guide-stg-1228.vercel.app/admin) |
 
-Use these four bookmarks for day-to-day phone testing. After the [paired workflow](.github/workflows/paired-preview.yml) lands on main, eligible owner updates to an open `review` → `main` PR publish one checked application to both protected guides. Wait for **Paired development guides** to report both addresses updated at the expected commit. See [eligibility, retry and rollback](ops/STAGING.md#publish-a-reviewed-app-change). Merging into main still needs approval of the exact version and updates only the public sample. Customer access stays closed.
+Use these four bookmarks for day-to-day phone testing. The [paired workflow](.github/workflows/paired-preview.yml) on main publishes eligible owner updates to an open `review` → `main` PR after checks pass. Test and documentation changes alone leave the guides unchanged. For application changes, wait for **Paired development guides** to report both addresses updated at the expected commit. See [eligibility, retry and rollback](ops/STAGING.md#publish-a-reviewed-app-change). Merging into main still needs approval of the exact version and updates only the public sample. Customer access stays closed.
 
 ## Try Joulu Pajulahdessa with guests and staff
 
@@ -429,5 +429,7 @@ The following points use the branded fallback until an exact photo is available.
 ## Verification
 
 Run `npm run verify` to build and run the test suite. Tests use an isolated temporary database. Install a local Chrome or Chromium browser or use `npx playwright install chromium`. Set `CHROME_PATH` for a nonstandard executable. Set `CAPTURE=1` to save browser screenshots under `tmp/`.
+
+Follow the [visual reference procedure](tests/PRESERVATION.md#visual-reference-procedure) to compare both campuses with the approved version, check the public and interactive builds and capture fictional guest and staff screens locally.
 
 The suite checks touch swipes, guestbook search and links, dated notices, dining overrides, QR decoding, deep links, style and language switching, saved preferences, staff control of the style bar, mobile logo visibility, scroll position, weekly schedule alignment, place details, narrow layout, keyboard access, automated accessibility rules, authorization, upload privacy, draft preview, publishing, campus isolation, revision restoration, editing pins and adding a page with a navigation link. Real-device gesture checks, an assistive technology walkthrough and on-site wayfinding validation remain manual release checks.
