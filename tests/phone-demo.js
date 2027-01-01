@@ -1,32 +1,60 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { once } from 'node:events'
-import { existsSync, mkdirSync } from 'node:fs'
-import express from 'express'
+import { mkdirSync } from 'node:fs'
 import { chromium } from 'playwright'
+import { klubiMessage } from '../klubiTemplates.js'
 import { checkInstituteLogo } from './institute-logo.js'
+import { demoSite, executablePath } from './static-site.js'
 
-test('Static Vercel demo shares a fictional outbox and responses only within the same browser', async (t) => {
-  const app = express()
-  app.use(express.static('dist-demo'))
-  const server = app.listen(0, '127.0.0.1')
-  await once(server, 'listening')
-  t.after(() => {
-    server.close()
-    server.closeAllConnections()
-  })
-  const executablePath =
-    process.env.CHROME_PATH ||
-    [
-      'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
-      'C:/Program Files/Google/Chrome/Application/chrome.exe',
-      '/usr/bin/google-chrome',
-      '/usr/bin/chromium',
-      '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-    ].find(existsSync)
+test('The review gallery renders each local Klubi sample in HTML and plain text without delivery', async (t) => {
+  const site = await demoSite(t)
   const browser = await chromium.launch({ executablePath })
   t.after(() => browser.close())
-  const baseURL = 'http://127.0.0.1:' + server.address().port
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' })
+  page.setDefaultTimeout(6000)
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.route('**/*', (route) => {
+    const request = route.request()
+    if (request.method() === 'GET' && request.url().startsWith(site + 'klubi-emails/')) return route.continue()
+    errors.push('Unexpected request outside the gallery')
+    return route.abort()
+  })
+  await page.goto(site + 'klubi-emails/')
+  const frame = page.frameLocator('iframe[title="Sample email"]')
+  const plain = page.locator('pre')
+  for (const campus of ['pajulahti', 'kisakallio']) {
+    await page.selectOption('#campus', campus)
+    for (const lang of ['fi', 'en', 'sv']) {
+      await page.selectOption('#language', lang)
+      for (const intent of ['join', 'login', 'recover', 'change']) {
+        await page.selectOption('#intent', intent)
+        const code = (await plain.textContent()).match(/\b\d{6}\b/)[0]
+        const message = klubiMessage({ campus, lang, intent, code })
+        assert.equal(await page.locator('#subject').textContent(), message.subject)
+        // The sample code is shared. Wait for this particular iframe navigation.
+        await page.waitForFunction(
+          (subject) => document.querySelector('iframe').contentDocument?.title === subject,
+          message.subject,
+        )
+        assert.ok(await plain.isHidden())
+        await frame.locator('html[lang="' + lang + '"]').getByText(code, { exact: true }).waitFor()
+        await frame.locator('img').first().evaluate((img) => img.decode())
+        await page.selectOption('#format', 'Plain text')
+        assert.ok(await page.locator('iframe').isHidden())
+        assert.ok(await plain.isVisible())
+        assert.equal(await plain.textContent(), message.text)
+        await page.selectOption('#format', 'HTML')
+      }
+    }
+  }
+  assert.deepEqual(errors, [])
+})
+
+test('Static Vercel demo shares a fictional outbox and responses only within the same browser', async (t) => {
+  const baseURL = new URL(await demoSite(t)).origin
+  const browser = await chromium.launch({ executablePath })
+  t.after(() => browser.close())
   const options = { baseURL, viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true }
   const page = await browser.newPage(options)
   const errors = []

@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
+import { mkdtemp } from 'node:fs/promises'
 import { chromium } from 'playwright'
 import { devices, history } from './shared-consent.js'
 import { enrollStaff } from './shared-staff.js'
+import { checkStaffView } from './shared-views.js'
 
 const executablePath =
   process.env.CHROME_PATH ||
@@ -194,22 +196,37 @@ async function memberCase(t, browser, db, hosts, address, action, stage, readFai
   }
 }
 
-async function staffCase(t, browser, db, hosts, factor, action, stage, offline = false) {
-  const [source, dest] = hosts
+async function staffAccount(db, factor, hosts, role) {
   const username = randomUUID() + '@staff.example.invalid'
-  const { password, code, totp } = await enrollStaff(db, factor, username)
+  const credentials = await enrollStaff(db, factor, username)
   for (const host of hosts)
     await db.query(
-      "INSERT INTO klubi.staff_grants(username,campus,staff_role) VALUES($1,$2,'staging-admin')",
-      [username, host.campus],
+      'INSERT INTO klubi.staff_grants(username,campus,staff_role) VALUES($1,$2,$3)',
+      [username, host.campus, role],
     )
-  const { page, interrupt, followUp } = await phone(t, browser, hosts)
-  await page.goto(source.origin + '/admin')
+  return { username, ...credentials }
+}
+
+async function staffPhone(t, browser, hosts, { username, password, code, totp }, activate = true) {
+  const device = await phone(t, browser, hosts)
+  const { page } = device
+  await page.goto(hosts[0].origin + '/admin')
   await field(page, 'Work email').fill(username)
-  await field(page, 'Setup code for first sign-in').fill(code)
+  if (activate) await field(page, 'Setup code for first sign-in').fill(code)
   await field(page, 'Password').fill(password)
-  await field(page, 'Authenticator code').fill(totp.generate())
+  // The other campus needs a fresh authenticator step for the same identity.
+  const timestamp = Date.now() + (activate ? 0 : 30000)
+  await field(page, 'Authenticator code').fill(totp.generate({ timestamp }))
   await button(page, 'Sign in').click()
+  await page.locator('.studio').waitFor()
+  return device
+}
+
+async function staffCase(t, browser, db, hosts, factor, action, stage, offline = false) {
+  const [source, dest] = hosts
+  const account = await staffAccount(db, factor, hosts, 'staging-admin')
+  const { username } = account
+  const { page, interrupt, followUp } = await staffPhone(t, browser, hosts, account)
   const picker = page.locator('.campus-picker select')
   await picker.waitFor()
   const done = interrupt('/api/' + action, stage)
@@ -261,9 +278,21 @@ async function staffCase(t, browser, db, hosts, factor, action, stage, offline =
   assert.deepEqual(audit.rows, [{ campus: dest.campus, subject: source.campus }])
 }
 
-export async function checkInterruptions(t, db, clients, factor, email) {
+export async function checkSharedPhones(t, db, clients, factor, email) {
   const browser = await chromium.launch({ executablePath, args: ['--host-resolver-rules=MAP * ~NOTFOUND'] })
   try {
+    const capture = process.env.CAPTURE === '1' && (await mkdtemp('tmp/shared-staff-'))
+    if (capture) t.diagnostic(capture)
+    for (const role of ['editor', 'marketing', 'publisher', 'reception', 'export-lead', 'staging-admin']) {
+      for (const lang of ['fi', 'en']) {
+        const account = await staffAccount(db, factor, clients, role)
+        for (const [i, host] of clients.entries())
+          await t.test(host.campus + ' staff phone ' + role + ' ' + lang, async (t) => {
+            const { page } = await staffPhone(t, browser, [host, clients[1 - i]], account, i === 0)
+            await checkStaffView(page, host.campus, role, lang, capture)
+          })
+      }
+    }
     for (const [i, host] of clients.entries()) {
       const hosts = [host, clients[1 - i]]
       for (const stage of ['before headers', 'after headers']) {

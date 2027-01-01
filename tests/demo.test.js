@@ -1,13 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs'
-import { once } from 'node:events'
+import { mkdirSync, readFileSync, readdirSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import express from 'express'
 import { chromium } from 'playwright'
 import { checkInstituteLogo } from './institute-logo.js'
+import { demoSite, executablePath } from './static-site.js'
 
 const base = process.env.DEMO_BASE_PATH || '/3k-guests/'
 const campuses = ['pajulahti', 'kisakallio']
@@ -24,6 +23,7 @@ test('Every bilingual demo field includes Swedish, including image descriptions 
 })
 test('The demo artifact contains only read-only guest screens and public assets', () => {
   const files = readdirSync('dist-demo', { recursive: true }).map((file) => file.replaceAll('\\', '/'))
+  for (const dir of ['demo', 'klubi-emails', 'api']) assert.ok(!files.includes(dir), dir)
   for (const file of files) {
     assert.doesNotMatch(
       file,
@@ -94,27 +94,8 @@ test('Campus photos agree across entry points and preserve dining and booking im
   }
 })
 
-const executablePath =
-  process.env.CHROME_PATH ||
-  [
-    'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
-    'C:/Program Files/Google/Chrome/Application/chrome.exe',
-    '/usr/bin/google-chrome',
-    '/usr/bin/chromium',
-    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  ].find(existsSync)
-
-async function demoSite(t) {
-  const app = express()
-  app.use(base, express.static('dist-demo'))
-  const server = app.listen(0, '127.0.0.1')
-  t.after(() => server.close())
-  await once(server, 'listening')
-  return 'http://127.0.0.1:' + server.address().port + base
-}
-
 async function phone(t) {
-  const site = await demoSite(t)
+  const site = await demoSite(t, base)
   const browser = await chromium.launch({ executablePath })
   t.after(() => browser.close())
   const page = await browser.newPage({
@@ -1608,7 +1589,7 @@ test('Oma Klubi works in Finnish and English and keeps coupons when switching la
 })
 
 test('Oma Klubi preserves old and new receipt times across a browser restart and shares resets', async (t) => {
-  const site = await demoSite(t)
+  const site = await demoSite(t, base)
   const profile = await mkdtemp(join(tmpdir(), 'oma-klubi-test-'))
   let browser
   t.after(async () => {
