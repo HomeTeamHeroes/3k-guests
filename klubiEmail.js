@@ -143,7 +143,21 @@ export function installKlubiEmail({
       if (profile.marketing) consent(profile, false, 'email-change')
       record(profile, 'email-change', req.staff.username)
       profile.audit.at(-1).previousEmail = old
-      await sql.run('UPDATE klubi_members SET email=?,profile=? WHERE id=?', email, profile, id)
+      // Another campus can claim the vacant address after verification. Keep the
+      // consumed code and staff attempt if only the address update conflicts.
+      await sql.run('SAVEPOINT change_email')
+      try {
+        await sql.run('UPDATE klubi_members SET email=?,profile=? WHERE id=?', email, profile, id)
+      } catch (error) {
+        if (
+          error.code !== '23505' ||
+          error.table !== 'klubi_members' ||
+          !['klubi_members_email_key', 'normalized_klubi_email'].includes(error.constraint)
+        )
+          throw error
+        await sql.run('ROLLBACK TO SAVEPOINT change_email')
+        return rejected(409, 'duplicate')
+      }
       await sql.run('DELETE FROM klubi_sessions WHERE member=?', id)
       return (res) => {
         clear(res)
