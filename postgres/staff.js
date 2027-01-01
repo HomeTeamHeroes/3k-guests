@@ -120,14 +120,21 @@ export function staffAccounts(store, staffCookie, options, fail, factor = null) 
         return { status: 403, error: 'forbidden' }
       if (shared && req.method !== 'GET') {
         const db = sql.accounts ? await sql.accounts() : sql
-        const action = String(req.route?.path ?? permission)
-        const subject = String(req.params?.id ?? req.body?.id ?? '').slice(0, 80)
+        // Identify the authorized attempt without storing drafts, answers or request bodies.
+        let action = String(req.route?.path ?? permission)
+        let subject = req.params?.id ?? req.body?.id
+        if (action === '/api/docs/:id/:action' && ['save', 'publish', 'restore'].includes(req.params.action))
+          action = '/api/docs/:id/' + req.params.action
+        if (action === '/api/surveys/:campus/export') {
+          const campaign = req.body?.campaign
+          subject = Number.isSafeInteger(campaign) && campaign > 0 ? campaign : undefined
+        }
         await db.run(
           'INSERT INTO activity(actor,campus,action,subject) VALUES(?,?,?,?)',
           staff.username,
           staff.campus,
           action,
-          subject,
+          String(subject ?? '').slice(0, 80),
         )
       }
     }

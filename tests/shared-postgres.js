@@ -7,13 +7,13 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { execFileSync } from 'node:child_process'
-import { URI } from 'otpauth'
 import pg from 'pg'
 import { staffFactor } from '../postgres/mfa.js'
 import { freshPostgres } from './guide-fixture.js'
 import { sharedBrowser } from './shared-fixture.js'
 import { checkSharedConsent } from './shared-consent.js'
 import { checkSharedRegistration } from './shared-registration.js'
+import { enrollStaff, checkSharedStaff } from './shared-staff.js'
 import { checkSharedRedemption } from './shared-redemption.js'
 import { postgresConfig } from '../postgres/store.js'
 import { digest } from '../surveyQueue.js'
@@ -157,16 +157,8 @@ test('One protected roster and staff MFA with two independent campus guides', as
   await db.query(file('shared-import'))
   const key = randomBytes(32).toString('base64url'),
     username = 'test@staff.example.invalid'
-  const password = randomUUID(),
-    code = randomUUID()
-  const enrollment = staffFactor({ GUIDE_PG_ID: 'klubi-staging', GUIDE_STAFF_MFA_KEY: key }).enroll(username)
-  const totp = URI.parse(enrollment.uri)
-  await db.query('INSERT INTO klubi.auth(username,setup,setup_expires,mfa_secret) VALUES($1,$2,$3,$4)', [
-    username,
-    digest(code),
-    Date.now() + 3600000,
-    enrollment.encrypted,
-  ])
+  const factor = staffFactor({ GUIDE_PG_ID: 'klubi-staging', GUIDE_STAFF_MFA_KEY: key })
+  const { password, code, totp } = await enrollStaff(db, factor, username)
   const entries = []
   for (const campus of campuses) {
     const target = await freshPostgres(null, false, undefined, 'staging', campus)
@@ -232,6 +224,7 @@ test('One protected roster and staff MFA with two independent campus guides', as
       GUIDE_PG_URL: target.runtime,
       GUIDE_PG_ID: target.id,
       GUIDE_PREVIEW_CAMPUS: campus,
+      SURVEY_QUEUE_PAUSED: '0',
       GUIDE_STAFF_MFA_KEY: randomBytes(32).toString('base64url'),
       GUIDE_BLOB_READ_WRITE_TOKEN: 'vercel_blob_rw_fictional_' + randomUUID(),
       GUIDE_KLUBI_MFA_KEY: key,
@@ -283,6 +276,11 @@ test('One protected roster and staff MFA with two independent campus guides', as
     assert.equal(session.campusSwitch, true)
     assert.equal(await expiry(session.campus), original)
     await dest.api('docs/' + session.campus)
+    const switched = await db.query(
+      "SELECT actor,subject FROM klubi.activity WHERE campus=$1 AND action='admin-switch'",
+      [dest.campus],
+    )
+    assert.deepEqual(switched.rows, [{ actor: username, subject: source.campus }])
   }
   const revoked = verifier()
   await a.api(offer, { challenge: digest(revoked) })
@@ -418,9 +416,14 @@ test('One protected roster and staff MFA with two independent campus guides', as
       await api('surveys/' + campuses.find((c) => c !== campus) + '/coupon', edit, 404)
     }
   })
-  await db.query("DELETE FROM klubi.staff_grants WHERE campus='pajulahti'")
+  await checkSharedStaff(t, db, clients, factor, email, username)
+  await db.query("DELETE FROM klubi.staff_grants WHERE campus='pajulahti' AND username=$1", [username])
   assert.equal((await a.api('session')).logged, false)
-  assert.ok((await b.api('session')).logged)
-  await db.query('UPDATE klubi.auth SET disabled=true')
+  const remaining = await b.api('session')
+  assert.ok(remaining.logged)
+  assert.equal(remaining.campusSwitch, undefined)
+  await b.api(offer, { challenge: verifier() }, 403)
+  await b.api('docs/' + b.campus)
+  await db.query('UPDATE klubi.auth SET disabled=true WHERE username=$1', [username])
   assert.equal((await b.api('session')).logged, false)
 })

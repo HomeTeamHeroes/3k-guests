@@ -27,9 +27,13 @@ Assign the designated work identity these permissions **on both campuses**. Keep
 | --- | --- |
 | Reception, member lookup, API and CSV imports, verified email changes | Bulk exports, staff provisioning and changes to other people's grants |
 | Edit and preview guide content, publish a reviewed revision | Production, deployment controls, database ownership and secrets |
-| Create and edit unpublished coupons with an explicit campus grant | Coupon deletion, invitations, campaign editing and guest exports |
+| Create and edit unpublished coupons with an explicit campus grant | Coupon deletion, creating or scheduling invitations, campaign editing and guest exports |
+
+Reception can open one existing, ready local test invitation after matching the stay and email. This includes the designated administrator. Only Marketing can create, schedule or cancel campaigns.
 
 Existing reception, editor and publisher accounts retain their current permissions. Record the actor, action, campus, timestamp and affected record for changes. Verify that changing the destination in a request cannot switch the authorised campus. Revoking just one campus grant must leave the other campus usable.
+
+Shared staff activity records authorised attempts. Guide entries distinguish save, restore and publish and identify the document. Numeric export entries identify the requested campaign. Older entries may have a generic guide action or an empty export subject. A rejected operation can still have an entry, and a rolled-back transaction can leave none. Check the publication history or export approval record separately. An activity row alone cannot confirm publication or delivery.
 
 ## Staging operation
 
